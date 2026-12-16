@@ -144,8 +144,12 @@
         </Style>
         <Style TargetType="{x:Type ComboBox}">
             <Setter Property="Background" Value="#1A1F23" /><Setter Property="Foreground" Value="#E7E9E8" />
-            <Setter Property="BorderBrush" Value="#343C40" /><Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,8" /><Setter Property="MinHeight" Value="36" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" /><Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,8" /><Setter Property="MinHeight" Value="36" />
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#AEB5B3" /></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+            </Style.Triggers>
         </Style>
         <Style TargetType="{x:Type DataGrid}">
             <Setter Property="Background" Value="#1A1F23" /><Setter Property="Foreground" Value="#E7E9E8" />
@@ -178,7 +182,7 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="70" />
+            <RowDefinition Height="72" />
             <RowDefinition Height="*" />
             <RowDefinition Height="32" />
         </Grid.RowDefinitions>
@@ -192,7 +196,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="38" Height="38" Background="#929B9D" CornerRadius="8" Margin="0,0,12,0">
+                    <Border Width="40" Height="40" Background="#929B9D" CornerRadius="8" Margin="0,0,12,0">
                         <TextBlock Text="U" FontSize="24" FontWeight="Bold" Foreground="#111416"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -205,7 +209,7 @@
                     <TextBlock Text="{DynamicResource LocalAnalysis}" Foreground="#B7BEBD"
                                FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Border Background="#1A1F23" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                            CornerRadius="6" Padding="8,4" Margin="14,0,0,0">
+                            CornerRadius="6" Padding="8,4" Margin="16,0,0,0">
                         <TextBlock Text="{DynamicResource ReadOnlyMode}" Foreground="#929B9D"
                                    FontSize="9" FontWeight="Bold" />
                     </Border>
@@ -231,45 +235,45 @@
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <StackPanel Margin="15,24,15,12">
+                    <StackPanel Margin="16,24,16,12">
                         <TextBlock Text="{DynamicResource Workspace}" Foreground="#929B9D"
-                                   FontSize="10" FontWeight="Bold" Margin="9,0,0,12" />
-                        <Button x:Name="OverviewNavButton"Style="{StaticResource NavButton}"
+                                   FontSize="10" FontWeight="Bold" Margin="8,0,0,12" />
+                        <Button x:Name="OverviewNavButton" Style="{StaticResource NavButton}"
                                  Tag="0" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideHome}" />
                                 <TextBlock Text="{DynamicResource Overview}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="StructureNavButton"Style="{StaticResource NavButton}"
+                        <Button x:Name="StructureNavButton" Style="{StaticResource NavButton}"
                                  Tag="1" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideLayers}" />
                                 <TextBlock Text="{DynamicResource Structure}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="ApiNavButton"Style="{StaticResource NavButton}"
+                        <Button x:Name="ApiNavButton" Style="{StaticResource NavButton}"
                                  Tag="2" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideShield}" />
                                 <TextBlock Text="{DynamicResource ApiSignals}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="ManagedNavButton"Style="{StaticResource NavButton}"
+                        <Button x:Name="ManagedNavButton" Style="{StaticResource NavButton}"
                                  Tag="3" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideCode}" />
                                 <TextBlock Text="{DynamicResource ManagedCode}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="NativeNavButton"Style="{StaticResource NavButton}"
+                        <Button x:Name="NativeNavButton" Style="{StaticResource NavButton}"
                                  Tag="4" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideCpu}" />
                                 <TextBlock Text="{DynamicResource NativeCode}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="TerminalNavButton"Style="{StaticResource NavButton}"
+                        <Button x:Name="TerminalNavButton" Style="{StaticResource NavButton}"
                                  Tag="5" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideTerminal}" />
@@ -280,7 +284,7 @@
 
                     <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,12">
                         <StackPanel>
-                            <Button x:Name="SettingsNavButton"Style="{StaticResource NavButton}"
+                            <Button x:Name="SettingsNavButton" Style="{StaticResource NavButton}"
                                      Tag="6" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideSettings}" />
@@ -288,9 +292,9 @@
                             </StackPanel>
                         </Button>
                             <TextBlock Text="{DynamicResource ReadOnlyMode}" Foreground="#929B9D"
-                                       FontSize="9" FontWeight="Bold" Margin="10,12,0,3" />
+                                       FontSize="9" FontWeight="Bold" Margin="12,12,0,4" />
                             <TextBlock Text="{DynamicResource LocalAnalysis}" Foreground="#929B9D"
-                                       FontSize="9" Margin="10,0,0,0" />
+                                       FontSize="9" Margin="12,0,0,0" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -310,7 +314,7 @@
                             <StackPanel>
                                 <StackPanel Margin="0,0,0,20">
                                     <TextBlock Text="{DynamicResource Overview}" Style="{StaticResource PageTitle}" />
-                                    <TextBlock Text="{DynamicResource LocalAnalysis}" Style="{StaticResource PageSubtitle}" Margin="0,5,0,0" />
+                                    <TextBlock Text="{DynamicResource LocalAnalysis}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                                 </StackPanel>
 
                                 <Border x:Name="DropZone" Style="{StaticResource CardBorder}"
@@ -327,7 +331,7 @@
                                             <TextBlock Text="{DynamicResource DropHeadline}" FontSize="15"
                                                        FontWeight="SemiBold" Foreground="#E7E9E8" />
                                             <TextBlock Text="{DynamicResource DropDescription}" Style="{StaticResource PageSubtitle}"
-                                                       Margin="0,5,0,0" />
+                                                       Margin="0,4,0,0" />
                                         </StackPanel>
                                         <Button Grid.Column="2" Content="{DynamicResource BrowseFiles}"
                                                 Click="OpenFile_Click" Style="{StaticResource PrimaryButton}"
@@ -347,16 +351,16 @@
                                                            FontSize="9" FontWeight="Bold" />
                                                 <TextBlock x:Name="FileNameText" Text="{DynamicResource NoFileSelected}"
                                                            FontSize="18" FontWeight="SemiBold" Foreground="#E7E9E8"
-                                                           Margin="0,5,0,0" />
+                                                           Margin="0,4,0,0" />
                                                 <TextBlock x:Name="FilePathText" Text="{DynamicResource NoFileSelected}"
                                                            Foreground="#929B9D" FontSize="10" TextWrapping="Wrap"
-                                                           Margin="0,5,0,0" />
+                                                           Margin="0,4,0,0" />
                                             </StackPanel>
                                             <Button Grid.Column="1" Click="CopyHash_Click" VerticalAlignment="Top">
                                                 <StackPanel Orientation="Horizontal"><Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideCopy}" /><TextBlock Text="{DynamicResource CopyHash}" VerticalAlignment="Center" /></StackPanel>
                                             </Button>
                                         </Grid>
-                                        <Border Height="1" Background="#242A2D" Margin="0,0,0,14" />
+                                        <Border Height="1" Background="#1A1F23" Margin="0,0,0,16" />
                                         <TextBlock Text="{DynamicResource FileDetails}" Style="{StaticResource CardTitle}" />
                                         <UniformGrid Columns="3">
                                             <StackPanel Margin="0,0,16,0">
@@ -382,7 +386,7 @@
                                                 <TextBlock x:Name="SubsystemText" Text="—" Style="{StaticResource FieldValue}" />
                                                 <TextBlock Text="{DynamicResource Sha256}" Style="{StaticResource FieldLabel}" />
                                                 <TextBlock x:Name="HashText" Text="—" FontFamily="Cascadia Code, Consolas" FontSize="10" Typography.NumeralAlignment="Tabular"
-                                                           Foreground="#E7E9E8" TextWrapping="Wrap" Margin="0,4,0,13" />
+                                                           Foreground="#E7E9E8" TextWrapping="Wrap" Margin="0,4,0,12" />
                                             </StackPanel>
                                         </UniformGrid>
                                     </StackPanel>
@@ -395,7 +399,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="2,0,0,0"
-                                                            Padding="10,3,0,3" Margin="0,0,0,7">
+                                                            Padding="12,4,0,4" Margin="0,0,0,8">
                                                         <TextBlock Text="{Binding}" Foreground="#C0C5C4"
                                                                    FontSize="11" TextWrapping="Wrap" />
                                                     </Border>
@@ -412,21 +416,21 @@
                     <TabItem>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
-                                <StackPanel Margin="0,0,0,18">
+                                <StackPanel Margin="0,0,0,16">
                                     <TextBlock Text="{DynamicResource StructureTitle}" Style="{StaticResource PageTitle}" />
-                                    <TextBlock Text="{DynamicResource StructureSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,5,0,0" />
+                                    <TextBlock Text="{DynamicResource StructureSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Sections}" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="{DynamicResource SectionsDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
                                         <DataGrid x:Name="SectionsGrid" AutoGenerateColumns="False" MinHeight="110" MaxHeight="240"
-                                                  ColumnHeaderHeight="34" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="{DynamicResource ColSection}" Binding="{Binding Name}" Width="*" />
-                                                <DataGridTextColumn Header="{DynamicResource ColVirtualAddress}" Binding="{Binding VirtualAddress}" Width="145" />
-                                                <DataGridTextColumn Header="{DynamicResource ColVirtualSize}" Binding="{Binding VirtualSize}" Width="125" />
-                                                <DataGridTextColumn Header="{DynamicResource ColRawSize}" Binding="{Binding RawSize}" Width="115" />
+                                                <DataGridTextColumn Header="{DynamicResource ColVirtualAddress}" Binding="{Binding VirtualAddress}" Width="145"  ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColVirtualSize}" Binding="{Binding VirtualSize}" Width="125"  ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColRawSize}" Binding="{Binding RawSize}" Width="115"  ElementStyle="{StaticResource MonoNumericCell}" />
                                                 <DataGridTextColumn Header="{DynamicResource ColFlags}" Binding="{Binding Characteristics}" Width="2*" />
                                             </DataGrid.Columns>
                                         </DataGrid>
@@ -442,12 +446,12 @@
                                             <TextBlock Text="{DynamicResource Imports}" Style="{StaticResource CardTitle}" />
                                             <TextBlock Text="{DynamicResource ImportsDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
                                             <DataGrid x:Name="ImportsGrid" AutoGenerateColumns="False" MinHeight="140" MaxHeight="330"
-                                                      ColumnHeaderHeight="34" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                                      ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
                                                 <DataGrid.Columns>
                                                     <DataGridTextColumn Header="{DynamicResource ColLibrary}" Binding="{Binding Library}" Width="*" />
                                                     <DataGridTextColumn Header="{DynamicResource ColFunction}" Binding="{Binding Function}" Width="1.2*" />
                                                     <DataGridTextColumn Header="{DynamicResource ColResolution}" Binding="{Binding Resolution}" Width="*" />
-                                                    <DataGridTextColumn Header="{DynamicResource ColIatRva}" Binding="{Binding IatRva, StringFormat={}{0:X8}}" Width="85" />
+                                                    <DataGridTextColumn Header="{DynamicResource ColIatRva}" Binding="{Binding IatRva, StringFormat={}{0:X8}}" Width="85"  ElementStyle="{StaticResource MonoNumericCell}" />
                                                 </DataGrid.Columns>
                                             </DataGrid>
                                         </StackPanel>
@@ -457,11 +461,11 @@
                                             <TextBlock Text="{DynamicResource Exports}" Style="{StaticResource CardTitle}" />
                                             <TextBlock Text="{DynamicResource ExportsDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
                                             <DataGrid x:Name="ExportsGrid" AutoGenerateColumns="False" MinHeight="140" MaxHeight="330"
-                                                      ColumnHeaderHeight="34" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                                      ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
                                                 <DataGrid.Columns>
                                                     <DataGridTextColumn Header="{DynamicResource ColSymbol}" Binding="{Binding Name}" Width="*" />
-                                                    <DataGridTextColumn Header="{DynamicResource ColOrdinal}" Binding="{Binding Ordinal}" Width="75" />
-                                                    <DataGridTextColumn Header="{DynamicResource ColRva}" Binding="{Binding AddressRva, StringFormat={}{0:X8}}" Width="90" />
+                                                    <DataGridTextColumn Header="{DynamicResource ColOrdinal}" Binding="{Binding Ordinal}" Width="75"  ElementStyle="{StaticResource MonoNumericCell}" />
+                                                    <DataGridTextColumn Header="{DynamicResource ColRva}" Binding="{Binding AddressRva, StringFormat={}{0:X8}}" Width="90"  ElementStyle="{StaticResource MonoNumericCell}" />
                                                     <DataGridTextColumn Header="{DynamicResource ColForwarder}" Binding="{Binding Forwarder}" Width="*" />
                                                 </DataGrid.Columns>
                                             </DataGrid>
@@ -476,16 +480,16 @@
                     <TabItem>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <StackPanel Margin="0,0,0,18">
+                                <StackPanel Margin="0,0,0,16">
                                     <TextBlock Text="{DynamicResource ApiTitle}" Style="{StaticResource PageTitle}" />
-                                    <TextBlock Text="{DynamicResource ApiSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,5,0,0" />
+                                    <TextBlock Text="{DynamicResource ApiSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <Border Style="{StaticResource CardBorder}">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource ApiDescription}" Foreground="#B7BEBD"
-                                                   FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14" />
+                                                   FontSize="11" TextWrapping="Wrap" Margin="0,0,0,16" />
                                         <DataGrid x:Name="ApiIndicatorsGrid" AutoGenerateColumns="False"
-                                                  MinHeight="160" MaxHeight="600" ColumnHeaderHeight="34"
+                                                  MinHeight="160" MaxHeight="600" ColumnHeaderHeight="32"
                                                   ColumnHeaderStyle="{StaticResource GridHeader}">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="{DynamicResource ColSignal}" Binding="{Binding Signal}" Width="80" />
@@ -509,11 +513,11 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <StackPanel Margin="0,0,0,18">
+                            <StackPanel Margin="0,0,0,16">
                                 <TextBlock Text="{DynamicResource ManagedTitle}" Style="{StaticResource PageTitle}" />
-                                <TextBlock Text="{DynamicResource ManagedSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,5,0,0" />
+                                <TextBlock Text="{DynamicResource ManagedSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                             </StackPanel>
-                            <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,14">
+                            <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -523,7 +527,7 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="DecompileStatusText" Text="{DynamicResource DecompileSelectManaged}"
                                                    Foreground="#B7BEBD" FontSize="11" TextWrapping="Wrap" />
-                                        <TextBlock Text="{DynamicResource ManagedInfo}" Style="{StaticResource PageSubtitle}" Margin="0,6,12,0" />
+                                        <TextBlock Text="{DynamicResource ManagedInfo}" Style="{StaticResource PageSubtitle}" Margin="0,8,12,0" />
                                     </StackPanel>
                                     <Button x:Name="DecompileButton" Grid.Column="1" Content="{DynamicResource Decompile}"
                                             Click="DecompileButton_Click" Style="{StaticResource PrimaryButton}"
@@ -536,7 +540,7 @@
                                      AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                                      FontFamily="Cascadia Code, Consolas" FontSize="12"
                                      Background="#111416" Foreground="#E7E9E8"
-                                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="15"
+                                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="16"
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                      VerticalContentAlignment="Top" />
                         </Grid>
@@ -550,11 +554,11 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <StackPanel Margin="0,0,0,18">
+                            <StackPanel Margin="0,0,0,16">
                                 <TextBlock Text="{DynamicResource NativeTitle}" Style="{StaticResource PageTitle}" />
-                                <TextBlock Text="{DynamicResource NativeSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,5,0,0" />
+                                <TextBlock Text="{DynamicResource NativeSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                             </StackPanel>
-                            <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,14">
+                            <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -564,7 +568,7 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="NativeDisassemblyStatusText" Text="{DynamicResource NativeSelectPe}"
                                                    Foreground="#B7BEBD" FontSize="11" TextWrapping="Wrap" />
-                                        <TextBlock Text="{DynamicResource NativeInfo}" Style="{StaticResource PageSubtitle}" Margin="0,6,12,0" />
+                                        <TextBlock Text="{DynamicResource NativeInfo}" Style="{StaticResource PageSubtitle}" Margin="0,8,12,0" />
                                     </StackPanel>
                                     <Button x:Name="NativeDisassembleButton" Grid.Column="1" Content="{DynamicResource Disassemble}"
                                             Click="NativeDisassembleButton_Click" Style="{StaticResource PrimaryButton}"
@@ -577,7 +581,7 @@
                                      AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                                      FontFamily="Cascadia Code, Consolas" FontSize="12"
                                      Background="#111416" Foreground="#E7E9E8"
-                                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="15"
+                                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="16"
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                      VerticalContentAlignment="Top" />
                         </Grid>
@@ -593,13 +597,13 @@
                             </Grid.RowDefinitions>
                             <StackPanel Margin="0,0,0,16">
                                 <TextBlock Text="{DynamicResource TerminalTitle}" Style="{StaticResource PageTitle}" />
-                                <TextBlock Text="{DynamicResource TerminalSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,5,0,0" />
+                                <TextBlock Text="{DynamicResource TerminalSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                             </StackPanel>
                             <TextBox x:Name="TerminalOutput" Grid.Row="1" IsReadOnly="True"
                                      AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                      FontFamily="Cascadia Code, Consolas" FontSize="12"
                                      Background="#111416" Foreground="#C0C5C4"
-                                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="14"
+                                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="16"
                                      VerticalContentAlignment="Top" />
                             <Grid Grid.Row="2" Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions>
@@ -613,7 +617,7 @@
                                          KeyDown="TerminalInput_KeyDown" />
                                 <Button Grid.Column="1" Content="{DynamicResource RunCommand}"
                                         Click="RunTerminalCommand_Click" Style="{StaticResource PrimaryButton}"
-                                        Margin="10,0,0,0" MinWidth="90" />
+                                        Margin="12,0,0,0" MinWidth="90" />
                             </Grid>
                         </Grid>
                     </TabItem>
@@ -622,17 +626,17 @@
                     <TabItem>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <StackPanel Margin="0,0,0,18">
+                                <StackPanel Margin="0,0,0,16">
                                     <TextBlock Text="{DynamicResource SettingsTitle}" Style="{StaticResource PageTitle}" />
-                                    <TextBlock Text="{DynamicResource SettingsSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,5,0,0" />
+                                    <TextBlock Text="{DynamicResource SettingsSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <Border Style="{StaticResource CardBorder}" MaxWidth="620" HorizontalAlignment="Left">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Language}" Style="{StaticResource CardTitle}" />
-                                        <TextBlock Text="{DynamicResource LanguageDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,14" />
+                                        <TextBlock Text="{DynamicResource LanguageDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,16" />
                                         <ComboBox x:Name="LanguageComboBox" SelectedValuePath="Tag"
                                                   SelectionChanged="LanguageComboBox_SelectionChanged"
-                                                  MinWidth="220" HorizontalAlignment="Left" Padding="9,7">
+                                                  MinWidth="220" HorizontalAlignment="Left" Padding="8,8">
                                             <ComboBoxItem Content="English" Tag="en" />
                                             <ComboBoxItem Content="{DynamicResource Russian}" Tag="ru" />
                                             <ComboBoxItem Content="Italiano" Tag="it" />
@@ -648,9 +652,9 @@
         </Grid>
 
         <Border Grid.Row="2" Background="#111416" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
-            <DockPanel Margin="18,0">
+            <DockPanel Margin="16,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="7" Height="7" Fill="#929B9D" Margin="0,0,9,0" />
+                    <Ellipse Width="7" Height="7" Fill="#929B9D" Margin="0,0,8,0" />
                     <TextBlock x:Name="StatusText" Text="{DynamicResource StatusReady}"
                                Foreground="#B7BEBD" FontSize="10" VerticalAlignment="Center" />
                 </StackPanel>
