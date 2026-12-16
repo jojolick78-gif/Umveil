@@ -118,3 +118,19 @@ PE Inspector additionally parses the import and export data directories.
 - The parser reads the file only; it does not load DLLs or execute the target image.
 
 The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with known imports and exports and checks malformed offsets. The CI workflow runs these checks after compilation.
+
+## Source-code heuristic review
+
+`SourceCodeAnalyzer` reads supported text source files up to 8 MiB and applies bounded-time regular-expression rules for process execution, dynamic evaluation, unsafe deserialization, disabled TLS validation, possible hard-coded credentials, legacy cryptography, dynamic SQL construction and selected unsafe C/C++ buffer functions. Every result contains a rule ID, severity, line number, excerpt, confidence, explanation and recommendation. This is triage, not a compiler, AST, taint engine or proof of vulnerability. Each regex match has a 40 ms timeout; timed-out lines are skipped instead of aborting analysis.
+
+## ZIP/JAR/APK archive inspection
+
+`ArchiveInspector` reads the ZIP central directory only. It does not extract, load or execute entries. It limits the compressed archive to 128 MiB, lists at most 10,000 entries, budgets total declared uncompressed size to 1 GiB, and flags rooted/traversal paths and unusually high compression ratios. These are triage signals; compressed content and nested archives are not unpacked.
+
+## Report generation
+
+`ReportExporter` creates JSON and standalone HTML reports. The HTML output encodes all file-controlled strings and includes file metadata, PE sections/imports/exports, API indicators, source findings, archive entries and inspection notes. Reports are generated locally without network access.
+
+## Remaining modules
+
+Full AST/data-flow analysis, real call graphs, Java/Kotlin and Python bytecode decompilers, native pseudocode decompilation, dynamic VM execution, VM network telemetry, and an evidence-grounded AI assistant remain separate roadmap items. The desktop app does not simulate a VM sandbox or execute unknown binaries on the host.

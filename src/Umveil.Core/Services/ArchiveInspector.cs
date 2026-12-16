@@ -9,7 +9,7 @@ namespace Umveil.Core.Services;
 /// </summary>
 public sealed class ArchiveInspector
 {
-    private const long MaximumArchiveBytes = 256L * 1024 * 1024;
+    private const long MaximumArchiveBytes = 128L * 1024 * 1024;
     private const int MaximumEntries = 10_000;
     private const ulong MaximumTotalUncompressedBytes = 1024UL * 1024 * 1024;
     private const long SuspiciousEntryMinimumBytes = 1024L * 1024;
@@ -65,7 +65,7 @@ public sealed class ArchiveInspector
                     entry.FullName,
                     uncompressed,
                     compressed,
-                    $"{ratio:0.##}:1",
+                    $"{ratio.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}:1",
                     isDirectory,
                     unsafePath,
                     suspiciousRatio));

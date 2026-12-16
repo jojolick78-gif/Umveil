@@ -82,3 +82,24 @@ dotnet run --project .\src\Umveil.App\Umveil.App.csproj
 5. Результаты сканирования будут содержать доказательства и уровень уверенности; эвристическое совпадение не называется подтверждённой уязвимостью.
 
 Подробнее: [Архитектура](docs/ARCHITECTURE.md). Проверки PE-парсера: [Umveil.SelfTest](tests/Umveil.SelfTest/Umveil.SelfTest.csproj). Copilot review: [инструкция](docs/COPILOT_REVIEW.md).
+
+
+## Implemented analysis workflows
+
+- [x] Heuristic source-code review for C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL and shell scripts. Findings include a rule ID, severity, line number, evidence excerpt, confidence and recommendation.
+- [x] ZIP/JAR/APK central-directory listing without extraction. ZIP entry paths are checked for traversal/rooted paths and extreme compression ratios.
+- [x] Offline JSON and standalone HTML reports with file metadata, PE sections/imports/exports, API indicators, source findings, archive entries and notes.
+- [x] English, Russian, Spanish, French and Italian interface selection.
+
+The source scanner is intentionally heuristic: it does not build full language ASTs, perform interprocedural taint analysis, or prove exploitability. Archive inspection reads metadata only; it does not unpack files or inspect compressed content.
+
+## Remaining roadmap
+
+- [ ] Full language parsers, control-flow/data-flow analysis, and interprocedural call graphs.
+- [ ] Java/Kotlin bytecode and Python bytecode decompilation engines.
+- [ ] Native decompilation into C-like pseudocode (current x86/x64 feature is disassembly only).
+- [ ] A separately provisioned, disposable virtual-machine laboratory with snapshots and isolation checks.
+- [ ] Explicitly enabled VM network telemetry and system-event collection.
+- [ ] Evidence-grounded AI explanations. No cloud/API assistant is included at this stage.
+
+Dynamic analysis is not performed on the Windows host. Do not execute unknown samples manually from the application directory.

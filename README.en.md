@@ -79,3 +79,24 @@ The first decompiler supports managed .NET assemblies (typically EXE and DLL fil
 5. Scanner findings will include evidence and a confidence level. A heuristic match will not be presented as a confirmed vulnerability.
 
 See the [architecture overview](docs/ARCHITECTURE.md).
+
+
+## Implemented analysis workflows
+
+- [x] Heuristic source-code review for C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL and shell scripts. Findings carry a rule ID, severity, line, evidence excerpt, confidence and recommendation.
+- [x] ZIP/JAR/APK central-directory listing without extraction, including path-traversal and extreme-compression warnings.
+- [x] Offline JSON and standalone HTML reports covering file metadata, PE structures, imports/exports, API indicators, source findings, archive entries and notes.
+- [x] English, Russian, Spanish, French and Italian UI language selection.
+
+The source scanner is heuristic. It does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Archive inspection reads metadata only and never extracts or executes entries.
+
+## Remaining roadmap
+
+- [ ] Full parsers, control-flow/data-flow analysis and interprocedural call graphs.
+- [ ] Java/Kotlin and Python bytecode decompilers.
+- [ ] Native decompilation to C-like pseudocode (current native support is disassembly only).
+- [ ] A separately provisioned disposable VM lab with snapshots and isolation validation.
+- [ ] Opt-in VM network telemetry and system-event collection.
+- [ ] Evidence-grounded AI explanations. No cloud/API assistant is included yet.
+
+Dynamic analysis is not performed on the Windows host. Do not manually execute unknown samples.

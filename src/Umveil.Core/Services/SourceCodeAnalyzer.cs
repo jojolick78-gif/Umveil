@@ -79,7 +79,7 @@ public sealed class SourceCodeAnalyzer
     {
         string extension = Path.GetExtension(path);
         if (!SupportedExtensions.Contains(extension))
-            return new SourceScanResult(null, Array.Empty<SourceFinding>(), "No supported source-code extension was detected.");
+            return new SourceScanResult(null, Array.Empty<SourceFinding>(), null);
 
         var fileInfo = new FileInfo(path);
         if (!fileInfo.Exists)
@@ -130,9 +130,20 @@ public sealed class SourceCodeAnalyzer
                     !rule.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
                     continue;
 
-                if (!Regex.IsMatch(line, rule.Pattern,
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                    TimeSpan.FromMilliseconds(40)))
+                bool matched;
+                try
+                {
+                    matched = Regex.IsMatch(line, rule.Pattern,
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                        TimeSpan.FromMilliseconds(40));
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // A pathological line must not prevent the rest of the file from being reviewed.
+                    continue;
+                }
+
+                if (!matched)
                     continue;
 
                 if (rule.Id == "UMV-SRC-005" && IsSecretPlaceholder(line))
