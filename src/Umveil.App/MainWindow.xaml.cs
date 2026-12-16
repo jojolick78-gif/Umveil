@@ -127,7 +127,8 @@ public partial class MainWindow : Window
                 return "en";
 
             using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
-            if (document.RootElement.TryGetProperty("language", out JsonElement language) &&
+            if ((document.RootElement.TryGetProperty("Language", out JsonElement language) ||
+                 document.RootElement.TryGetProperty("language", out language)) &&
                 language.ValueKind == JsonValueKind.String)
             {
                 string? value = language.GetString();
@@ -623,7 +624,11 @@ public partial class MainWindow : Window
 
     private void AppendTerminal(string message)
     {
-        TerminalOutput.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+        string line = message.StartsWith("[", StringComparison.Ordinal)
+            ? message
+            : $"[{DateTime.Now:HH:mm:ss}] {message}";
+
+        TerminalOutput.AppendText(line + Environment.NewLine);
         TerminalOutput.ScrollToEnd();
     }
 
