@@ -27,7 +27,7 @@ WPF-интерфейс. Отвечает за выбор файлов, drag-and-
 - Читает файл в режиме только чтения.
 - Рассчитывает SHA-256.
 - Определяет несколько форматов по сигнатурам.
-- Для Windows PE извлекает архитектуру, подсистему, точку входа и таблицу секций.
+- Для Windows PE извлекает архитектуру, подсистему, точку входа, таблицу секций, импорты и экспорты.
 - Определяет наличие CLR Directory как признак управляемой .NET-сборки.
 
 ### .NET Decompiler
@@ -71,7 +71,8 @@ C#/.NET остаётся основой настольного приложен�
 2. FileAnalyzer открывает файл только для чтения.
 3. Рассчитывается SHA-256 и читается небольшой заголовок.
 4. Format detection проверяет сигнатуры форматов.
-5. Для PE-файла PeInspector проверяет DOS/PE/COFF/Optional Header и таблицу секций.
+5. Для PE-файла PeInspector проверяет DOS/PE/COFF/Optional Header, секции и безопасно отображает RVA в диапазоны файла.
+6. Извлекаются ограниченные по количеству записи таблиц импортов и экспортов; некорректные ссылки пропускаются.
 6. Результат возвращается в UI как обычная модель данных.
 7. Если обнаружена CLR Directory, пользователь может вручную запустить декомпиляцию .NET-сборки.
 
@@ -92,3 +93,17 @@ C#/.NET остаётся основой настольного приложен�
 - Динамический анализ не должен выполняться на хост-системе.
 - Сетевой мониторинг должен быть явно включаемым и ограниченным лабораторной средой.
 - Внешние движки подключаются через адаптеры; их версии и лицензии фиксируются отдельно.
+
+
+## PE imports and exports
+
+PE Inspector additionally parses the import and export data directories.
+
+- Import descriptors are capped at 512; imported thunk entries are capped at 8,192.
+- Export function and name entries are capped at 4,096.
+- RVA resolution is restricted to file-backed section bytes or the declared PE headers. Virtual-only tails are not treated as file data.
+- Import-by-name and import-by-ordinal entries are represented separately. Exports without names remain visible by ordinal.
+- Forwarded exports are displayed when the function RVA points back into the export-directory range.
+- The parser reads the file only; it does not load DLLs or execute the target image.
+
+The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with known imports and exports and checks malformed offsets. The CI workflow runs these checks after compilation.
