@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private string? _currentFilePath;
     private string? _decompiledCode;
     private bool _currentFileIsManaged;
+    private int _fileSelectionVersion;
 
     public MainWindow()
     {
@@ -64,6 +65,8 @@ public partial class MainWindow : Window
 
     private async Task AnalyzeFileAsync(string path)
     {
+        // Every new selection invalidates results from earlier async operations.
+        int selectionVersion = ++_fileSelectionVersion;
         SetBusy(true);
         StatusText.Text = "Анализируется файл…";
         _currentFilePath = null;
@@ -78,6 +81,8 @@ public partial class MainWindow : Window
         try
         {
             AnalysisResult result = await _analyzer.AnalyzeAsync(path);
+            if (selectionVersion != _fileSelectionVersion)
+                return;
 
             _currentFilePath = result.FullPath;
             _currentFileIsManaged = result.IsManaged == true;
@@ -108,19 +113,26 @@ public partial class MainWindow : Window
         }
         catch (UnauthorizedAccessException)
         {
+            if (selectionVersion != _fileSelectionVersion)
+                return;
+
             StatusText.Text = "Нет доступа к файлу";
             MessageBox.Show(this, "У приложения нет разрешения на чтение выбранного файла.",
                 "Ошибка доступа", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception exception)
         {
+            if (selectionVersion != _fileSelectionVersion)
+                return;
+
             StatusText.Text = "Не удалось выполнить анализ";
             MessageBox.Show(this, exception.Message, "Ошибка анализа",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
-            SetBusy(false);
+            if (selectionVersion == _fileSelectionVersion)
+                SetBusy(false);
         }
     }
 
@@ -128,6 +140,9 @@ public partial class MainWindow : Window
     {
         if (!_currentFileIsManaged || string.IsNullOrWhiteSpace(_currentFilePath))
             return;
+
+        int selectionVersion = _fileSelectionVersion;
+        string targetPath = _currentFilePath;
 
         SetBusy(true);
         DecompileButton.IsEnabled = false;
@@ -137,7 +152,13 @@ public partial class MainWindow : Window
 
         try
         {
-            string source = await _dotNetDecompiler.DecompileAsync(_currentFilePath);
+            string source = await _dotNetDecompiler.DecompileAsync(targetPath);
+            if (selectionVersion != _fileSelectionVersion ||
+                !string.Equals(_currentFilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
             _decompiledCode = source;
             DecompiledCodeText.Text = source;
             SaveDecompiledButton.IsEnabled = true;
@@ -146,6 +167,9 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
+            if (selectionVersion != _fileSelectionVersion)
+                return;
+
             _decompiledCode = null;
             DecompiledCodeText.Clear();
             DecompileStatusText.Text = "Не удалось декомпилировать эту сборку.";
@@ -156,8 +180,11 @@ public partial class MainWindow : Window
         }
         finally
         {
-            DecompileButton.IsEnabled = _currentFileIsManaged;
-            SetBusy(false);
+            if (selectionVersion == _fileSelectionVersion)
+            {
+                DecompileButton.IsEnabled = _currentFileIsManaged;
+                SetBusy(false);
+            }
         }
     }
 
@@ -166,9 +193,12 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(_decompiledCode))
             return;
 
-        string suggestedName = string.IsNullOrWhiteSpace(_currentFilePath)
+        int selectionVersion = _fileSelectionVersion;
+        string sourceCode = _decompiledCode;
+        string? sourceFilePath = _currentFilePath;
+        string suggestedName = string.IsNullOrWhiteSpace(sourceFilePath)
             ? "decompiled.cs"
-            : $"{Path.GetFileNameWithoutExtension(_currentFilePath)}.decompiled.cs";
+            : $"{Path.GetFileNameWithoutExtension(sourceFilePath)}.decompiled.cs";
 
         var dialog = new SaveFileDialog
         {
@@ -184,12 +214,18 @@ public partial class MainWindow : Window
 
         try
         {
-            await File.WriteAllTextAsync(dialog.FileName, _decompiledCode, new UTF8Encoding(false));
+            await File.WriteAllTextAsync(dialog.FileName, sourceCode, new UTF8Encoding(false));
+            if (selectionVersion != _fileSelectionVersion)
+                return;
+
             DecompileStatusText.Text = $"Сохранено: {dialog.FileName}";
             StatusText.Text = "Исходный код сохранён";
         }
         catch (Exception exception)
         {
+            if (selectionVersion != _fileSelectionVersion)
+                return;
+
             MessageBox.Show(this, exception.Message, "Ошибка сохранения",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
