@@ -22,7 +22,7 @@
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="UMVEIL" FontSize="19" FontWeight="Bold" CharacterSpacing="140" />
+                        <TextBlock Text="UMVEIL" FontSize="19" FontWeight="Bold" />
                         <TextBlock Text="SOFTWARE ANALYSIS LAB" FontSize="9" Foreground="#91A0B5" />
                     </StackPanel>
                 </StackPanel>
@@ -45,18 +45,18 @@
                     <Border Background="#1A2B3D" CornerRadius="7" Padding="10" Margin="0,0,0,6">
                         <TextBlock Text="◈   Анализ файла" FontWeight="SemiBold" />
                     </Border>
-                    <TextBlock Text="⌘   Декомпилятор" Foreground="#8292A7" Padding="10" Margin="0,0,0,4" />
-                    <TextBlock Text="⌕   Поиск уязвимостей" Foreground="#8292A7" Padding="10" Margin="0,0,0,4" />
-                    <TextBlock Text="⌁   Динамический анализ" Foreground="#8292A7" Padding="10" Margin="0,0,0,4" />
-                    <TextBlock Text="▤   Отчёты" Foreground="#8292A7" Padding="10" Margin="0,0,0,4" />
+                    <TextBlock Text="⌘   Декомпилятор" Foreground="#8292A7" Margin="10,10,10,10" />
+                    <TextBlock Text="⌕   Поиск уязвимостей" Foreground="#8292A7" Margin="10,10,10,10" />
+                    <TextBlock Text="⌁   Динамический анализ" Foreground="#8292A7" Margin="10,10,10,10" />
+                    <TextBlock Text="▤   Отчёты" Foreground="#8292A7" Margin="10,10,10,10" />
                     <Border Height="1" Background="#26364A" Margin="8,20,8,16" />
                     <TextBlock Text="СТАТУС МОДУЛЕЙ" Foreground="#73859D"
                                FontSize="10" FontWeight="SemiBold" Margin="8,0,0,12" />
-                    <TextBlock Text="●  File Analyzer" Foreground="#63C69B" Padding="8,4" />
-                    <TextBlock Text="○  Decompiler" Foreground="#73859D" Padding="8,4" />
-                    <TextBlock Text="○  Security Scanner" Foreground="#73859D" Padding="8,4" />
-                    <TextBlock Text="○  Runtime Sandbox" Foreground="#73859D" Padding="8,4" />
-                    <TextBlock Text="○  AI Assistant" Foreground="#73859D" Padding="8,4" />
+                    <TextBlock Text="●  File Analyzer" Foreground="#63C69B" Margin="8,4" />
+                    <TextBlock Text="○  Decompiler" Foreground="#73859D" Margin="8,4" />
+                    <TextBlock Text="○  Security Scanner" Foreground="#73859D" Margin="8,4" />
+                    <TextBlock Text="○  Runtime Sandbox" Foreground="#73859D" Margin="8,4" />
+                    <TextBlock Text="○  AI Assistant" Foreground="#73859D" Margin="8,4" />
                 </StackPanel>
             </Border>
 
