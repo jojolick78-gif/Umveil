@@ -1,6 +1,6 @@
 # Umveil
 
-🌐 **Русский** · [English](README.en.md) · [Français](README.fr.md) · [Italiano](README.it.md)
+🌐 **Русский** · [English](README.en.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
 **Umveil** — настольная лаборатория анализа программного обеспечения для Windows.
 
@@ -32,10 +32,10 @@
 
 ## Языки интерфейса
 
-Планируемые языки локализации приложения:
+Поддерживаемые языки интерфейса:
 
 - Русский (Русский)
-- Испанский (Español)
+- Испанский (Español) — доступен в Settings
 - Американский английский (English — United States)
 - Французский (Français)
 - Итальянский (Italiano)

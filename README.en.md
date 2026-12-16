@@ -2,6 +2,8 @@
 
 🌐 [Русский](README.md) · **English** · [Français](README.fr.md) · [Italiano](README.it.md)
 
+🌐 [Русский](README.md) · **English** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
+
 **Umveil** is a desktop software analysis laboratory for Windows.
 
 The goal is to bring safe file inspection, format identification, decompilation, static security analysis, and controlled dynamic analysis together in one application.
