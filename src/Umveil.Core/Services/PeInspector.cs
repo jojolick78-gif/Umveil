@@ -44,7 +44,7 @@ internal static class PeInspector
 
             ushort machine = reader.ReadUInt16();
             ushort sectionCount = reader.ReadUInt16();
-            uint timestamp = reader.ReadUInt32();
+            _ = reader.ReadUInt32(); // TimeDateStamp
             _ = reader.ReadUInt32(); // PointerToSymbolTable
             _ = reader.ReadUInt32(); // NumberOfSymbols
             ushort optionalHeaderSize = reader.ReadUInt16();
@@ -86,7 +86,7 @@ internal static class PeInspector
 
             var sections = new List<PeSectionInfo>();
             long sectionTableStart = optionalStart + optionalHeaderSize;
-            int safeSectionCount = Math.Min(sectionCount, MaximumSections);
+            int safeSectionCount = Math.Min((int)sectionCount, MaximumSections);
 
             for (int index = 0; index < safeSectionCount; index++)
             {
@@ -126,7 +126,6 @@ internal static class PeInspector
         }
         catch (Exception exception) when (
             exception is IOException or
-            exception is EndOfStreamException or
             exception is ArgumentOutOfRangeException or
             exception is OverflowException)
         {
