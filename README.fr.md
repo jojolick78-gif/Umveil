@@ -1,7 +1,5 @@
 # Umveil
 
-🌐 [Русский](README.md) · [English](README.en.md) · **Français** · [Italiano](README.it.md)
-
 🌐 [Русский](README.md) · [English](README.en.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md)
 
 **Umveil** est un laboratoire d'analyse logicielle pour Windows.

@@ -1,7 +1,5 @@
 # Umveil
 
-🌐 [Русский](README.md) · **English** · [Français](README.fr.md) · [Italiano](README.it.md)
-
 🌐 [Русский](README.md) · **English** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
 **Umveil** is a desktop software analysis laboratory for Windows.
@@ -24,14 +22,16 @@ Initial project foundation:
 - [x] CLR header detection as an indicator of a .NET assembly.
 - [x] Bounded native x86/x64 PE disassembly for the entry point and exported functions.
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
-- [ ] Decompilers for Java, Python bytecode, and native binaries.
-- [ ] Source-code analysis and vulnerability detection.
-- [ ] Call graph and program-structure viewer.
-- [ ] Isolated dynamic-analysis lab.
-- [ ] Network and system-activity monitoring.
-- [ ] AI assistant and reports.
+- [ ] Java/Kotlin bytecode decompilers, Python bytecode decompiler, and native pseudocode recovery.
+- [x] Heuristic source review with rule IDs, line numbers, evidence excerpts and recommendations.
+- [ ] Full AST/data-flow analysis, interprocedural taint analysis and complete call graphs.
+- [ ] Isolated disposable-VM dynamic-analysis lab.
+- [ ] Network and system-activity monitoring inside the VM.
+- [x] JSON and standalone HTML report export.
+- [ ] Evidence-grounded AI assistant.
+- [x] ZIP/JAR/APK metadata listing with traversal and high-compression warnings; no extraction.
 
-## Planned application languages
+## Supported application languages
 
 - Russian
 - Spanish
