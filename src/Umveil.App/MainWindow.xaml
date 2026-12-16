@@ -65,7 +65,6 @@
             <Setter Property="Foreground" Value="#E0773E" />
             <Setter Property="FontSize" Value="10" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="CharacterSpacing" Value="110" />
         </Style>
 
         <Style x:Key="PanelTitle" TargetType="{x:Type TextBlock}">
