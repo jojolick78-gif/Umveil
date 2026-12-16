@@ -1,0 +1,213 @@
+<Window x:Class="Umveil.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Umveil — Software Analysis"
+        Width="1280" Height="820" MinWidth="980" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="#0B111B" Foreground="#E8EEF7"
+        FontFamily="Segoe UI"
+        AllowDrop="True" Drop="Window_Drop">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="74" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="30" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#101A29" BorderBrush="#26364A" BorderThickness="0,0,0,1">
+            <DockPanel Margin="24,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="38" Height="38" CornerRadius="10" Background="#1E5C79" Margin="0,0,12,0">
+                        <TextBlock Text="U" FontSize="22" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="UMVEIL" FontSize="19" FontWeight="Bold" CharacterSpacing="140" />
+                        <TextBlock Text="SOFTWARE ANALYSIS LAB" FontSize="9" Foreground="#91A0B5" />
+                    </StackPanel>
+                </StackPanel>
+                <Button DockPanel.Dock="Right" Content="＋  Открыть файл"
+                        Click="OpenFile_Click" VerticalAlignment="Center"
+                        Background="#176B8A" BorderBrush="#277F9E" />
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="#0E1724" BorderBrush="#26364A" BorderThickness="0,0,1,0">
+                <StackPanel Margin="16,24">
+                    <TextBlock Text="РАБОЧЕЕ ПРОСТРАНСТВО" Foreground="#73859D"
+                               FontSize="10" FontWeight="SemiBold" Margin="8,0,0,14" />
+                    <Border Background="#1A2B3D" CornerRadius="7" Padding="10" Margin="0,0,0,6">
+                        <TextBlock Text="◈   Анализ файла" FontWeight="SemiBold" />
+                    </Border>
+                    <TextBlock Text="⌘   Декомпилятор" Foreground="#8292A7" Padding="10" Margin="0,0,0,4" />
+                    <TextBlock Text="⌕   Поиск уязвимостей" Foreground="#8292A7" Padding="10" Margin="0,0,0,4" />
+                    <TextBlock Text="⌁   Динамический анализ" Foreground="#8292A7" Padding="10" Margin="0,0,0,4" />
+                    <TextBlock Text="▤   Отчёты" Foreground="#8292A7" Padding="10" Margin="0,0,0,4" />
+                    <Border Height="1" Background="#26364A" Margin="8,20,8,16" />
+                    <TextBlock Text="СТАТУС МОДУЛЕЙ" Foreground="#73859D"
+                               FontSize="10" FontWeight="SemiBold" Margin="8,0,0,12" />
+                    <TextBlock Text="●  File Analyzer" Foreground="#63C69B" Padding="8,4" />
+                    <TextBlock Text="○  Decompiler" Foreground="#73859D" Padding="8,4" />
+                    <TextBlock Text="○  Security Scanner" Foreground="#73859D" Padding="8,4" />
+                    <TextBlock Text="○  Runtime Sandbox" Foreground="#73859D" Padding="8,4" />
+                    <TextBlock Text="○  AI Assistant" Foreground="#73859D" Padding="8,4" />
+                </StackPanel>
+            </Border>
+
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="26,24,26,28">
+                    <TextBlock Text="Анализ программного файла" FontSize="25" FontWeight="SemiBold" />
+                    <TextBlock Text="Первичный анализ структуры, формата и метаданных. Файл не запускается."
+                               Foreground="#91A0B5" Margin="0,6,0,20" />
+
+                    <Border x:Name="DropZone" Background="#111D2C" BorderBrush="#31506B"
+                            BorderThickness="1" CornerRadius="12" Padding="22"
+                            AllowDrop="True" Drop="DropZone_Drop" Margin="0,0,0,18">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="⇧" FontSize="28" Foreground="#55B6D6"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="Перетащи файл сюда" FontSize="17" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" Margin="0,4,0,3" />
+                            <TextBlock Text="или выбери его через кнопку «Открыть файл»"
+                                       Foreground="#91A0B5" HorizontalAlignment="Center" FontSize="12" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="FileNameText" Text="Файл не выбран"
+                                       FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock x:Name="FilePathText" Text="Выбери файл для начала анализа"
+                                       Foreground="#91A0B5" FontSize="11" TextTrimming="CharacterEllipsis"
+                                       Margin="0,4,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Копировать SHA-256"
+                                Click="CopyHash_Click" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="1.1*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="#111A28" BorderBrush="#26364A"
+                                BorderThickness="1" CornerRadius="9" Padding="15" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock Text="ОБЩАЯ ИНФОРМАЦИЯ" Foreground="#91A0B5"
+                                           FontSize="10" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                <TextBlock Text="Формат" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="FormatText" Text="—" TextWrapping="Wrap"
+                                           FontWeight="SemiBold" Margin="0,3,0,10" />
+                                <TextBlock Text="Размер" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="SizeText" Text="—" Margin="0,3,0,10" />
+                                <TextBlock Text="Уверенность определения" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="ConfidenceText" Text="—" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Background="#111A28" BorderBrush="#26364A"
+                                BorderThickness="1" CornerRadius="9" Padding="15" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock Text="СТРУКТУРА И ПЛАТФОРМА" Foreground="#91A0B5"
+                                           FontSize="10" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                <TextBlock Text="Архитектура" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="ArchitectureText" Text="—" Margin="0,3,0,10" />
+                                <TextBlock Text="Среда / язык" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="RuntimeText" Text="—" TextWrapping="Wrap" Margin="0,3,0,10" />
+                                <TextBlock Text="Подсистема" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="SubsystemText" Text="—" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="#111A28" BorderBrush="#26364A"
+                                BorderThickness="1" CornerRadius="9" Padding="15">
+                            <StackPanel>
+                                <TextBlock Text="ИДЕНТИФИКАЦИЯ" Foreground="#91A0B5"
+                                           FontSize="10" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                <TextBlock Text="SHA-256" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="HashText" Text="—" TextWrapping="Wrap"
+                                           FontFamily="Consolas" FontSize="10" Margin="0,4,0,10" />
+                                <TextBlock Text="Точка входа RVA" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="EntryPointText" Text="—" Margin="0,3,0,10" />
+                                <TextBlock Text="Дата изменения (UTC)" Foreground="#91A0B5" FontSize="11" />
+                                <TextBlock x:Name="ModifiedText" Text="—" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Grid Margin="0,18,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#111A28" BorderBrush="#26364A"
+                                BorderThickness="1" CornerRadius="9" Padding="15" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock Text="СЕКЦИИ PE" Foreground="#91A0B5"
+                                           FontSize="10" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                <DataGrid x:Name="SectionsGrid" AutoGenerateColumns="False"
+                                          IsReadOnly="True" CanUserAddRows="False"
+                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                          Background="#111A28" Foreground="#E8EEF7"
+                                          RowBackground="#111A28" AlternatingRowBackground="#172436"
+                                          BorderThickness="0" MinHeight="120" MaxHeight="260"
+                                          ColumnHeaderHeight="30" RowHeight="28">
+                                    <DataGrid.ColumnHeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader">
+                                            <Setter Property="Background" Value="#1A2A3D" />
+                                            <Setter Property="Foreground" Value="#A9B8CA" />
+                                            <Setter Property="BorderThickness" Value="0" />
+                                            <Setter Property="Padding" Value="7,4" />
+                                        </Style>
+                                    </DataGrid.ColumnHeaderStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*" />
+                                        <DataGridTextColumn Header="Virtual Size" Binding="{Binding VirtualSize}" Width="95" />
+                                        <DataGridTextColumn Header="Raw Size" Binding="{Binding RawSize}" Width="85" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Background="#111A28" BorderBrush="#26364A"
+                                BorderThickness="1" CornerRadius="9" Padding="15">
+                            <StackPanel>
+                                <TextBlock Text="ЗАМЕТКИ АНАЛИЗА" Foreground="#91A0B5"
+                                           FontSize="10" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                <ItemsControl x:Name="NotesList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap"
+                                                       Foreground="#C5D0DE" FontSize="11"
+                                                       Margin="0,0,0,9" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#101A29" BorderBrush="#26364A" BorderThickness="0,1,0,0">
+            <DockPanel Margin="18,0">
+                <TextBlock x:Name="StatusText" Text="Готово · анализ только для чтения"
+                           Foreground="#91A0B5" FontSize="10" VerticalAlignment="Center" />
+                <TextBlock Text="UMVEIL FOUNDATION" Foreground="#63758D"
+                           FontSize="9" VerticalAlignment="Center" DockPanel.Dock="Right" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

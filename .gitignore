@@ -1,0 +1,21 @@
+# Build output
+**/bin/
+**/obj/
+**/.vs/
+.vs/
+*.user
+*.suo
+
+# IDE
+.idea/
+.vscode/
+
+# Local analysis output
+artifacts/
+reports/
+*.dmp
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
