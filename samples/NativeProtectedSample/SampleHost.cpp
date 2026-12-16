@@ -34,7 +34,9 @@ int main()
         return 1;
     }
 
-    const auto getMessage = reinterpret_cast<GetProtectedMessage>(address);
+    GetProtectedMessage getMessage = nullptr;
+    static_assert(sizeof(getMessage) == sizeof(address));
+    std::memcpy(&getMessage, &address, sizeof(getMessage));
     std::array<char, 256> output{};
     const std::uint32_t bytesWritten = getMessage(
         output.data(), static_cast<std::uint32_t>(output.size()));

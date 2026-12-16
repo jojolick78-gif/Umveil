@@ -108,7 +108,7 @@ std::uint32_t WINAPI UmveilGetProtectedMessage(
     }
     else if (BCRYPT_SUCCESS(status))
     {
-        status = STATUS_INVALID_BUFFER_SIZE;
+        status = static_cast<NTSTATUS>(-1);
     }
 
     if (BCRYPT_SUCCESS(status))
