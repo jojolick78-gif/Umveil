@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using Umveil.Core.Models;
@@ -9,13 +10,19 @@ namespace Umveil.App;
 public partial class MainWindow : Window
 {
     private readonly FileAnalyzer _analyzer = new();
+    private readonly DotNetDecompiler _dotNetDecompiler = new();
     private string? _currentSha256;
+    private string? _currentFilePath;
+    private string? _decompiledCode;
+    private bool _currentFileIsManaged;
 
     public MainWindow()
     {
         InitializeComponent();
         SectionsGrid.ItemsSource = Array.Empty<PeSectionInfo>();
         NotesList.ItemsSource = new[] { "Выбери файл. Umveil начнёт с анализа сигнатуры и метаданных без запуска программы." };
+        DecompileButton.IsEnabled = false;
+        SaveDecompiledButton.IsEnabled = false;
     }
 
     private async void OpenFile_Click(object sender, RoutedEventArgs e)
@@ -56,12 +63,23 @@ public partial class MainWindow : Window
     {
         SetBusy(true);
         StatusText.Text = "Анализируется файл…";
+        _currentFilePath = null;
+        _currentFileIsManaged = false;
+        _currentSha256 = null;
+        _decompiledCode = null;
+        DecompiledCodeText.Clear();
+        DecompileStatusText.Text = "Сначала выбери управляемую .NET-сборку.";
+        DecompileButton.IsEnabled = false;
+        SaveDecompiledButton.IsEnabled = false;
 
         try
         {
             AnalysisResult result = await _analyzer.AnalyzeAsync(path);
 
+            _currentFilePath = result.FullPath;
+            _currentFileIsManaged = result.IsManaged == true;
             _currentSha256 = result.Sha256;
+
             FileNameText.Text = result.FileName;
             FilePathText.Text = result.FullPath;
             FormatText.Text = result.DetectedFormat;
@@ -75,6 +93,11 @@ public partial class MainWindow : Window
             ModifiedText.Text = result.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss");
             SectionsGrid.ItemsSource = result.Sections;
             NotesList.ItemsSource = result.Notes;
+
+            DecompileButton.IsEnabled = _currentFileIsManaged;
+            DecompileStatusText.Text = _currentFileIsManaged
+                ? "Обнаружена CLR Directory. Можно восстановить C#-представление .NET-сборки."
+                : "Декомпиляция C# доступна только для обнаруженных управляемых .NET-сборок.";
 
             StatusText.Text = "Анализ завершён · файл не запускался";
         }
@@ -93,6 +116,77 @@ public partial class MainWindow : Window
         finally
         {
             SetBusy(false);
+        }
+    }
+
+    private async void DecompileButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_currentFileIsManaged || string.IsNullOrWhiteSpace(_currentFilePath))
+            return;
+
+        SetBusy(true);
+        DecompileButton.IsEnabled = false;
+        SaveDecompiledButton.IsEnabled = false;
+        DecompileStatusText.Text = "Декомпиляция выполняется…";
+        StatusText.Text = "ILSpy анализирует метаданные и IL…";
+
+        try
+        {
+            string source = await _dotNetDecompiler.DecompileAsync(_currentFilePath);
+            _decompiledCode = source;
+            DecompiledCodeText.Text = source;
+            SaveDecompiledButton.IsEnabled = true;
+            DecompileStatusText.Text = $"Готово · {source.Length:N0} символов C#";
+            StatusText.Text = "Декомпиляция завершена · исходная программа не запускалась";
+        }
+        catch (Exception exception)
+        {
+            _decompiledCode = null;
+            DecompiledCodeText.Clear();
+            DecompileStatusText.Text = "Не удалось декомпилировать эту сборку.";
+            StatusText.Text = "Ошибка декомпиляции";
+            MessageBox.Show(this,
+                $"Не удалось восстановить C#-код. Сборка может быть повреждена, неподдерживаема или иметь отсутствующие зависимости.\n\n{exception.Message}",
+                "Ошибка декомпиляции", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            DecompileButton.IsEnabled = _currentFileIsManaged;
+            SetBusy(false);
+        }
+    }
+
+    private async void SaveDecompiledButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_decompiledCode))
+            return;
+
+        string suggestedName = string.IsNullOrWhiteSpace(_currentFilePath)
+            ? "decompiled.cs"
+            : $"{Path.GetFileNameWithoutExtension(_currentFilePath)}.decompiled.cs";
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Сохранить декомпилированный C#",
+            FileName = suggestedName,
+            Filter = "C# source (*.cs)|*.cs|Text file (*.txt)|*.txt",
+            AddExtension = true,
+            DefaultExt = ".cs"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            await File.WriteAllTextAsync(dialog.FileName, _decompiledCode, new UTF8Encoding(false));
+            DecompileStatusText.Text = $"Сохранено: {dialog.FileName}";
+            StatusText.Text = "Исходный код сохранён";
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(this, exception.Message, "Ошибка сохранения",
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

@@ -53,7 +53,7 @@
                     <TextBlock Text="СТАТУС МОДУЛЕЙ" Foreground="#73859D"
                                FontSize="10" FontWeight="SemiBold" Margin="8,0,0,12" />
                     <TextBlock Text="●  File Analyzer" Foreground="#63C69B" Margin="8,4" />
-                    <TextBlock Text="○  Decompiler" Foreground="#73859D" Margin="8,4" />
+                    <TextBlock Text="●  .NET Decompiler" Foreground="#63C69B" Margin="8,4" />
                     <TextBlock Text="○  Security Scanner" Foreground="#73859D" Margin="8,4" />
                     <TextBlock Text="○  Runtime Sandbox" Foreground="#73859D" Margin="8,4" />
                     <TextBlock Text="○  AI Assistant" Foreground="#73859D" Margin="8,4" />
@@ -197,6 +197,43 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+
+                    <Border Background="#111A28" BorderBrush="#26364A" BorderThickness="1"
+                            CornerRadius="9" Padding="15" Margin="0,18,0,0">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="ДЕКОМПИЛЯЦИЯ .NET → C#" Foreground="#91A0B5"
+                                               FontSize="10" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="DecompileStatusText"
+                                               Text="Сначала выбери управляемую .NET-сборку."
+                                               Foreground="#AAB8C9" FontSize="11" Margin="0,5,8,0"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="DecompileButton" Grid.Column="1"
+                                        Content="Декомпилировать" Click="DecompileButton_Click"
+                                        Background="#176B8A" BorderBrush="#277F9E"
+                                        Margin="8,0,8,0" VerticalAlignment="Center" />
+                                <Button x:Name="SaveDecompiledButton" Grid.Column="2"
+                                        Content="Сохранить .cs" Click="SaveDecompiledButton_Click"
+                                        VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBox x:Name="DecompiledCodeText" IsReadOnly="True"
+                                     AcceptsReturn="True" AcceptsTab="True"
+                                     TextWrapping="NoWrap" FontFamily="Consolas" FontSize="12"
+                                     Background="#0B111B" Foreground="#D7E1EE"
+                                     BorderBrush="#26364A" BorderThickness="1"
+                                     Padding="12" MinHeight="300" MaxHeight="560"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto"
+                                     VerticalContentAlignment="Top" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

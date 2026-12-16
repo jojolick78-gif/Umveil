@@ -19,7 +19,8 @@ Initial project foundation:
 - [x] Initial parsing of Windows PE headers.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] CLR header detection as an indicator of a .NET assembly.
-- [ ] Decompiler integration.
+- [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
+- [ ] Decompilers for Java, Python bytecode, and native binaries.
 - [ ] Source-code analysis and vulnerability detection.
 - [ ] Call graph and program-structure viewer.
 - [ ] Isolated dynamic-analysis lab.
@@ -38,20 +39,17 @@ Initial project foundation:
 
 - C# and .NET 10.
 - WPF for the Windows desktop interface.
-- A separate Umveil.Core library for analysis logic.
+- Umveil.Core library for analysis logic.
+- ICSharpCode.Decompiler (ILSpy) for .NET decompilation.
 - Modular architecture with interfaces for future analysis and decompiler engines.
 
 ## Run locally
 
-The .NET 10 SDK and Windows with WPF support are required.
+The .NET 10 SDK and Windows with WPF support are required. From the repository root, run dotnet restore .\Umveil.sln, dotnet build .\Umveil.sln -c Release, and dotnet run --project .\src\Umveil.App\Umveil.App.csproj.
 
-From the repository root:
+## Decompilation notes
 
-```powershell
-dotnet restore .\Umveil.sln
-dotnet build .\Umveil.sln -c Release
-dotnet run --project .\src\Umveil.App\Umveil.App.csproj
-```
+The first decompiler supports managed .NET assemblies (typically EXE and DLL files with a CLR header). Decompiled C# is a reconstructed representation of IL, not a guaranteed exact copy of the original source project. Input files are limited to 128 MiB.
 
 ## Security principles
 

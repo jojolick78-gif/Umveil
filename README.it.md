@@ -19,7 +19,8 @@ Fondamenta iniziali del progetto:
 - [x] Analisi iniziale delle intestazioni Windows PE.
 - [x] Rilevamento di architettura, sottosistema, punto di ingresso e sezioni PE.
 - [x] Rilevamento dell'intestazione CLR come indicatore di un assembly .NET.
-- [ ] Integrazione dei decompilatori.
+- [x] Decompilazione degli assembly .NET gestiti in C# tramite il motore ILSpy.
+- [ ] Decompilatori per Java, bytecode Python e binari nativi.
 - [ ] Analisi del codice sorgente e rilevamento delle vulnerabilità.
 - [ ] Grafo delle chiamate e visualizzazione della struttura del programma.
 - [ ] Laboratorio isolato per l'analisi dinamica.
@@ -38,20 +39,17 @@ Fondamenta iniziali del progetto:
 
 - C# e .NET 10.
 - WPF per l'interfaccia desktop Windows.
-- Una libreria Umveil.Core separata per la logica di analisi.
+- Libreria Umveil.Core per la logica di analisi.
+- ICSharpCode.Decompiler (ILSpy) per la decompilazione .NET.
 - Architettura modulare con interfacce per i futuri motori di analisi e decompilazione.
 
 ## Esecuzione locale
 
-Sono necessari .NET 10 SDK e Windows con supporto WPF.
+Sono necessari .NET 10 SDK e Windows con supporto WPF. Dalla cartella principale del repository, esegui dotnet restore .\Umveil.sln, dotnet build .\Umveil.sln -c Release e dotnet run --project .\src\Umveil.App\Umveil.App.csproj.
 
-Dalla cartella principale del repository:
+## Note sulla decompilazione
 
-```powershell
-dotnet restore .\Umveil.sln
-dotnet build .\Umveil.sln -c Release
-dotnet run --project .\src\Umveil.App\Umveil.App.csproj
-```
+La prima versione supporta gli assembly .NET gestiti (in genere file EXE e DLL con intestazione CLR). Il C# decompilato è una ricostruzione del codice IL, non una copia garantita del progetto sorgente originale. La dimensione dei file in ingresso è limitata a 128 MiB.
 
 ## Principi di sicurezza
 
@@ -61,4 +59,4 @@ dotnet run --project .\src\Umveil.App\Umveil.App.csproj
 4. L'analisi dinamica sarà aggiunta soltanto tramite una macchina virtuale isolata o una sandbox equivalente.
 5. I risultati dello scanner includeranno prove e un livello di affidabilità. Una corrispondenza euristica non verrà presentata come una vulnerabilità confermata.
 
-Consulta la [panoramica dell'architettura](docs/ARCHITECTURE.md).
+Consulta la panoramica dell'architettura in docs/ARCHITECTURE.md.
