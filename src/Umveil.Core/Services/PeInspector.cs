@@ -125,9 +125,7 @@ internal static class PeInspector
                 sections);
         }
         catch (Exception exception) when (
-            exception is IOException or
-            exception is ArgumentOutOfRangeException or
-            exception is OverflowException)
+            exception is IOException or ArgumentOutOfRangeException or OverflowException)
         {
             return null;
         }
