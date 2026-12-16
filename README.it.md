@@ -35,6 +35,14 @@ Fondamenta iniziali del progetto:
 - Francese
 - Italiano
 
+## Architettura multilingue
+
+L'applicazione desktop e il nucleo condiviso sono attualmente sviluppati in C#/.NET. Tuttavia, Umveil non è limitato a C#: singoli analizzatori e decompilatori possono essere sviluppati in C++, Rust, Python, Java, Go e altri linguaggi, quindi collegati tramite adattatori per strumenti esterni e scambio strutturato dei dati.
+
+Il linguaggio usato per sviluppare un modulo Umveil è distinto dai linguaggi dei programmi analizzati. Il supporto per ogni formato verrà aggiunto tramite un motore dedicato e sarà indicato come disponibile soltanto dopo essere stato testato.
+
+Le prossime aree includono bytecode Java/Kotlin, bytecode Python e binari nativi C/C++/Rust/Go.
+
 ## Tecnologie
 
 - C# e .NET 10.
@@ -45,7 +53,15 @@ Fondamenta iniziali del progetto:
 
 ## Esecuzione locale
 
-Sono necessari .NET 10 SDK e Windows con supporto WPF. Dalla cartella principale del repository, esegui dotnet restore .\Umveil.sln, dotnet build .\Umveil.sln -c Release e dotnet run --project .\src\Umveil.App\Umveil.App.csproj.
+Su Windows, il modo più semplice per compilare è fare doppio clic su build.bat nella cartella principale del repository. Lo script verifica la presenza del SDK .NET 10, ripristina i pacchetti NuGet e compila la configurazione Release.
+
+Puoi anche eseguire manualmente i comandi in PowerShell:
+
+```powershell
+dotnet restore .\Umveil.sln
+dotnet build .\Umveil.sln -c Release
+dotnet run --project .\src\Umveil.App\Umveil.App.csproj
+```
 
 ## Note sulla decompilazione
 

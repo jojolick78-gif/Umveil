@@ -35,6 +35,14 @@ Initial project foundation:
 - French
 - Italian
 
+## Multi-language architecture
+
+The desktop application and shared core are currently written in C#/.NET. Umveil is not limited to C# as an implementation language: individual analyzers and decompilers can be built in C++, Rust, Python, Java, Go, or other languages and connected through external-tool adapters with structured data exchange.
+
+The language used to implement an Umveil module is separate from the languages of the programs being analyzed. Support for each target format will be added through a dedicated engine and marked as implemented only after it has been tested.
+
+Planned directions include Java/Kotlin bytecode, Python bytecode, native C/C++/Rust/Go binaries, and other formats.
+
 ## Technologies
 
 - C# and .NET 10.
@@ -45,7 +53,15 @@ Initial project foundation:
 
 ## Run locally
 
-The .NET 10 SDK and Windows with WPF support are required. From the repository root, run dotnet restore .\Umveil.sln, dotnet build .\Umveil.sln -c Release, and dotnet run --project .\src\Umveil.App\Umveil.App.csproj.
+On Windows, the easiest way to build is to double-click build.bat in the repository root. It checks for the .NET 10 SDK, restores NuGet packages, and builds the Release configuration.
+
+You can also run these commands manually in PowerShell:
+
+```powershell
+dotnet restore .\Umveil.sln
+dotnet build .\Umveil.sln -c Release
+dotnet run --project .\src\Umveil.App\Umveil.App.csproj
+```
 
 ## Decompilation notes
 
