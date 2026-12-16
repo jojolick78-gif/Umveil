@@ -17,21 +17,21 @@ public sealed class DotNetDecompiler
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(path))
-            throw new ArgumentException("Путь к сборке не указан.", nameof(path));
+            throw new ArgumentException("Assembly path was not specified.", nameof(path));
 
         string fullPath = Path.GetFullPath(path);
         var fileInfo = new FileInfo(fullPath);
 
         if (!fileInfo.Exists)
-            throw new FileNotFoundException("Файл сборки не найден.", fullPath);
+            throw new FileNotFoundException("Assembly file was not found.", fullPath);
 
         if (fileInfo.Length == 0)
-            throw new InvalidDataException("Выбранный файл пуст.");
+            throw new InvalidDataException("The selected file is empty.");
 
         if (fileInfo.Length > MaximumInputBytes)
         {
             throw new InvalidDataException(
-                $"Размер файла превышает ограничение Umveil ({MaximumInputBytes / 1024 / 1024} MB).");
+                $"File size exceeds the Umveil limit ({MaximumInputBytes / 1024 / 1024} MB).");
         }
 
         return Task.Run(() =>
@@ -47,7 +47,7 @@ public sealed class DotNetDecompiler
             cancellationToken.ThrowIfCancellationRequested();
 
             if (string.IsNullOrWhiteSpace(source))
-                throw new InvalidDataException("Декомпилятор не вернул исходный код.");
+                throw new InvalidDataException("The decompiler returned no source code.");
 
             return source;
         }, cancellationToken);

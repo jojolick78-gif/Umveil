@@ -11,16 +11,16 @@ public sealed class FileAnalyzer
     public async Task<AnalysisResult> AnalyzeAsync(string path, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(path))
-            throw new ArgumentException("Путь к файлу не указан.", nameof(path));
+            throw new ArgumentException("File path was not specified.", nameof(path));
 
         string fullPath = Path.GetFullPath(path);
         var fileInfo = new FileInfo(fullPath);
 
         if (!fileInfo.Exists)
-            throw new FileNotFoundException("Файл не найден.", fullPath);
+            throw new FileNotFoundException("File was not found.", fullPath);
 
         if ((fileInfo.Attributes & FileAttributes.Directory) != 0)
-            throw new ArgumentException("Выбранный путь является папкой, а не файлом.", nameof(path));
+            throw new ArgumentException("The selected path is a directory, not a file.", nameof(path));
 
         await using var stream = new FileStream(
             fullPath,
@@ -45,9 +45,9 @@ public sealed class FileAnalyzer
 
         string extension = Path.GetExtension(fullPath);
         string format = DetectFormat(header, extension);
-        string confidence = format.StartsWith("Неизвестный", StringComparison.Ordinal)
-            ? "Низкая"
-            : "Высокая";
+        string confidence = format.StartsWith("Unknown", StringComparison.Ordinal)
+            ? "Low"
+            : "High";
 
         PeInspection? pe = null;
         if (format.StartsWith("Windows PE", StringComparison.Ordinal))
@@ -56,8 +56,8 @@ public sealed class FileAnalyzer
             pe = PeInspector.TryInspect(stream);
             if (pe is null)
             {
-                format = "Windows PE candidate (MZ; заголовки неполные или повреждены)";
-                confidence = "Средняя";
+                format = "Windows PE candidate (MZ; headers are incomplete or damaged)";
+                confidence = "Medium";
             }
             else
             {
@@ -71,28 +71,28 @@ public sealed class FileAnalyzer
 
         var notes = new List<string>
         {
-            "Файл не запускался. Первичный анализ выполнен только чтением.",
-            $"Расширение: {(string.IsNullOrEmpty(extension) ? "(нет)" : extension)}"
+            "The file was not executed. Initial analysis was performed in read-only mode.",
+            $"Extension: {(string.IsNullOrEmpty(extension) ? "(none)" : extension)}"
         };
 
         if (pe is not null)
         {
-            notes.Add($"Архитектура: {pe.Architecture}.");
+            notes.Add($"Architecture: {pe.Architecture}.");
             notes.Add(pe.IsManaged
-                ? "Обнаружена CLR Directory: файл похож на управляемую .NET-сборку. Это не доказывает, что исходный язык — C#."
-                : "Признаков CLR Directory в PE Optional Header не обнаружено. Это не позволяет установить точный нативный язык.");
-            notes.Add($"Секций PE прочитано: {pe.Sections.Count}.");
-            notes.Add($"Импортов PE прочитано: {pe.Imports.Count}.");
-            notes.Add($"Экспортов PE прочитано: {pe.Exports.Count}.");
-            notes.Add($"API-сигналов для ручной проверки: {apiIndicators.Count}.");
+                ? "CLR directory detected: the file appears to be a managed .NET assembly. This does not prove that the original language is C#."
+                : "No CLR directory was found in the PE Optional Header. The native source language cannot be determined from this alone.");
+            notes.Add($"PE sections read: {pe.Sections.Count}.");
+            notes.Add($"PE imports read: {pe.Imports.Count}.");
+            notes.Add($"PE exports read: {pe.Exports.Count}.");
+            notes.Add($"API indicators for manual review: {apiIndicators.Count}.");
         }
         else if (format.Contains("ZIP", StringComparison.Ordinal))
         {
-            notes.Add("Обнаружен ZIP-контейнер. Для определения APK/JAR и анализа содержимого потребуется отдельный модуль архивов.");
+            notes.Add("ZIP container detected. A dedicated archive module is required to identify APK/JAR files and inspect their contents.");
         }
-        else if (format.StartsWith("Неизвестный", StringComparison.Ordinal))
+        else if (format.StartsWith("Unknown", StringComparison.Ordinal))
         {
-            notes.Add("Формат не удалось определить по сигнатуре первых байтов.");
+            notes.Add("The format could not be identified from the initial byte signature.");
         }
 
         string? runtimeOrLanguage = pe?.RuntimeOrLanguage;
@@ -122,7 +122,7 @@ public sealed class FileAnalyzer
     private static string DetectFormat(ReadOnlySpan<byte> header, string extension)
     {
         if (header.Length == 0)
-            return "Пустой файл";
+            return "Empty file";
 
         if (header.Length >= 2 && header[0] == (byte)'M' && header[1] == (byte)'Z')
             return "Windows PE candidate (MZ)";
@@ -169,7 +169,7 @@ public sealed class FileAnalyzer
         if (LooksLikeText(header))
             return "Text / source / configuration file";
 
-        return "Неизвестный бинарный формат";
+        return "Unknown бинарный формат";
     }
 
     private static bool LooksLikeText(ReadOnlySpan<byte> data)
@@ -196,16 +196,16 @@ public sealed class FileAnalyzer
     private static string? GuessContainerLanguage(string extension) =>
         extension.ToLowerInvariant() switch
         {
-            ".cs" => "C# source text (по расширению; требуется разбор содержимого)",
-            ".java" => "Java source text (по расширению; требуется разбор содержимого)",
-            ".kt" => "Kotlin source text (по расширению; требуется разбор содержимого)",
-            ".py" => "Python source text (по расширению; требуется разбор содержимого)",
-            ".js" or ".mjs" or ".cjs" => "JavaScript source text (по расширению; требуется разбор содержимого)",
-            ".ts" => "TypeScript source text (по расширению; требуется разбор содержимого)",
-            ".go" => "Go source text (по расширению; требуется разбор содержимого)",
-            ".rs" => "Rust source text (по расширению; требуется разбор содержимого)",
-            ".cpp" or ".cc" or ".cxx" or ".c" or ".h" or ".hpp" => "C/C++ source text (по расширению; требуется разбор содержимого)",
-            ".ps1" => "PowerShell source text (по расширению; требуется разбор содержимого)",
+            ".cs" => "C# source text (inferred from extension; content parsing is required)",
+            ".java" => "Java source text (inferred from extension; content parsing is required)",
+            ".kt" => "Kotlin source text (inferred from extension; content parsing is required)",
+            ".py" => "Python source text (inferred from extension; content parsing is required)",
+            ".js" or ".mjs" or ".cjs" => "JavaScript source text (inferred from extension; content parsing is required)",
+            ".ts" => "TypeScript source text (inferred from extension; content parsing is required)",
+            ".go" => "Go source text (inferred from extension; content parsing is required)",
+            ".rs" => "Rust source text (inferred from extension; content parsing is required)",
+            ".cpp" or ".cc" or ".cxx" or ".c" or ".h" or ".hpp" => "C/C++ source text (inferred from extension; content parsing is required)",
+            ".ps1" => "PowerShell source text (inferred from extension; content parsing is required)",
             _ => null
         };
 }

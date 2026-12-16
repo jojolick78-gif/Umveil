@@ -42,23 +42,23 @@ public sealed class NativeDisassembler
         ArgumentNullException.ThrowIfNull(analysis);
 
         if (string.IsNullOrWhiteSpace(path))
-            throw new ArgumentException("Путь к файлу не указан.", nameof(path));
+            throw new ArgumentException("File path was not specified.", nameof(path));
 
         if (!string.Equals(analysis.DetectedFormat,
                 "Windows Portable Executable (PE)", StringComparison.Ordinal) ||
             analysis.IsManaged != false)
         {
             throw new InvalidOperationException(
-                "Нативный дизассемблер поддерживает только распознанные нативные PE-файлы.");
+                "The native disassembler supports only recognized native PE files.");
         }
 
         string fullPath = Path.GetFullPath(path);
         var info = new FileInfo(fullPath);
         if (!info.Exists)
-            throw new FileNotFoundException("Файл не найден.", fullPath);
+            throw new FileNotFoundException("File was not found.", fullPath);
         if (info.Length == 0 || info.Length > MaximumInputBytes)
             throw new InvalidDataException(
-                $"Размер файла должен быть от 1 байта до {MaximumInputBytes / 1024 / 1024} MiB.");
+                $"File size must be between 1 byte and {MaximumInputBytes / 1024 / 1024} MiB.");
 
         return Task.Run(() =>
         {
@@ -72,7 +72,7 @@ public sealed class NativeDisassembler
             }
             catch (FormatException exception)
             {
-                throw new InvalidDataException("SHA-256 из результатов анализа имеет неверный формат.", exception);
+                throw new InvalidDataException("The SHA-256 value from the analysis result has an invalid format.", exception);
             }
 
             byte[] actualHash = SHA256.HashData(image);
@@ -80,7 +80,7 @@ public sealed class NativeDisassembler
                 !CryptographicOperations.FixedTimeEquals(expectedHash, actualHash))
             {
                 throw new InvalidDataException(
-                    "Файл изменился после первичного анализа. Импортируй его заново.");
+                    "The file changed after the initial analysis. Import it again.");
             }
 
             PeImage pe = ParsePe(image);
@@ -91,17 +91,17 @@ public sealed class NativeDisassembler
     private static PeImage ParsePe(byte[] image)
     {
         if (image.Length < 0x40 || image[0] != (byte)'M' || image[1] != (byte)'Z')
-            throw new InvalidDataException("Отсутствует корректный DOS-заголовок PE.");
+            throw new InvalidDataException("A valid PE DOS header is missing.");
 
         uint peOffsetValue = ReadUInt32(image, 0x3C);
         if (peOffsetValue > int.MaxValue)
-            throw new InvalidDataException("Смещение PE-заголовка выходит за допустимые границы.");
+            throw new InvalidDataException("The PE header offset is outside the allowed bounds.");
 
         int peOffset = (int)peOffsetValue;
         if ((long)peOffset + 24 > image.Length ||
             ReadUInt32(image, peOffset) != 0x00004550)
         {
-            throw new InvalidDataException("PE-сигнатура не найдена или повреждена.");
+            throw new InvalidDataException("The PE signature was not found or is damaged.");
         }
 
         int coff = peOffset + 4;
@@ -116,15 +116,15 @@ public sealed class NativeDisassembler
         };
 
         if (bitness == 0 || sectionCount == 0 || sectionCount > MaximumSections)
-            throw new InvalidDataException("Поддерживаются только нативные x86/x64 PE с корректной таблицей секций.");
+            throw new InvalidDataException("Only native x86/x64 PE files with a valid section table are supported.");
 
         int optionalStart = coff + 20;
         if (optionalSize < 70 || (long)optionalStart + optionalSize > image.Length)
-            throw new InvalidDataException("Optional Header повреждён или обрезан.");
+            throw new InvalidDataException("The Optional Header is damaged or truncated.");
 
         ushort magic = ReadUInt16(image, optionalStart);
         if ((bitness == 64 && magic != 0x20B) || (bitness == 32 && magic != 0x10B))
-            throw new InvalidDataException("Архитектура COFF и формат Optional Header не совпадают.");
+            throw new InvalidDataException("The COFF architecture and Optional Header format do not match.");
 
         uint entryPointRva = ReadUInt32(image, optionalStart + 16);
         ulong imageBase = bitness == 64
@@ -137,7 +137,7 @@ public sealed class NativeDisassembler
         {
             long headerOffset = (long)sectionTable + ((long)index * 40);
             if (headerOffset < 0 || headerOffset + 40 > image.Length)
-                throw new InvalidDataException("Таблица PE-секций обрезана.");
+                throw new InvalidDataException("The PE section table is truncated.");
 
             int offset = (int)headerOffset;
             sections.Add(new Section(
@@ -174,7 +174,7 @@ public sealed class NativeDisassembler
 
         if (targets.Count == 0)
             throw new InvalidDataException(
-                "В PE нет точки входа или экспортированных функций для дизассемблирования.");
+                "The PE contains no entry point or exported functions to disassemble.");
 
         var builder = new StringBuilder();
         builder.AppendLine("UMVEIL / NATIVE DISASSEMBLY");
@@ -260,7 +260,7 @@ public sealed class NativeDisassembler
 
         if (decodedTargets == 0)
             throw new InvalidDataException(
-                "Не удалось получить инструкции из файловых байтов исполняемых секций PE.");
+                "No instructions could be decoded from the file bytes in executable PE sections.");
 
         return builder.ToString();
     }

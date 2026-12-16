@@ -137,8 +137,8 @@ internal static class PeInspector
             return new PeInspection(
                 DescribeArchitecture(machine),
                 isManaged
-                    ? ".NET / CLR assembly (точный исходный язык не установлен)"
-                    : "Native PE (исходный язык по заголовку не определяется)",
+                    ? ".NET / CLR assembly (exact source language not determined)"
+                    : "Native PE (source language cannot be determined from headers)",
                 DescribeSubsystem(subsystemValue), isManaged, entryPointRva,
                 sections, imports, exports);
         }
@@ -229,7 +229,7 @@ internal static class PeInspector
                 {
                     ushort ordinal = (ushort)(thunkValue & 0xFFFF);
                     results.Add(new PeImportInfo(
-                        library, $"Ordinal #{ordinal}", "Импорт по ordinal", (uint)iatRva64));
+                        library, $"Ordinal #{ordinal}", "Imported by ordinal", (uint)iatRva64));
                     continue;
                 }
 
