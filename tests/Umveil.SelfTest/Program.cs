@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Umveil.Core.Models;
 using Umveil.Core.Services;
 
 internal static class Program

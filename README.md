@@ -20,6 +20,7 @@
 - [x] Определение архитектуры, подсистемы, точки входа и секций PE.
 - [x] Чтение PE import/export directories: DLL, импортируемые функции, ordinal imports, exports и forwarded exports.
 - [x] Первичные статические API-сигналы по импортам PE с объяснением и пометкой для ручной проверки.
+- [x] Отдельный нативный C++ DLL-образец с AES-256-GCM-зашифрованным тестовым блоком данных и проверочным загрузчиком.
 - [x] Обнаружение CLR-заголовка как признака .NET-сборки.
 - [x] Декомпиляция управляемых .NET-сборок в C# через движок ILSpy.
 - [ ] Декомпиляторы для Java, Python bytecode и нативных бинарников.
@@ -79,4 +80,4 @@ dotnet run --project .\src\Umveil.App\Umveil.App.csproj
 4. Динамический анализ будет добавлен только через изолированную виртуальную машину или эквивалентную песочницу.
 5. Результаты сканирования будут содержать доказательства и уровень уверенности; эвристическое совпадение не называется подтверждённой уязвимостью.
 
-Подробнее: [Архитектура](docs/ARCHITECTURE.md). Проверки PE-парсера: [Umveil.SelfTest](tests/Umveil.SelfTest/Umveil.SelfTest.csproj). Copilot review: [инструкция](docs/COPILOT_REVIEW.md).
+Нативный DLL-образец: [исходники и сборка](samples/NativeProtectedSample/README.md). Подробнее: [Архитектура](docs/ARCHITECTURE.md). Проверки PE-парсера: [Umveil.SelfTest](tests/Umveil.SelfTest/Umveil.SelfTest.csproj). Copilot review: [инструкция](docs/COPILOT_REVIEW.md).
