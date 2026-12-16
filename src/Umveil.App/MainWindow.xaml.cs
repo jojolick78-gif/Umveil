@@ -12,10 +12,14 @@ public partial class MainWindow : Window
 {
     private readonly FileAnalyzer _analyzer = new();
     private readonly DotNetDecompiler _dotNetDecompiler = new();
+    private readonly NativeDisassembler _nativeDisassembler = new();
     private string? _currentSha256;
     private string? _currentFilePath;
     private string? _decompiledCode;
+    private string? _nativeDisassembly;
+    private AnalysisResult? _currentAnalysisResult;
     private bool _currentFileIsManaged;
+    private bool _currentFileIsNativeDisassemblable;
     private int _fileSelectionVersion;
 
     public MainWindow()
@@ -28,6 +32,8 @@ public partial class MainWindow : Window
         NotesList.ItemsSource = new[] { "Выбери файл. Umveil начнёт с анализа сигнатуры и метаданных без запуска программы." };
         DecompileButton.IsEnabled = false;
         SaveDecompiledButton.IsEnabled = false;
+        NativeDisassembleButton.IsEnabled = false;
+        SaveNativeDisassemblyButton.IsEnabled = false;
     }
 
     private async void OpenFile_Click(object sender, RoutedEventArgs e)
@@ -88,12 +94,19 @@ public partial class MainWindow : Window
         NotesList.ItemsSource = new[] { "Анализируется новый файл. Предыдущие результаты очищены." };
         _currentFilePath = null;
         _currentFileIsManaged = false;
+        _currentFileIsNativeDisassemblable = false;
+        _currentAnalysisResult = null;
         _currentSha256 = null;
         _decompiledCode = null;
+        _nativeDisassembly = null;
         DecompiledCodeText.Clear();
+        NativeDisassemblyText.Clear();
         DecompileStatusText.Text = "Сначала выбери управляемую .NET-сборку.";
+        NativeDisassemblyStatusText.Text = "Для нативных Windows PE x86/x64. Это дизассемблирование, а не восстановление исходников C/C++.";
         DecompileButton.IsEnabled = false;
         SaveDecompiledButton.IsEnabled = false;
+        NativeDisassembleButton.IsEnabled = false;
+        SaveNativeDisassemblyButton.IsEnabled = false;
 
         try
         {
@@ -102,7 +115,12 @@ public partial class MainWindow : Window
                 return;
 
             _currentFilePath = result.FullPath;
+            _currentAnalysisResult = result;
             _currentFileIsManaged = result.IsManaged == true;
+            _currentFileIsNativeDisassemblable =
+                result.DetectedFormat == "Windows Portable Executable (PE)" &&
+                result.IsManaged == false &&
+                (result.Architecture == "x64 (64-bit)" || result.Architecture == "x86 (32-bit)");
             _currentSha256 = result.Sha256;
 
             FileNameText.Text = result.FileName;
@@ -125,7 +143,14 @@ public partial class MainWindow : Window
             DecompileButton.IsEnabled = _currentFileIsManaged;
             DecompileStatusText.Text = _currentFileIsManaged
                 ? "Обнаружена CLR Directory. Можно восстановить C#-представление .NET-сборки."
-                : "Декомпиляция C# доступна только для обнаруженных управляемых .NET-сборок.";
+                : _currentFileIsNativeDisassemblable
+                    ? "Это нативный x86/x64 PE. ILSpy неприменим; используй нативный дизассемблер ниже."
+                    : "Декомпиляция C# доступна только для обнаруженных управляемых .NET-сборок.";
+
+            NativeDisassembleButton.IsEnabled = _currentFileIsNativeDisassemblable;
+            NativeDisassemblyStatusText.Text = _currentFileIsNativeDisassemblable
+                ? "Нативный PE распознан. Можно вывести инструкции точки входа и экспортированных функций."
+                : "Поддерживаются только нативные Windows PE x86/x64.";
 
             StatusText.Text = "Анализ завершён · файл не запускался";
         }
@@ -238,6 +263,108 @@ public partial class MainWindow : Window
 
             DecompileStatusText.Text = $"Сохранено: {dialog.FileName}";
             StatusText.Text = "Исходный код сохранён";
+        }
+        catch (Exception exception)
+        {
+            if (selectionVersion != _fileSelectionVersion)
+                return;
+
+            MessageBox.Show(this, exception.Message, "Ошибка сохранения",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+
+    private async void NativeDisassembleButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_currentFileIsNativeDisassemblable ||
+            string.IsNullOrWhiteSpace(_currentFilePath) ||
+            _currentAnalysisResult is null)
+        {
+            return;
+        }
+
+        int selectionVersion = _fileSelectionVersion;
+        string targetPath = _currentFilePath;
+        AnalysisResult analysis = _currentAnalysisResult;
+
+        SetBusy(true);
+        NativeDisassembleButton.IsEnabled = false;
+        SaveNativeDisassemblyButton.IsEnabled = false;
+        NativeDisassemblyText.Clear();
+        NativeDisassemblyStatusText.Text = "Чтение исполняемых секций и декодирование инструкций…";
+        StatusText.Text = "Нативный дизассемблер анализирует PE-байты…";
+
+        try
+        {
+            string listing = await _nativeDisassembler.DisassembleAsync(targetPath, analysis);
+            if (selectionVersion != _fileSelectionVersion ||
+                !string.Equals(_currentFilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            _nativeDisassembly = listing;
+            NativeDisassemblyText.Text = listing;
+            SaveNativeDisassemblyButton.IsEnabled = true;
+            NativeDisassemblyStatusText.Text = $"Готово · {listing.Length:N0} символов ASM";
+            StatusText.Text = "Дизассемблирование завершено · файл не запускался";
+        }
+        catch (Exception exception)
+        {
+            if (selectionVersion != _fileSelectionVersion)
+                return;
+
+            _nativeDisassembly = null;
+            NativeDisassemblyText.Clear();
+            NativeDisassemblyStatusText.Text = "Не удалось дизассемблировать выбранный PE.";
+            StatusText.Text = "Ошибка нативного дизассемблирования";
+            MessageBox.Show(this,
+                $"Не удалось прочитать нативный машинный код. Возможно, у файла нет доступных исполняемых секций или он повреждён.\n\n{exception.Message}",
+                "Ошибка дизассемблирования", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            if (selectionVersion == _fileSelectionVersion)
+            {
+                NativeDisassembleButton.IsEnabled = _currentFileIsNativeDisassemblable;
+                SetBusy(false);
+            }
+        }
+    }
+
+    private async void SaveNativeDisassemblyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_nativeDisassembly))
+            return;
+
+        int selectionVersion = _fileSelectionVersion;
+        string assemblyListing = _nativeDisassembly;
+        string? sourceFilePath = _currentFilePath;
+        string suggestedName = string.IsNullOrWhiteSpace(sourceFilePath)
+            ? "disassembly.asm"
+            : $"{Path.GetFileNameWithoutExtension(sourceFilePath)}.asm";
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Сохранить дизассемблированный код",
+            FileName = suggestedName,
+            Filter = "Assembly listing (*.asm)|*.asm|Text file (*.txt)|*.txt",
+            AddExtension = true,
+            DefaultExt = ".asm"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            await File.WriteAllTextAsync(dialog.FileName, assemblyListing, new UTF8Encoding(false));
+            if (selectionVersion != _fileSelectionVersion)
+                return;
+
+            NativeDisassemblyStatusText.Text = $"Сохранено: {dialog.FileName}";
+            StatusText.Text = "Листинг ASM сохранён";
         }
         catch (Exception exception)
         {

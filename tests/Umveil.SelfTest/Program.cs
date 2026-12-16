@@ -82,6 +82,19 @@ internal static class Program
             Require(x86Result.Sections.Count == 1 && x86Result.Imports.Count == 0,
                 "PE32 section parsing or empty import handling failed.");
 
+            string nativeCodePath = Path.Combine(tempDirectory, "native-code.exe");
+            await File.WriteAllBytesAsync(nativeCodePath, BuildNativePeCodeSample());
+            var nativeCodeResult = await analyzer.AnalyzeAsync(nativeCodePath);
+            Require(nativeCodeResult.IsManaged == false &&
+                    nativeCodeResult.Architecture == "x64 (64-bit)",
+                "Native executable code sample was not identified as x64 PE.");
+            string nativeListing = await new NativeDisassembler().DisassembleAsync(
+                nativeCodePath, nativeCodeResult);
+            Require(nativeListing.Contains("sub", StringComparison.OrdinalIgnoreCase) &&
+                    nativeListing.Contains("add", StringComparison.OrdinalIgnoreCase) &&
+                    nativeListing.Contains("ret", StringComparison.OrdinalIgnoreCase),
+                "Native x64 instructions were not decoded.");
+            
             string malformedPath = Path.Combine(tempDirectory, "malformed.exe");
             byte[] malformed = new byte[256];
             malformed[0] = (byte)'M';
@@ -176,6 +189,48 @@ internal static class Program
         WriteAscii(bytes, 0x452, "CreateProcessW");
         WriteUInt16(bytes, 0x460, 0);
         WriteAscii(bytes, 0x462, "VirtualAllocEx");
+        return bytes;
+    }
+
+    private static byte[] BuildNativePeCodeSample()
+    {
+        byte[] bytes = new byte[0x400];
+        bytes[0] = (byte)'M';
+        bytes[1] = (byte)'Z';
+        WriteUInt32(bytes, 0x3C, 0x80);
+
+        WriteUInt32(bytes, 0x80, 0x00004550);
+        WriteUInt16(bytes, 0x84, 0x8664);
+        WriteUInt16(bytes, 0x86, 1);
+        WriteUInt16(bytes, 0x94, 0xF0);
+        WriteUInt16(bytes, 0x96, 0x0022);
+
+        const int optional = 0x98;
+        WriteUInt16(bytes, optional, 0x20B);
+        WriteUInt32(bytes, optional + 16, 0x1000);
+        WriteUInt64(bytes, optional + 24, 0x0000000140000000UL);
+        WriteUInt32(bytes, optional + 60, 0x200);
+        WriteUInt16(bytes, optional + 68, 3);
+        WriteUInt32(bytes, optional + 108, 16);
+
+        const int section = 0x188;
+        WriteAscii(bytes, section, ".text");
+        WriteUInt32(bytes, section + 8, 0x100);
+        WriteUInt32(bytes, section + 12, 0x1000);
+        WriteUInt32(bytes, section + 16, 0x200);
+        WriteUInt32(bytes, section + 20, 0x200);
+        WriteUInt32(bytes, section + 36, 0x60000020);
+
+        // sub rsp, 28h; add rsp, 28h; ret
+        bytes[0x200] = 0x48;
+        bytes[0x201] = 0x83;
+        bytes[0x202] = 0xEC;
+        bytes[0x203] = 0x28;
+        bytes[0x204] = 0x48;
+        bytes[0x205] = 0x83;
+        bytes[0x206] = 0xC4;
+        bytes[0x207] = 0x28;
+        bytes[0x208] = 0xC3;
         return bytes;
     }
 

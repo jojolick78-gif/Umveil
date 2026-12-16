@@ -680,6 +680,46 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- NATIVE DISASSEMBLER -->
+                    <Border Background="#111416" BorderBrush="#6A4938" BorderThickness="1"
+                            Margin="0,16,0,0" Padding="16">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,13">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="09  /  NATIVE CODE DISASSEMBLY"
+                                               Style="{StaticResource PanelTitle}" Margin="0,0,0,5" />
+                                    <TextBlock Text="Нативный машинный код → x86/x64 ASM"
+                                               Foreground="#EAE6DF" FontSize="16" FontWeight="Bold" />
+                                    <TextBlock x:Name="NativeDisassemblyStatusText"
+                                               Text="Для нативных Windows PE x86/x64. Это дизассемблирование, а не восстановление исходников C/C++."
+                                               Foreground="#929A97" FontSize="10" Margin="0,5,8,0"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="NativeDisassembleButton" Grid.Column="1"
+                                        Content="DISASSEMBLE" Click="NativeDisassembleButton_Click"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Margin="8,0,8,0" VerticalAlignment="Center" />
+                                <Button x:Name="SaveNativeDisassemblyButton" Grid.Column="2"
+                                        Content="EXPORT .ASM" Click="SaveNativeDisassemblyButton_Click"
+                                        VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBox x:Name="NativeDisassemblyText" IsReadOnly="True"
+                                     AcceptsReturn="True" AcceptsTab="True"
+                                     TextWrapping="NoWrap" FontFamily="Consolas" FontSize="12"
+                                     Background="#0B0D0E" Foreground="#D7DDD7"
+                                     BorderBrush="#343B3D" BorderThickness="1"
+                                     Padding="14" MinHeight="300" MaxHeight="560"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto"
+                                     VerticalContentAlignment="Top" />
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock Text="UMVEIL / STATIC INSPECTION ONLY / DO NOT EXECUTE UNKNOWN BINARIES"
                                Foreground="#61696B" FontSize="9" FontWeight="Bold"
                                Margin="2,18,0,0" />

@@ -20,6 +20,7 @@ Initial project foundation:
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] PE import/export parsing and static API review indicators.
 - [x] CLR header detection as an indicator of a .NET assembly.
+- [x] Bounded native x86/x64 PE disassembly for the entry point and exported functions.
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
 - [ ] Decompilers for Java, Python bytecode, and native binaries.
 - [ ] Source-code analysis and vulnerability detection.
@@ -50,6 +51,7 @@ Planned directions include Java/Kotlin bytecode, Python bytecode, native C/C++/R
 - WPF for the Windows desktop interface.
 - Umveil.Core library for analysis logic.
 - ICSharpCode.Decompiler (ILSpy) for .NET decompilation.
+- Iced for native x86/x64 instruction decoding and formatting.
 - Modular architecture with interfaces for future analysis and decompiler engines.
 
 ## Run locally

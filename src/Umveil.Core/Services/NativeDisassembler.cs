@@ -1,0 +1,322 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using Iced.Intel;
+using Umveil.Core.Models;
+
+namespace Umveil.Core.Services;
+
+/// <summary>
+/// Produces a bounded linear x86/x64 disassembly of a native PE entry point
+/// and its exported functions. It reads bytes only and never loads the target.
+/// This is disassembly, not source-code decompilation or control-flow recovery.
+/// </summary>
+public sealed class NativeDisassembler
+{
+    private const long MaximumInputBytes = 128L * 1024 * 1024;
+    private const int MaximumSections = 96;
+    private const int MaximumTargets = 12;
+    private const int MaximumBytesPerTarget = 0x800;
+    private const int MaximumInstructionsPerTarget = 512;
+    private const uint ImageScnMemExecute = 0x20000000;
+
+    private sealed record Section(
+        uint VirtualAddress,
+        uint RawSize,
+        uint RawPointer,
+        uint Characteristics);
+
+    private sealed record PeImage(
+        int Bitness,
+        ulong ImageBase,
+        uint EntryPointRva,
+        IReadOnlyList<Section> Sections);
+
+    private sealed record Target(string Name, uint Rva);
+
+    public Task<string> DisassembleAsync(
+        string path,
+        AnalysisResult analysis,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(analysis);
+
+        if (string.IsNullOrWhiteSpace(path))
+            throw new ArgumentException("Путь к файлу не указан.", nameof(path));
+
+        if (!string.Equals(analysis.DetectedFormat,
+                "Windows Portable Executable (PE)", StringComparison.Ordinal) ||
+            analysis.IsManaged != false)
+        {
+            throw new InvalidOperationException(
+                "Нативный дизассемблер поддерживает только распознанные нативные PE-файлы.");
+        }
+
+        string fullPath = Path.GetFullPath(path);
+        var info = new FileInfo(fullPath);
+        if (!info.Exists)
+            throw new FileNotFoundException("Файл не найден.", fullPath);
+        if (info.Length == 0 || info.Length > MaximumInputBytes)
+            throw new InvalidDataException(
+                $"Размер файла должен быть от 1 байта до {MaximumInputBytes / 1024 / 1024} MiB.");
+
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] image = File.ReadAllBytes(fullPath);
+
+            byte[] expectedHash;
+            try
+            {
+                expectedHash = Convert.FromHexString(analysis.Sha256);
+            }
+            catch (FormatException exception)
+            {
+                throw new InvalidDataException("SHA-256 из результатов анализа имеет неверный формат.", exception);
+            }
+
+            byte[] actualHash = SHA256.HashData(image);
+            if (expectedHash.Length != actualHash.Length ||
+                !CryptographicOperations.FixedTimeEquals(expectedHash, actualHash))
+            {
+                throw new InvalidDataException(
+                    "Файл изменился после первичного анализа. Импортируй его заново.");
+            }
+
+            PeImage pe = ParsePe(image);
+            return BuildDisassembly(image, pe, analysis, cancellationToken);
+        }, cancellationToken);
+    }
+
+    private static PeImage ParsePe(byte[] image)
+    {
+        if (image.Length < 0x40 || image[0] != (byte)'M' || image[1] != (byte)'Z')
+            throw new InvalidDataException("Отсутствует корректный DOS-заголовок PE.");
+
+        uint peOffsetValue = ReadUInt32(image, 0x3C);
+        if (peOffsetValue > int.MaxValue)
+            throw new InvalidDataException("Смещение PE-заголовка выходит за допустимые границы.");
+
+        int peOffset = (int)peOffsetValue;
+        if ((long)peOffset + 24 > image.Length ||
+            ReadUInt32(image, peOffset) != 0x00004550)
+        {
+            throw new InvalidDataException("PE-сигнатура не найдена или повреждена.");
+        }
+
+        int coff = peOffset + 4;
+        ushort machine = ReadUInt16(image, coff);
+        ushort sectionCount = ReadUInt16(image, coff + 2);
+        ushort optionalSize = ReadUInt16(image, coff + 16);
+        int bitness = machine switch
+        {
+            0x014C => 32,
+            0x8664 => 64,
+            _ => 0
+        };
+
+        if (bitness == 0 || sectionCount == 0 || sectionCount > MaximumSections)
+            throw new InvalidDataException("Поддерживаются только нативные x86/x64 PE с корректной таблицей секций.");
+
+        int optionalStart = coff + 20;
+        if (optionalSize < 70 || (long)optionalStart + optionalSize > image.Length)
+            throw new InvalidDataException("Optional Header повреждён или обрезан.");
+
+        ushort magic = ReadUInt16(image, optionalStart);
+        if ((bitness == 64 && magic != 0x20B) || (bitness == 32 && magic != 0x10B))
+            throw new InvalidDataException("Архитектура COFF и формат Optional Header не совпадают.");
+
+        uint entryPointRva = ReadUInt32(image, optionalStart + 16);
+        ulong imageBase = bitness == 64
+            ? ReadUInt64(image, optionalStart + 24)
+            : ReadUInt32(image, optionalStart + 28);
+
+        int sectionTable = optionalStart + optionalSize;
+        var sections = new List<Section>(sectionCount);
+        for (int index = 0; index < sectionCount; index++)
+        {
+            long headerOffset = (long)sectionTable + ((long)index * 40);
+            if (headerOffset < 0 || headerOffset + 40 > image.Length)
+                throw new InvalidDataException("Таблица PE-секций обрезана.");
+
+            int offset = (int)headerOffset;
+            sections.Add(new Section(
+                ReadUInt32(image, offset + 12),
+                ReadUInt32(image, offset + 16),
+                ReadUInt32(image, offset + 20),
+                ReadUInt32(image, offset + 36)));
+        }
+
+        return new PeImage(bitness, imageBase, entryPointRva, sections);
+    }
+
+    private static string BuildDisassembly(
+        byte[] image,
+        PeImage pe,
+        AnalysisResult analysis,
+        CancellationToken cancellationToken)
+    {
+        var targets = new List<Target>();
+        var seenRvas = new HashSet<uint>();
+
+        if (pe.EntryPointRva != 0)
+            AddTarget(targets, seenRvas, new Target("PE entry point", pe.EntryPointRva));
+
+        foreach (PeExportInfo export in analysis.Exports
+                     .Where(item => item.AddressRva != 0 && string.IsNullOrWhiteSpace(item.Forwarder))
+                     .Take(MaximumTargets))
+        {
+            string name = export.Name == "(ordinal only)"
+                ? $"Export ordinal {export.Ordinal}"
+                : $"Export {export.Name} (ordinal {export.Ordinal})";
+            AddTarget(targets, seenRvas, new Target(name, export.AddressRva));
+        }
+
+        if (targets.Count == 0)
+            throw new InvalidDataException(
+                "В PE нет точки входа или экспортированных функций для дизассемблирования.");
+
+        var builder = new StringBuilder();
+        builder.AppendLine("UMVEIL / NATIVE DISASSEMBLY");
+        builder.AppendLine($"Architecture: x{pe.Bitness}");
+        builder.AppendLine($"Image base: 0x{pe.ImageBase:X}");
+        builder.AppendLine("Mode: bounded linear sweep; the file is read only and is never executed.");
+        builder.AppendLine("NOTE: Assembly is not recovered C/C++ source. Data bytes in code sections can decode as instructions.");
+        builder.AppendLine();
+
+        var formatter = new MasmFormatter();
+        formatter.Options.FirstOperandCharIndex = 10;
+        var output = new StringOutput();
+        int decodedTargets = 0;
+
+        foreach (Target target in targets)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!TryGetExecutableBytes(image, pe, target.Rva, out byte[] code))
+            {
+                builder.AppendLine($"[{target.Name}] RVA 0x{target.Rva:X8}: no file-backed executable section; skipped.");
+                builder.AppendLine();
+                continue;
+            }
+
+            ulong ip;
+            try
+            {
+                ip = checked(pe.ImageBase + target.Rva);
+            }
+            catch (OverflowException)
+            {
+                builder.AppendLine($"[{target.Name}] address overflow; skipped.");
+                continue;
+            }
+
+            builder.AppendLine($"[{target.Name}]");
+            builder.AppendLine($"RVA 0x{target.Rva:X8}  |  VA 0x{ip:X}");
+            builder.AppendLine("ADDRESS           BYTES                 INSTRUCTION");
+
+            var reader = new ByteArrayCodeReader(code);
+            var decoder = Decoder.Create(pe.Bitness, reader);
+            decoder.IP = ip;
+            ulong endIp = ip + (uint)code.Length;
+            int instructionCount = 0;
+
+            while (decoder.IP < endIp && instructionCount < MaximumInstructionsPerTarget)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                Instruction instruction = decoder.Decode();
+                if (instruction.Length <= 0)
+                    break;
+
+                ulong instructionIp = instruction.IP;
+                if (instructionIp < ip || instructionIp - ip > (ulong)code.Length)
+                    break;
+
+                int byteOffset = (int)(instructionIp - ip);
+                if (byteOffset + instruction.Length > code.Length)
+                    break;
+
+                string bytes = Convert.ToHexString(code.AsSpan(byteOffset, instruction.Length));
+                formatter.Format(instruction, output);
+                builder.Append(instructionIp.ToString("X16"));
+                builder.Append("  ");
+                builder.Append(bytes.PadRight(20));
+                builder.Append("  ");
+                builder.AppendLine(output.ToStringAndReset());
+                instructionCount++;
+            }
+
+            if (instructionCount == MaximumInstructionsPerTarget)
+                builder.AppendLine($"... instruction limit reached ({MaximumInstructionsPerTarget}).");
+
+            if (instructionCount > 0)
+                decodedTargets++;
+            else
+                builder.AppendLine("(No instructions decoded.)");
+
+            builder.AppendLine();
+        }
+
+        if (decodedTargets == 0)
+            throw new InvalidDataException(
+                "Не удалось получить инструкции из файловых байтов исполняемых секций PE.");
+
+        return builder.ToString();
+    }
+
+    private static void AddTarget(List<Target> targets, HashSet<uint> seen, Target target)
+    {
+        if (targets.Count < MaximumTargets && seen.Add(target.Rva))
+            targets.Add(target);
+    }
+
+    private static bool TryGetExecutableBytes(
+        byte[] image,
+        PeImage pe,
+        uint rva,
+        out byte[] code)
+    {
+        code = Array.Empty<byte>();
+
+        foreach (Section section in pe.Sections)
+        {
+            if ((section.Characteristics & ImageScnMemExecute) == 0 ||
+                rva < section.VirtualAddress)
+            {
+                continue;
+            }
+
+            ulong delta = (ulong)rva - section.VirtualAddress;
+            if (delta >= section.RawSize)
+                continue;
+
+            ulong fileOffset = (ulong)section.RawPointer + delta;
+            if (fileOffset >= (ulong)image.Length)
+                return false;
+
+            ulong availableInSection = section.RawSize - delta;
+            ulong availableInFile = (ulong)image.Length - fileOffset;
+            int length = (int)Math.Min(
+                (ulong)MaximumBytesPerTarget,
+                Math.Min(availableInSection, availableInFile));
+
+            if (length <= 0)
+                return false;
+
+            code = image.AsSpan((int)fileOffset, length).ToArray();
+            return true;
+        }
+
+        return false;
+    }
+
+    private static ushort ReadUInt16(byte[] data, int offset) =>
+        BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset, 2));
+
+    private static uint ReadUInt32(byte[] data, int offset) =>
+        BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset, 4));
+
+    private static ulong ReadUInt64(byte[] data, int offset) =>
+        BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(offset, 8));
+}
