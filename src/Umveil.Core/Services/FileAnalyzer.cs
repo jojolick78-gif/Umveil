@@ -169,7 +169,7 @@ public sealed class FileAnalyzer
         if (LooksLikeText(header))
             return "Text / source / configuration file";
 
-        return "Unknown бинарный формат";
+        return "Unknown binary format";
     }
 
     private static bool LooksLikeText(ReadOnlySpan<byte> data)

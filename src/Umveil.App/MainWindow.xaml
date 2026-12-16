@@ -546,7 +546,7 @@
                                 <TextBox x:Name="TerminalInput" Grid.Column="0"
                                          Height="40" VerticalContentAlignment="Center"
                                          FontFamily="Cascadia Code, Consolas" FontSize="12"
-                                         Text="{x:Null}" ToolTip="{DynamicResource TerminalPlaceholder}"
+                                         ToolTip="{DynamicResource TerminalPlaceholder}"
                                          KeyDown="TerminalInput_KeyDown" />
                                 <Button Grid.Column="1" Content="{DynamicResource RunCommand}"
                                         Click="RunTerminalCommand_Click" Style="{StaticResource PrimaryButton}"
@@ -571,7 +571,7 @@
                                                   SelectionChanged="LanguageComboBox_SelectionChanged"
                                                   MinWidth="220" HorizontalAlignment="Left" Padding="9,7">
                                             <ComboBoxItem Content="English" Tag="en" />
-                                            <ComboBoxItem Content="Русский" Tag="ru" />
+                                            <ComboBoxItem Content="{DynamicResource Russian}" Tag="ru" />
                                             <ComboBoxItem Content="Italiano" Tag="it" />
                                             <ComboBoxItem Content="Français" Tag="fr" />
                                         </ComboBox>

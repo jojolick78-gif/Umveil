@@ -4,6 +4,8 @@ internal static class LocalizationCatalog
 {
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
+        ["TerminalStatus"] = "Status",
+        ["Russian"] = "Russian",
         ["AppWindowTitle"] = "Umveil | Binary Analysis Workbench",
         ["BrandSubtitle"] = "BINARY ANALYSIS WORKBENCH",
         ["ReadOnlyMode"] = "READ-ONLY MODE",
@@ -91,7 +93,7 @@ internal static class LocalizationCatalog
         ["Language"] = "Interface language",
         ["LanguageDescription"] = "The language is saved locally and applied immediately.",
         ["English"] = "English",
-        ["Russian"] = "Русский",
+        ["Russian"] = "Russian",
         ["Italian"] = "Italiano",
         ["French"] = "Français",
         ["StatusReady"] = "Ready · static analysis only",
@@ -130,6 +132,8 @@ internal static class LocalizationCatalog
 
     private static readonly Dictionary<string, string> Russian = new(English, StringComparer.Ordinal)
     {
+        ["TerminalStatus"] = "Состояние",
+        ["Russian"] = "Русский",
         ["AppWindowTitle"] = "Umveil | Среда анализа бинарных файлов",
         ["BrandSubtitle"] = "СРЕДА АНАЛИЗА БИНАРНЫХ ФАЙЛОВ",
         ["ReadOnlyMode"] = "ТОЛЬКО ЧТЕНИЕ",
@@ -249,6 +253,8 @@ internal static class LocalizationCatalog
 
     private static readonly Dictionary<string, string> Italian = new(English, StringComparer.Ordinal)
     {
+        ["TerminalStatus"] = "Stato",
+        ["Russian"] = "Russo",
         ["AppWindowTitle"] = "Umveil | Ambiente di analisi binaria",
         ["BrandSubtitle"] = "AMBIENTE DI ANALISI BINARIA",
         ["ReadOnlyMode"] = "SOLA LETTURA",
@@ -368,6 +374,8 @@ internal static class LocalizationCatalog
 
     private static readonly Dictionary<string, string> French = new(English, StringComparer.Ordinal)
     {
+        ["TerminalStatus"] = "État",
+        ["Russian"] = "Russe",
         ["AppWindowTitle"] = "Umveil | Atelier d'analyse binaire",
         ["BrandSubtitle"] = "ATELIER D'ANALYSE BINAIRE",
         ["ReadOnlyMode"] = "LECTURE SEULE",

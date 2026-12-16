@@ -539,7 +539,7 @@ public partial class MainWindow : Window
 
         if (string.Equals(command, "status", StringComparison.OrdinalIgnoreCase))
         {
-            AppendTerminal(T("StatusText") + ": " + StatusText.Text);
+            AppendTerminal(T("TerminalStatus") + ": " + StatusText.Text);
             return;
         }
 
