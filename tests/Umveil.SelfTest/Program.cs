@@ -52,6 +52,35 @@ internal static class Program
             Require(ordinalExport.Ordinal == 2 && ordinalExport.AddressRva == 0x1310,
                 "Ordinal-only export was not decoded.");
 
+            var decoratedIndicators = new PeApiAnalyzer().Analyze(new[]
+            {
+                new PeImportInfo("KERNEL32.dll", "_CreateProcessW@16", "Name import", 0),
+                new PeImportInfo("MSVCRT.dll", "_wsystem", "Name import", 0),
+                new PeImportInfo("KERNEL32.dll", "Ordinal #7", "Ordinal import", 0)
+            });
+            Require(decoratedIndicators.Count == 2,
+                "Decorated stdcall and direct CRT imports should map to two indicators without matching an ordinal.");
+
+            string invalidImportPath = Path.Combine(tempDirectory, "invalid-import-rva.exe");
+            byte[] invalidImport = BuildNativePeSample();
+            WriteUInt32(invalidImport, 0x98 + 120, 0xFFFFFFF0);
+            await File.WriteAllBytesAsync(invalidImportPath, invalidImport);
+            var invalidImportResult = await analyzer.AnalyzeAsync(invalidImportPath);
+            Require(invalidImportResult.DetectedFormat == "Windows Portable Executable (PE)",
+                "An invalid import directory should not invalidate otherwise readable PE headers.");
+            Require(invalidImportResult.Imports.Count == 0,
+                "An unmappable import directory must not produce import entries.");
+
+            string x86Path = Path.Combine(tempDirectory, "native-x86.exe");
+            await File.WriteAllBytesAsync(x86Path, BuildNativePe32Sample());
+            var x86Result = await analyzer.AnalyzeAsync(x86Path);
+            Require(x86Result.DetectedFormat == "Windows Portable Executable (PE)",
+                "Valid PE32 image was not identified.");
+            Require(x86Result.Architecture == "x86 (32-bit)",
+                "PE32 machine type was not decoded.");
+            Require(x86Result.Sections.Count == 1 && x86Result.Imports.Count == 0,
+                "PE32 section parsing or empty import handling failed.");
+
             string malformedPath = Path.Combine(tempDirectory, "malformed.exe");
             byte[] malformed = new byte[256];
             malformed[0] = (byte)'M';
@@ -65,8 +94,9 @@ internal static class Program
             Require(malformedResult.Imports.Count == 0 && malformedResult.Exports.Count == 0,
                 "Malformed PE must not return fabricated import/export entries.");
 
-            Console.WriteLine("PASS: PE header, section, import, named export and ordinal export parsing.");
-            Console.WriteLine("PASS: Malformed PE offsets are rejected without crashing.");
+            Console.WriteLine("PASS: PE32/PE32+ headers, sections, imports and exports.");
+            Console.WriteLine("PASS: Static API indicators, decorated names and ordinal filtering.");
+            Console.WriteLine("PASS: Invalid import RVAs and malformed PE offsets are rejected.");
             return 0;
         }
         catch (Exception exception)
@@ -145,6 +175,36 @@ internal static class Program
         WriteAscii(bytes, 0x452, "CreateProcessW");
         WriteUInt16(bytes, 0x460, 0);
         WriteAscii(bytes, 0x462, "VirtualAllocEx");
+        return bytes;
+    }
+
+    private static byte[] BuildNativePe32Sample()
+    {
+        byte[] bytes = new byte[0x400];
+        bytes[0] = (byte)'M';
+        bytes[1] = (byte)'Z';
+        WriteUInt32(bytes, 0x3C, 0x80);
+
+        WriteUInt32(bytes, 0x80, 0x00004550);
+        WriteUInt16(bytes, 0x84, 0x014C);
+        WriteUInt16(bytes, 0x86, 1);
+        WriteUInt16(bytes, 0x94, 0xE0);
+        WriteUInt16(bytes, 0x96, 0x0102);
+
+        const int optional = 0x98;
+        WriteUInt16(bytes, optional, 0x10B);
+        WriteUInt32(bytes, optional + 16, 0x1000);
+        WriteUInt32(bytes, optional + 60, 0x200);
+        WriteUInt16(bytes, optional + 68, 3);
+        WriteUInt32(bytes, optional + 92, 0);
+
+        const int section = optional + 0xE0;
+        WriteAscii(bytes, section, ".text");
+        WriteUInt32(bytes, section + 8, 0x100);
+        WriteUInt32(bytes, section + 12, 0x1000);
+        WriteUInt32(bytes, section + 16, 0x200);
+        WriteUInt32(bytes, section + 20, 0x200);
+        WriteUInt32(bytes, section + 36, 0x60000020);
         return bytes;
     }
 

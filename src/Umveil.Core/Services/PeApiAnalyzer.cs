@@ -166,7 +166,9 @@ public sealed class PeApiAnalyzer
 
         foreach (PeImportInfo import in imports)
         {
-            string function = NormalizeFunctionName(import.Function);
+            string function = Rules.ContainsKey(import.Function)
+                ? import.Function
+                : NormalizeFunctionName(import.Function);
             if (!Rules.TryGetValue(function, out ApiRule? rule))
                 continue;
 
