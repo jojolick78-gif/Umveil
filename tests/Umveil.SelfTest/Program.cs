@@ -161,6 +161,11 @@ internal static class Program
                 "HTML report header was not generated.");
             Require(htmlReport.Contains("Unsafe path", StringComparison.Ordinal),
                 "HTML report did not include archive path warnings.");
+            string peHtmlReport = reportExporter.CreateHtml(nativeCodeResult);
+            Require(peHtmlReport.Contains("<h2>PE sections</h2>", StringComparison.Ordinal) &&
+                    peHtmlReport.Contains("<h2>PE imports</h2>", StringComparison.Ordinal) &&
+                    peHtmlReport.Contains("<h2>PE exports</h2>", StringComparison.Ordinal),
+                "HTML report did not include PE sections, imports and exports.");
 
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
             Console.WriteLine("PASS: ZIP/JAR/APK central-directory listing and unsafe path detection.");
