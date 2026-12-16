@@ -1,4 +1,6 @@
 using Microsoft.Win32;
+using System.Windows;
+using System.Windows.Input;
 using Umveil.Core.Models;
 using Umveil.Core.Services;
 
@@ -45,6 +47,7 @@ public partial class MainWindow : Window
         if (!e.Data.GetDataPresent(DataFormats.FileDrop))
             return;
 
+        e.Handled = true;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
             await AnalyzeFileAsync(files[0]);
     }
