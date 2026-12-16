@@ -191,11 +191,11 @@ public partial class MainWindow : Window
         for (int index = 0; index < _navigationButtons.Length; index++)
         {
             bool selected = index == selectedIndex;
-            _navigationButtons[index].Background = selected ? new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(34, 54, 77)) :
-                System.Windows.Media.Brushes.Transparent;
+            _navigationButtons[index].Background = selected
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(38, 45, 49))
+                : System.Windows.Media.Brushes.Transparent;
             _navigationButtons[index].BorderBrush = selected
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(76, 132, 196))
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(52, 60, 64))
                 : System.Windows.Media.Brushes.Transparent;
         }
     }
@@ -634,8 +634,12 @@ public partial class MainWindow : Window
 
     private void SetStatus(string key) => StatusText.Text = T(key);
 
-    private void SetBusy(bool isBusy) =>
+    private void SetBusy(bool isBusy)
+    {
         Mouse.OverrideCursor = isBusy ? Cursors.Wait : null;
+        BusyIndicator.Visibility = isBusy ? Visibility.Visible : Visibility.Collapsed;
+        BusyIndicator.IsIndeterminate = isBusy;
+    }
 
     private static string FormatSize(long bytes)
     {

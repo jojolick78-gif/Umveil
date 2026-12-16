@@ -3,9 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0D121A" />
-        <SolidColorBrush x:Key="AppPanelBrush" Color="#151D28" />
-        <SolidColorBrush x:Key="AppBorderBrush" Color="#293747" />
-        <SolidColorBrush x:Key="AppAccentBrush" Color="#6EA8FE" />
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#111416" />
+        <SolidColorBrush x:Key="AppPanelBrush" Color="#1A1F23" />
+        <SolidColorBrush x:Key="AppBorderBrush" Color="#242A2D" />
+        <SolidColorBrush x:Key="AppAccentBrush" Color="#D97845" />
     </Application.Resources>
 </Application>
