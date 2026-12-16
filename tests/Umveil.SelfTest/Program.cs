@@ -1,0 +1,153 @@
+using System.Buffers.Binary;
+using Umveil.Core.Services;
+
+internal static class Program
+{
+    private static async Task<int> Main()
+    {
+        string tempDirectory = Path.Combine(
+            Path.GetTempPath(), "Umveil.SelfTest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDirectory);
+
+        try
+        {
+            string validPath = Path.Combine(tempDirectory, "native-sample.exe");
+            await File.WriteAllBytesAsync(validPath, BuildNativePeSample());
+
+            var analyzer = new FileAnalyzer();
+            var result = await analyzer.AnalyzeAsync(validPath);
+
+            Require(result.DetectedFormat == "Windows Portable Executable (PE)",
+                "Valid PE image was not identified.");
+            Require(result.IsManaged == false,
+                "Native PE sample was incorrectly marked as managed.");
+            Require(result.Architecture == "x64 (64-bit)",
+                "PE machine type was not decoded.");
+            Require(result.Sections.Count == 1 && result.Sections[0].Name == ".rdata",
+                "PE section table was not decoded.");
+            Require(result.Imports.Count == 1,
+                $"Expected one import, got {result.Imports.Count}.");
+            Require(result.Imports[0].Library == "KERNEL32.dll",
+                "Imported library name was not decoded.");
+            Require(result.Imports[0].Function == "CreateFileW",
+                "Imported function name was not decoded.");
+            Require(result.Imports[0].IatRva == 0x1220,
+                "IAT RVA was not decoded.");
+            Require(result.Exports.Count == 2,
+                $"Expected two exports, got {result.Exports.Count}.");
+
+            var namedExport = result.Exports.Single(item => item.Name == "ExportedFunction");
+            Require(namedExport.Ordinal == 1 && namedExport.AddressRva == 0x1300,
+                "Named export ordinal/address was not decoded.");
+
+            var ordinalExport = result.Exports.Single(item => item.Name == "(ordinal only)");
+            Require(ordinalExport.Ordinal == 2 && ordinalExport.AddressRva == 0x1310,
+                "Ordinal-only export was not decoded.");
+
+            string malformedPath = Path.Combine(tempDirectory, "malformed.exe");
+            byte[] malformed = new byte[256];
+            malformed[0] = (byte)'M';
+            malformed[1] = (byte)'Z';
+            BinaryPrimitives.WriteInt32LittleEndian(malformed.AsSpan(0x3C, 4), int.MaxValue);
+            await File.WriteAllBytesAsync(malformedPath, malformed);
+
+            var malformedResult = await analyzer.AnalyzeAsync(malformedPath);
+            Require(malformedResult.DetectedFormat.StartsWith("Windows PE candidate", StringComparison.Ordinal),
+                "Malformed MZ file should be reported as an incomplete PE candidate.");
+            Require(malformedResult.Imports.Count == 0 && malformedResult.Exports.Count == 0,
+                "Malformed PE must not return fabricated import/export entries.");
+
+            Console.WriteLine("PASS: PE header, section, import, named export and ordinal export parsing.");
+            Console.WriteLine("PASS: Malformed PE offsets are rejected without crashing.");
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine("SELF-TEST FAILED: " + exception);
+            return 1;
+        }
+        finally
+        {
+            try { Directory.Delete(tempDirectory, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static byte[] BuildNativePeSample()
+    {
+        byte[] bytes = new byte[0x600];
+        bytes[0] = (byte)'M';
+        bytes[1] = (byte)'Z';
+        WriteUInt32(bytes, 0x3C, 0x80);
+
+        WriteUInt32(bytes, 0x80, 0x00004550);
+        WriteUInt16(bytes, 0x84, 0x8664);
+        WriteUInt16(bytes, 0x86, 1);
+        WriteUInt16(bytes, 0x94, 0xF0);
+        WriteUInt16(bytes, 0x96, 0x0022);
+
+        const int optional = 0x98;
+        WriteUInt16(bytes, optional, 0x20B);
+        WriteUInt32(bytes, optional + 16, 0x1000);
+        WriteUInt32(bytes, optional + 60, 0x200);
+        WriteUInt16(bytes, optional + 68, 3);
+        WriteUInt32(bytes, optional + 108, 16);
+        WriteUInt32(bytes, optional + 112, 0x1100);
+        WriteUInt32(bytes, optional + 116, 0x80);
+        WriteUInt32(bytes, optional + 120, 0x1180);
+        WriteUInt32(bytes, optional + 124, 40);
+
+        const int section = 0x188;
+        WriteAscii(bytes, section, ".rdata");
+        WriteUInt32(bytes, section + 8, 0x400);
+        WriteUInt32(bytes, section + 12, 0x1000);
+        WriteUInt32(bytes, section + 16, 0x400);
+        WriteUInt32(bytes, section + 20, 0x200);
+        WriteUInt32(bytes, section + 36, 0x40000040);
+
+        // IMAGE_EXPORT_DIRECTORY at RVA 0x1100 / file offset 0x300.
+        WriteUInt32(bytes, 0x310, 1);
+        WriteUInt32(bytes, 0x314, 2);
+        WriteUInt32(bytes, 0x318, 1);
+        WriteUInt32(bytes, 0x31C, 0x1128);
+        WriteUInt32(bytes, 0x320, 0x1130);
+        WriteUInt32(bytes, 0x324, 0x1134);
+        WriteUInt32(bytes, 0x328, 0x1300);
+        WriteUInt32(bytes, 0x32C, 0x1310);
+        WriteUInt32(bytes, 0x330, 0x1160);
+        WriteUInt16(bytes, 0x334, 0);
+        WriteAscii(bytes, 0x350, "sample.dll");
+        WriteAscii(bytes, 0x360, "ExportedFunction");
+
+        // IMAGE_IMPORT_DESCRIPTOR at RVA 0x1180 / file offset 0x380.
+        WriteUInt32(bytes, 0x380, 0x1200);
+        WriteUInt32(bytes, 0x38C, 0x11C0);
+        WriteUInt32(bytes, 0x390, 0x1220);
+        WriteAscii(bytes, 0x3C0, "KERNEL32.dll");
+
+        // IMAGE_THUNK_DATA64 -> IMAGE_IMPORT_BY_NAME -> CreateFileW.
+        WriteUInt64(bytes, 0x400, 0x1240);
+        WriteUInt16(bytes, 0x440, 7);
+        WriteAscii(bytes, 0x442, "CreateFileW");
+        return bytes;
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(message);
+    }
+
+    private static void WriteUInt16(byte[] target, int offset, ushort value) =>
+        BinaryPrimitives.WriteUInt16LittleEndian(target.AsSpan(offset, 2), value);
+
+    private static void WriteUInt32(byte[] target, int offset, uint value) =>
+        BinaryPrimitives.WriteUInt32LittleEndian(target.AsSpan(offset, 4), value);
+
+    private static void WriteUInt64(byte[] target, int offset, ulong value) =>
+        BinaryPrimitives.WriteUInt64LittleEndian(target.AsSpan(offset, 8), value);
+
+    private static void WriteAscii(byte[] target, int offset, string value) =>
+        System.Text.Encoding.ASCII.GetBytes(value).CopyTo(target, offset);
+}

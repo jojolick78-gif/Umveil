@@ -33,3 +33,6 @@ jobs:
 
       - name: Build
         run: dotnet build .\Umveil.sln --configuration Release --no-restore
+
+      - name: Run parser self-tests
+        run: dotnet run --project .\tests\Umveil.SelfTest\Umveil.SelfTest.csproj --configuration Release --no-build
