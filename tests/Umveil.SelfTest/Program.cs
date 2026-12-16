@@ -25,14 +25,22 @@ internal static class Program
                 "PE machine type was not decoded.");
             Require(result.Sections.Count == 1 && result.Sections[0].Name == ".rdata",
                 "PE section table was not decoded.");
-            Require(result.Imports.Count == 1,
-                $"Expected one import, got {result.Imports.Count}.");
-            Require(result.Imports[0].Library == "KERNEL32.dll",
+            Require(result.Imports.Count == 4,
+                $"Expected four imports, got {result.Imports.Count}.");
+            Require(result.Imports.All(item => item.Library == "KERNEL32.dll"),
                 "Imported library name was not decoded.");
-            Require(result.Imports[0].Function == "CreateFileW",
-                "Imported function name was not decoded.");
-            Require(result.Imports[0].IatRva == 0x1220,
-                "IAT RVA was not decoded.");
+            var createFileImport = result.Imports.Single(item => item.Function == "CreateFileW");
+            Require(createFileImport.IatRva == 0x1220,
+                "IAT RVA for CreateFileW was not decoded.");
+            Require(result.Imports.Any(item => item.Function == "Ordinal #7"),
+                "Ordinal import was not decoded.");
+
+            Require(result.ApiIndicators.Count == 2,
+                $"Expected two API indicators, got {result.ApiIndicators.Count}.");
+            Require(result.ApiIndicators.Any(item => item.Function == "CreateProcessW" && item.Category == "Process launch"),
+                "Process launch API indicator was not generated.");
+            Require(result.ApiIndicators.Any(item => item.Function == "VirtualAllocEx" && item.Category == "Cross-process memory"),
+                "Cross-process memory API indicator was not generated.");
             Require(result.Exports.Count == 2,
                 $"Expected two exports, got {result.Exports.Count}.");
 
@@ -126,10 +134,17 @@ internal static class Program
         WriteUInt32(bytes, 0x390, 0x1220);
         WriteAscii(bytes, 0x3C0, "KERNEL32.dll");
 
-        // IMAGE_THUNK_DATA64 -> IMAGE_IMPORT_BY_NAME -> CreateFileW.
+        // IMAGE_THUNK_DATA64 entries -> named imports and one ordinal import.
         WriteUInt64(bytes, 0x400, 0x1240);
+        WriteUInt64(bytes, 0x408, 0x1250);
+        WriteUInt64(bytes, 0x410, 0x1260);
+        WriteUInt64(bytes, 0x418, 0x8000000000000007UL);
         WriteUInt16(bytes, 0x440, 7);
         WriteAscii(bytes, 0x442, "CreateFileW");
+        WriteUInt16(bytes, 0x450, 0);
+        WriteAscii(bytes, 0x452, "CreateProcessW");
+        WriteUInt16(bytes, 0x460, 0);
+        WriteAscii(bytes, 0x462, "VirtualAllocEx");
         return bytes;
     }
 

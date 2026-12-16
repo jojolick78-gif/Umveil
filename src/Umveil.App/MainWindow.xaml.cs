@@ -24,6 +24,7 @@ public partial class MainWindow : Window
         SectionsGrid.ItemsSource = Array.Empty<PeSectionInfo>();
         ImportsGrid.ItemsSource = Array.Empty<PeImportInfo>();
         ExportsGrid.ItemsSource = Array.Empty<PeExportInfo>();
+        ApiIndicatorsGrid.ItemsSource = Array.Empty<PeApiIndicator>();
         NotesList.ItemsSource = new[] { "Выбери файл. Umveil начнёт с анализа сигнатуры и метаданных без запуска программы." };
         DecompileButton.IsEnabled = false;
         SaveDecompiledButton.IsEnabled = false;
@@ -102,6 +103,7 @@ public partial class MainWindow : Window
             SectionsGrid.ItemsSource = result.Sections;
             ImportsGrid.ItemsSource = result.Imports;
             ExportsGrid.ItemsSource = result.Exports;
+            ApiIndicatorsGrid.ItemsSource = result.ApiIndicators;
             NotesList.ItemsSource = result.Notes;
 
             DecompileButton.IsEnabled = _currentFileIsManaged;

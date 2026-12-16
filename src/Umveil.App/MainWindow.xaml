@@ -594,6 +594,52 @@
                         </Border>
                     </Grid>
 
+                    <!-- STATIC API INDICATORS -->
+                    <Border Background="#111416" BorderBrush="#6A4938" BorderThickness="1"
+                            Padding="16" Margin="0,16,0,0">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,9">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="07  /  STATIC API INDICATORS"
+                                               Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
+                                    <TextBlock Text="Сигналы по импортируемым Windows API"
+                                               Foreground="#EAE6DF" FontSize="14" FontWeight="Bold" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding Items.Count, ElementName=ApiIndicatorsGrid}"
+                                           Foreground="#E0773E" FontSize="11" FontWeight="Bold"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Text="REVIEW — требует ручного внимания. NOTICE — информационный признак. Импорт API не доказывает, что функция вызывается или что файл вредоносен; динамически загружаемые API здесь не видны."
+                                       Foreground="#9AA19D" FontSize="10" TextWrapping="Wrap"
+                                       Margin="0,0,0,11" />
+                            <DataGrid x:Name="ApiIndicatorsGrid" AutoGenerateColumns="False"
+                                      MinHeight="90" MaxHeight="260" ColumnHeaderHeight="31">
+                                <DataGrid.ColumnHeaderStyle>
+                                    <Style TargetType="{x:Type DataGridColumnHeader}">
+                                        <Setter Property="Background" Value="#24292B" />
+                                        <Setter Property="Foreground" Value="#AEB6B1" />
+                                        <Setter Property="BorderBrush" Value="#3A4143" />
+                                        <Setter Property="BorderThickness" Value="0,0,1,1" />
+                                        <Setter Property="Padding" Value="8,5" />
+                                        <Setter Property="FontSize" Value="9" />
+                                        <Setter Property="FontWeight" Value="Bold" />
+                                    </Style>
+                                </DataGrid.ColumnHeaderStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="SIGNAL" Binding="{Binding Signal}" Width="75" />
+                                    <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="150" />
+                                    <DataGridTextColumn Header="FUNCTION" Binding="{Binding Function}" Width="150" />
+                                    <DataGridTextColumn Header="LIBRARY" Binding="{Binding Library}" Width="135" />
+                                    <DataGridTextColumn Header="INTERPRETATION" Binding="{Binding Explanation}" Width="2*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+
                     <!-- DECOMPILER -->
                     <Border Background="#111416" BorderBrush="#3B4143" BorderThickness="1"
                             Margin="0,16,0,0" Padding="16">
@@ -605,7 +651,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="07  /  MANAGED CODE RECOVERY"
+                                    <TextBlock Text="08  /  MANAGED CODE RECOVERY"
                                                Style="{StaticResource PanelTitle}" Margin="0,0,0,5" />
                                     <TextBlock Text="Декомпиляция .NET → C#"
                                                Foreground="#EAE6DF" FontSize="16" FontWeight="Bold" />

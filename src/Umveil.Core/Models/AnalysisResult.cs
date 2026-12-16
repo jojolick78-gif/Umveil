@@ -16,7 +16,8 @@ public sealed record AnalysisResult(
     IReadOnlyList<string> Notes,
     IReadOnlyList<PeSectionInfo> Sections,
     IReadOnlyList<PeImportInfo> Imports,
-    IReadOnlyList<PeExportInfo> Exports);
+    IReadOnlyList<PeExportInfo> Exports,
+    IReadOnlyList<PeApiIndicator> ApiIndicators);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -28,3 +29,10 @@ public sealed record PeSectionInfo(
 public sealed record PeImportInfo(string Library, string Function, string Resolution, uint IatRva);
 
 public sealed record PeExportInfo(string Name, uint Ordinal, uint AddressRva, string? Forwarder);
+
+public sealed record PeApiIndicator(
+    string Signal,
+    string Category,
+    string Library,
+    string Function,
+    string Explanation);

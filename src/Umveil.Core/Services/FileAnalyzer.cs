@@ -65,6 +65,10 @@ public sealed class FileAnalyzer
             }
         }
 
+        IReadOnlyList<PeApiIndicator> apiIndicators = pe is null
+            ? Array.Empty<PeApiIndicator>()
+            : new PeApiAnalyzer().Analyze(pe.Imports);
+
         var notes = new List<string>
         {
             "Файл не запускался. Первичный анализ выполнен только чтением.",
@@ -80,6 +84,7 @@ public sealed class FileAnalyzer
             notes.Add($"Секций PE прочитано: {pe.Sections.Count}.");
             notes.Add($"Импортов PE прочитано: {pe.Imports.Count}.");
             notes.Add($"Экспортов PE прочитано: {pe.Exports.Count}.");
+            notes.Add($"API-сигналов для ручной проверки: {apiIndicators.Count}.");
         }
         else if (format.Contains("ZIP", StringComparison.Ordinal))
         {
@@ -110,7 +115,8 @@ public sealed class FileAnalyzer
             notes,
             pe?.Sections ?? Array.Empty<PeSectionInfo>(),
             pe?.Imports ?? Array.Empty<PeImportInfo>(),
-            pe?.Exports ?? Array.Empty<PeExportInfo>());
+            pe?.Exports ?? Array.Empty<PeExportInfo>(),
+            apiIndicators);
     }
 
     private static string DetectFormat(ReadOnlySpan<byte> header, string extension)
