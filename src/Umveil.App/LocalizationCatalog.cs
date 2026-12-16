@@ -692,7 +692,7 @@ internal static class LocalizationCatalog
         ["ColCompressed"] = "COMPRIMIDO",
         ["ColRatio"] = "RELACIÓN",
         ["ColUnsafePath"] = "RUTA INSEGURA",
-        ["ColHighRatio"] = "RELACIÓN ALTA"
+        ["ColHighRatio"] = "RELACIÓN ALTA",
         ["DecompileSourceChanged"] = "El archivo cambió durante la descompilación. Analícelo de nuevo antes de exportar el resultado.",
     };
 
