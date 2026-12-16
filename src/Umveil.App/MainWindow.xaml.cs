@@ -80,6 +80,27 @@ public partial class MainWindow : Window
             Resources[resource.Key] = resource.Value;
 
         ApplyGridHeaders();
+
+        if (_currentFilePath is null)
+        {
+            FileNameText.Text = T("NoFileSelected");
+            FilePathText.Text = T("NoFileSelected");
+            if (_currentAnalysisResult is null)
+                NotesList.ItemsSource = new[] { T("NoNotes") };
+        }
+        else
+        {
+            FileNameText.Text = Path.GetFileName(_currentFilePath);
+            FilePathText.Text = _currentFilePath;
+        }
+
+        DecompileStatusText.Text = _decompiledCode is not null
+            ? $"{T("StatusDecompileComplete")} · {_decompiledCode.Length:N0} characters"
+            : _currentFileIsManaged ? T("DecompileReady") : T("DecompileSelectManaged");
+        NativeDisassemblyStatusText.Text = _nativeDisassembly is not null
+            ? $"{T("StatusDisassemblyComplete")} · {_nativeDisassembly.Length:N0} characters"
+            : _currentFileIsNativeDisassemblable ? T("NativeReady") : T("NativeSelectPe");
+
         Title = T("AppWindowTitle");
         SetStatus("StatusReady");
     }
