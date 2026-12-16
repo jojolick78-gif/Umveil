@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -20,7 +21,7 @@ public partial class MainWindow : Window
     private string _languageCode = "en";
     private string? _currentSha256;
     private string? _currentFilePath;
-    private string? _decompiledCode;
+    private DecompiledArtifact? _decompiledArtifact;
     private string? _nativeDisassembly;
     private AnalysisResult? _currentAnalysisResult;
     private bool _currentFileIsManaged;
@@ -102,8 +103,8 @@ public partial class MainWindow : Window
             FilePathText.Text = _currentFilePath;
         }
 
-        DecompileStatusText.Text = _decompiledCode is not null
-            ? $"{T("StatusDecompileComplete")} · {_decompiledCode.Length:N0} characters"
+        DecompileStatusText.Text = _decompiledArtifact is { } decompilation
+            ? $"{T("StatusDecompileComplete")} · {decompilation.Code.Length:N0} characters"
             : _currentFileIsManaged ? T("DecompileReady") : T("DecompileSelectManaged");
         NativeDisassemblyStatusText.Text = _nativeDisassembly is not null
             ? $"{T("StatusDisassemblyComplete")} · {_nativeDisassembly.Length:N0} characters"
@@ -211,11 +212,14 @@ public partial class MainWindow : Window
         {
             bool selected = index == selectedIndex;
             _navigationButtons[index].Background = selected
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(38, 45, 49))
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(218, 234, 247))
                 : System.Windows.Media.Brushes.Transparent;
             _navigationButtons[index].BorderBrush = selected
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(52, 60, 64))
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(137, 181, 215))
                 : System.Windows.Media.Brushes.Transparent;
+            _navigationButtons[index].Foreground = selected
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 79, 119))
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(61, 91, 120));
         }
     }
 
@@ -285,7 +289,7 @@ public partial class MainWindow : Window
         _currentFileIsNativeDisassemblable = false;
         _currentAnalysisResult = null;
         _currentSha256 = null;
-        _decompiledCode = null;
+        _decompiledArtifact = null;
         _nativeDisassembly = null;
         DecompiledCodeText.Clear();
         NativeDisassemblyText.Clear();
@@ -377,42 +381,62 @@ public partial class MainWindow : Window
 
     private async void DecompileButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_currentFileIsManaged || string.IsNullOrWhiteSpace(_currentFilePath))
+        if (!_currentFileIsManaged || string.IsNullOrWhiteSpace(_currentFilePath) ||
+            string.IsNullOrWhiteSpace(_currentSha256))
+        {
             return;
+        }
 
         int selectionVersion = _fileSelectionVersion;
         string targetPath = _currentFilePath;
+        string sourceSha256 = _currentSha256;
+
+        // A decompilation result belongs to one immutable file-selection snapshot.
+        _decompiledArtifact = null;
+        DecompiledCodeText.Clear();
+        SaveDecompiledButton.IsEnabled = false;
 
         SetBusy(true);
         DecompileButton.IsEnabled = false;
-        SaveDecompiledButton.IsEnabled = false;
         DecompileStatusText.Text = T("StatusDecompiling");
         SetStatus("StatusDecompiling");
-        AppendTerminal($"[{DateTime.Now:HH:mm:ss}] .NET decompilation started: {targetPath}");
+        AppendTerminal($"[{DateTime.Now:HH:mm:ss}] .NET decompilation started: {targetPath} [{sourceSha256}]");
 
         try
         {
             string source = await _dotNetDecompiler.DecompileAsync(targetPath);
-            if (selectionVersion != _fileSelectionVersion ||
-                !string.Equals(_currentFilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+            if (!IsCurrentFileSelection(selectionVersion, targetPath, sourceSha256))
+                return;
+
+            // The input may have been replaced on disk while the decompiler was running.
+            string verifiedSha256 = await ComputeFileSha256Async(targetPath);
+            if (!IsCurrentFileSelection(selectionVersion, targetPath, sourceSha256))
+                return;
+
+            if (!string.Equals(verifiedSha256, sourceSha256, StringComparison.OrdinalIgnoreCase))
             {
+                DecompileStatusText.Text = T("DecompileSourceChanged");
+                SetStatus("StatusAnalysisFailed");
+                AppendTerminal($"[{DateTime.Now:HH:mm:ss}] Decompilation discarded: source file changed after analysis ({targetPath}).");
                 return;
             }
 
-            _decompiledCode = source;
-            DecompiledCodeText.Text = source;
+            var artifact = new DecompiledArtifact(selectionVersion, targetPath, sourceSha256, source);
+            _decompiledArtifact = artifact;
+            DecompiledCodeText.Text = artifact.Code;
             SaveDecompiledButton.IsEnabled = true;
             DecompileStatusText.Text = $"{T("StatusDecompileComplete")} · {source.Length:N0} characters";
             SetStatus("StatusDecompileComplete");
-            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] C# output generated ({source.Length:N0} characters).");
+            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] C# output generated for {artifact.SourcePath} ({source.Length:N0} characters).");
         }
         catch (Exception exception)
         {
-            if (selectionVersion != _fileSelectionVersion)
+            if (!IsCurrentFileSelection(selectionVersion, targetPath, sourceSha256))
                 return;
 
-            _decompiledCode = null;
+            _decompiledArtifact = null;
             DecompiledCodeText.Clear();
+            SaveDecompiledButton.IsEnabled = false;
             DecompileStatusText.Text = T("DecompileErrorMessage");
             SetStatus("StatusAnalysisFailed");
             AppendTerminal($"[{DateTime.Now:HH:mm:ss}] ERROR: {exception.Message}");
@@ -430,17 +454,41 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool IsCurrentFileSelection(int selectionVersion, string path, string sha256) =>
+        selectionVersion == _fileSelectionVersion &&
+        string.Equals(_currentFilePath, path, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(_currentSha256, sha256, StringComparison.OrdinalIgnoreCase);
+
+    private bool IsCurrentDecompilation(DecompiledArtifact artifact) =>
+        ReferenceEquals(_decompiledArtifact, artifact) &&
+        IsCurrentFileSelection(artifact.SelectionVersion, artifact.SourcePath, artifact.SourceSha256);
+
+    private static async Task<string> ComputeFileSha256Async(string path)
+    {
+        await using var stream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 128 * 1024,
+            options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+        byte[] hash = await SHA256.HashDataAsync(stream);
+        return Convert.ToHexString(hash);
+    }
+
     private async void SaveDecompiledButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_decompiledCode))
+        if (_decompiledArtifact is not { } artifact || !IsCurrentDecompilation(artifact))
+        {
+            SaveDecompiledButton.IsEnabled = false;
+            if (_decompiledArtifact is not null)
+            {
+                _decompiledArtifact = null;
+                DecompiledCodeText.Clear();
+                DecompileStatusText.Text = T("DecompileSourceChanged");
+            }
             return;
+        }
 
-        string sourceCode = _decompiledCode;
-        string? sourceFilePath = _currentFilePath;
-        string suggestedName = string.IsNullOrWhiteSpace(sourceFilePath)
-            ? "decompiled.cs"
-            : $"{Path.GetFileNameWithoutExtension(sourceFilePath)}.decompiled.cs";
-
+        string suggestedName = $"{Path.GetFileNameWithoutExtension(artifact.SourcePath)}.decompiled.cs";
         var dialog = new SaveFileDialog
         {
             Title = T("SaveCsDialogTitle"),
@@ -453,15 +501,44 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true)
             return;
 
+        // Re-check both selection and on-disk contents before writing the snapshot.
+        if (!IsCurrentDecompilation(artifact))
+        {
+            SaveDecompiledButton.IsEnabled = false;
+            DecompileStatusText.Text = T("DecompileSourceChanged");
+            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] C# export cancelled: the selected source changed.");
+            return;
+        }
+
         try
         {
-            await File.WriteAllTextAsync(dialog.FileName, sourceCode, new UTF8Encoding(false));
-            DecompileStatusText.Text = $"{T("StatusSaved")} {dialog.FileName}";
-            SetStatus("StatusSaved");
-            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] Saved C# output: {dialog.FileName}");
+            string verifiedSha256 = await ComputeFileSha256Async(artifact.SourcePath);
+            if (!IsCurrentDecompilation(artifact))
+                return;
+
+            if (!string.Equals(verifiedSha256, artifact.SourceSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                _decompiledArtifact = null;
+                DecompiledCodeText.Clear();
+                SaveDecompiledButton.IsEnabled = false;
+                DecompileStatusText.Text = T("DecompileSourceChanged");
+                SetStatus("StatusAnalysisFailed");
+                AppendTerminal($"[{DateTime.Now:HH:mm:ss}] C# export cancelled: source file changed after decompilation ({artifact.SourcePath}).");
+                return;
+            }
+
+            await File.WriteAllTextAsync(dialog.FileName, artifact.Code, new UTF8Encoding(false));
+            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] Saved C# output for {artifact.SourcePath} (SHA-256 {artifact.SourceSha256}): {dialog.FileName}");
+
+            if (IsCurrentDecompilation(artifact))
+            {
+                DecompileStatusText.Text = $"{T("StatusSaved")} {dialog.FileName}";
+                SetStatus("StatusSaved");
+            }
         }
         catch (Exception exception)
         {
+            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] EXPORT ERROR: {exception.Message}");
             MessageBox.Show(this, exception.Message, T("ErrorTitle"),
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -754,5 +831,6 @@ public partial class MainWindow : Window
         return $"{size:0.##} {units[unit]}";
     }
 
+    private sealed record DecompiledArtifact(int SelectionVersion, string SourcePath, string SourceSha256, string Code);
     private sealed record UserPreferences(string Language);
 }

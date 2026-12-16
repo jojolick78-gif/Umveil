@@ -159,6 +159,7 @@ internal static class LocalizationCatalog
         ["DecompileErrorTitle"] = "Decompilation error",
         ["NativeErrorTitle"] = "Disassembly error",
         ["DecompileErrorMessage"] = "Unable to recover C# code. The assembly may be damaged, unsupported, or missing dependencies.",
+        ["DecompileSourceChanged"] = "The source file changed during decompilation. Analyze it again before exporting the result.",
         ["NativeErrorMessage"] = "Unable to decode native machine code. The file may not contain accessible executable sections, or it may be damaged.",
         ["ErrorTitle"] = "Error",
         ["NotAvailable"] = "Not available",
@@ -315,6 +316,7 @@ internal static class LocalizationCatalog
         ["DecompileErrorTitle"] = "Ошибка декомпиляции",
         ["NativeErrorTitle"] = "Ошибка дизассемблирования",
         ["DecompileErrorMessage"] = "Не удалось восстановить C#-код. Сборка может быть повреждена, не поддерживаться или иметь отсутствующие зависимости.",
+        ["DecompileSourceChanged"] = "Файл изменился во время декомпиляции. Повторно проанализируйте его перед экспортом результата.",
         ["NativeErrorMessage"] = "Не удалось декодировать машинный код. В файле может не быть доступных исполняемых секций или файл повреждён.",
         ["ErrorTitle"] = "Ошибка",
         ["NotAvailable"] = "Недоступно",
@@ -471,6 +473,7 @@ internal static class LocalizationCatalog
         ["DecompileErrorTitle"] = "Errore di decompilazione",
         ["NativeErrorTitle"] = "Errore di disassemblaggio",
         ["DecompileErrorMessage"] = "Impossibile recuperare il codice C#. L'assembly potrebbe essere danneggiato, non supportato o privo di dipendenze.",
+        ["DecompileSourceChanged"] = "Il file è cambiato durante la decompilazione. Analizzalo di nuovo prima di esportare il risultato.",
         ["NativeErrorMessage"] = "Impossibile decodificare il codice macchina nativo. Il file potrebbe non contenere sezioni eseguibili accessibili o essere danneggiato.",
         ["ErrorTitle"] = "Errore",
         ["NotAvailable"] = "Non disponibile",
@@ -627,6 +630,7 @@ internal static class LocalizationCatalog
         ["DecompileErrorTitle"] = "Erreur de décompilation",
         ["NativeErrorTitle"] = "Erreur de désassemblage",
         ["DecompileErrorMessage"] = "Impossible de récupérer le code C#. L'assembly est peut-être endommagé, non pris en charge ou incomplet.",
+        ["DecompileSourceChanged"] = "Le fichier a changé pendant la décompilation. Analysez-le à nouveau avant d’exporter le résultat.",
         ["NativeErrorMessage"] = "Impossible de décoder le code machine natif. Le fichier ne contient peut-être aucune section exécutable accessible ou il est endommagé.",
         ["ErrorTitle"] = "Erreur",
         ["NotAvailable"] = "Indisponible",
@@ -689,6 +693,7 @@ internal static class LocalizationCatalog
         ["ColRatio"] = "RELACIÓN",
         ["ColUnsafePath"] = "RUTA INSEGURA",
         ["ColHighRatio"] = "RELACIÓN ALTA"
+        ["DecompileSourceChanged"] = "El archivo cambió durante la descompilación. Analícelo de nuevo antes de exportar el resultado.",
     };
 
     public static IReadOnlyDictionary<string, string> Get(string languageCode) =>

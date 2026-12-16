@@ -4,7 +4,7 @@
         Title="{DynamicResource AppWindowTitle}"
         Width="1440" Height="940" MinWidth="1080" MinHeight="720"
         WindowStartupLocation="CenterScreen"
-        Background="#111416" Foreground="#E7E9E8"
+        Background="#EDF3FA" Foreground="#233B54"
         FontFamily="Segoe UI"
         AllowDrop="True" Drop="Window_Drop">
     <Window.Resources>
@@ -23,25 +23,52 @@
         <Geometry x:Key="LucideArchive">M3 4h18v4H3zM5 8v12h14V8M10 12h4</Geometry>
         <Geometry x:Key="LucideFileOutput">M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 12v6m-3-3 3-3 3 3</Geometry>
 
-        <SolidColorBrush x:Key="CanvasBrush" Color="#111416" />
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#1A1F23" />
-        <SolidColorBrush x:Key="LineBrush" Color="#FFFFFF" Opacity="0.08" />
-        <SolidColorBrush x:Key="MutedBrush" Color="#929B9D" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#D97845" />
-        <SolidColorBrush x:Key="TextBrush" Color="#E7E9E8" />
+        <SolidColorBrush x:Key="CanvasBrush" Color="#EDF3FA" />
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="LineBrush" Color="#8EAAC6" Opacity="0.72" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#5B7188" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#2E79B8" />
+        <SolidColorBrush x:Key="TextBrush" Color="#233B54" />
+
+        <!-- Windows 7 Aero-inspired glass surfaces and classic blue controls. -->
+        <LinearGradientBrush x:Key="AeroHeaderBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFFFFF" Offset="0" />
+            <GradientStop Color="#EAF3FC" Offset="0.45" />
+            <GradientStop Color="#D6E6F5" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AeroSidebarBrush" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#F8FBFF" Offset="0" />
+            <GradientStop Color="#E2EDF8" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AeroFooterBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#EAF2FA" Offset="0" />
+            <GradientStop Color="#F8FBFE" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AeroBrandBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#83BCE8" Offset="0" />
+            <GradientStop Color="#246FA9" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AeroButtonBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFFFFF" Offset="0" />
+            <GradientStop Color="#E5EEF7" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AeroPrimaryButtonBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#78B7E8" Offset="0" />
+            <GradientStop Color="#2B78B8" Offset="1" />
+        </LinearGradientBrush>
 
         <Style x:Key="LucideIcon" TargetType="{x:Type Path}">
             <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" />
             <Setter Property="Stretch" Value="Uniform" /><Setter Property="Fill" Value="Transparent" />
-            <Setter Property="Stroke" Value="#929B9D" /><Setter Property="StrokeThickness" Value="1.5" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" /><Setter Property="StrokeThickness" Value="1.5" />
             <Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" />
             <Setter Property="StrokeLineJoin" Value="Round" /><Setter Property="Margin" Value="0,0,12,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
         <Style TargetType="{x:Type Button}">
-            <Setter Property="Background" Value="#202629" /><Setter Property="Foreground" Value="#E7E9E8" />
-            <Setter Property="BorderBrush" Value="#343C40" /><Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{StaticResource AeroButtonBrush}" /><Setter Property="Foreground" Value="#294864" />
+            <Setter Property="BorderBrush" Value="#A8C0D7" /><Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="12,8" /><Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -50,14 +77,14 @@
                     <ControlTemplate TargetType="{x:Type Button}">
                         <Border x:Name="Surface" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                                CornerRadius="4" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform><TranslateTransform Y="0" /></Border.RenderTransform>
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="Center" RecognizesAccessKey="True" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#262D31" />
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#6F9FC8" />
                                 <Trigger.EnterActions><BeginStoryboard><Storyboard>
                                     <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="Opacity"
                                                      To="0.92" Duration="0:0:0.14" />
@@ -68,13 +95,13 @@
                                 </Storyboard></BeginStoryboard></Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#30373A" />
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.82" />
                                 <Setter TargetName="Surface" Property="RenderTransform">
                                     <Setter.Value><TranslateTransform Y="1" /></Setter.Value>
                                 </Setter>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="#AEB5B3" />
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#4E8CC2" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Surface" Property="Opacity" Value="0.42" />
@@ -87,33 +114,43 @@
         </Style>
 
         <Style x:Key="PrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#D97845" /><Setter Property="BorderBrush" Value="#D97845" />
-            <Setter Property="Foreground" Value="#111416" />
+            <Setter Property="Background" Value="{StaticResource AeroPrimaryButtonBrush}" /><Setter Property="BorderBrush" Value="#266C9F" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
         </Style>
         <Style x:Key="NavButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" /><Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Padding" Value="12,8" /><Setter Property="Margin" Value="0,2,0,2" />
             <Setter Property="FontWeight" Value="Medium" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#E4EFF8" />
+                    <Setter Property="BorderBrush" Value="#C3D9EC" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#D5E7F5" />
+                    <Setter Property="BorderBrush" Value="#9CBFDD" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="PageTitle" TargetType="{x:Type TextBlock}">
             <Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#E7E9E8" />
+            <Setter Property="Foreground" Value="#233B54" />
         </Style>
         <Style x:Key="PageSubtitle" TargetType="{x:Type TextBlock}">
-            <Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="#929B9D" />
+            <Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="#5B7188" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style x:Key="CardTitle" TargetType="{x:Type TextBlock}">
             <Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#E7E9E8" /><Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Foreground" Value="#233B54" /><Setter Property="Margin" Value="0,0,0,8" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="{x:Type TextBlock}">
-            <Setter Property="Foreground" Value="#929B9D" /><Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="#5B7188" /><Setter Property="FontSize" Value="10" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style x:Key="FieldValue" TargetType="{x:Type TextBlock}">
-            <Setter Property="Foreground" Value="#E7E9E8" /><Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#233B54" /><Setter Property="FontSize" Value="12" />
             <Setter Property="Margin" Value="0,4,0,12" /><Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
         </Style>
@@ -123,32 +160,32 @@
             <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Margin" Value="0,0,8,0" />
         </Style>
         <Style x:Key="CardBorder" TargetType="{x:Type Border}">
-            <Setter Property="Background" Value="#1A1F23" /><Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="Background" Value="#FFFFFF" /><Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
             <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="16" />
         </Style>
         <Style TargetType="{x:Type TextBox}">
-            <Setter Property="Background" Value="#111416" /><Setter Property="Foreground" Value="#E7E9E8" />
-            <Setter Property="BorderBrush" Value="#343C40" /><Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,8" /><Setter Property="CaretBrush" Value="#D97845" />
+            <Setter Property="Background" Value="#EDF3FA" /><Setter Property="Foreground" Value="#233B54" />
+            <Setter Property="BorderBrush" Value="#A8C0D7" /><Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,8" /><Setter Property="CaretBrush" Value="#2E79B8" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Style.Triggers>
-                <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="#AEB5B3" /></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="#4E8CC2" /></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
             </Style.Triggers>
         </Style>
         <Style TargetType="{x:Type ComboBoxItem}">
-            <Setter Property="Background" Value="#1A1F23" /><Setter Property="Foreground" Value="#E7E9E8" />
+            <Setter Property="Background" Value="#FFFFFF" /><Setter Property="Foreground" Value="#233B54" />
             <Setter Property="Padding" Value="10,8" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Style.Triggers>
-                <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="#293033" /></Trigger>
-                <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#30373A" /></Trigger>
+                <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="#DFEBF6" /></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#D2E3F2" /></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
             </Style.Triggers>
         </Style>
         <Style TargetType="{x:Type ComboBox}">
-            <Setter Property="Background" Value="#1A1F23" />
-            <Setter Property="Foreground" Value="#E7E9E8" />
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="#233B54" />
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,8" />
@@ -177,7 +214,7 @@
                                                   Background="Transparent" BorderThickness="0">
                                         <Path Width="14" Height="14" Stretch="Uniform"
                                               Data="{StaticResource LucideChevronDown}"
-                                              Stroke="#929B9D" StrokeThickness="1.5"
+                                              Stroke="#5B7188" StrokeThickness="1.5"
                                               StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                               StrokeLineJoin="Round" />
                                     </ToggleButton>
@@ -187,7 +224,7 @@
                                    IsOpen="{TemplateBinding IsDropDownOpen}"
                                    AllowsTransparency="True" Focusable="False"
                                    PopupAnimation="Fade" StaysOpen="False">
-                                <Border Background="#1A1F23" BorderBrush="{StaticResource LineBrush}"
+                                <Border Background="#FFFFFF" BorderBrush="{StaticResource LineBrush}"
                                         BorderThickness="1" CornerRadius="6">
                                     <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                                   CanContentScroll="True">
@@ -198,10 +235,10 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="#AEB5B3" />
+                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="#4E8CC2" />
                             </Trigger>
                             <Trigger Property="IsDropDownOpen" Value="True">
-                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="#AEB5B3" />
+                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="#4E8CC2" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="ComboBorder" Property="Opacity" Value="0.45" />
@@ -212,30 +249,30 @@
             </Setter>
         </Style>
         <Style TargetType="{x:Type DataGrid}">
-            <Setter Property="Background" Value="#1A1F23" /><Setter Property="Foreground" Value="#E7E9E8" />
+            <Setter Property="Background" Value="#FFFFFF" /><Setter Property="Foreground" Value="#233B54" />
             <Setter Property="BorderThickness" Value="0" /><Setter Property="GridLinesVisibility" Value="Horizontal" />
             <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource LineBrush}" />
-            <Setter Property="VerticalGridLinesBrush" Value="Transparent" /><Setter Property="RowBackground" Value="#1A1F23" />
-            <Setter Property="AlternatingRowBackground" Value="#202629" /><Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="VerticalGridLinesBrush" Value="Transparent" /><Setter Property="RowBackground" Value="#FFFFFF" />
+            <Setter Property="AlternatingRowBackground" Value="#E6EEF7" /><Setter Property="HeadersVisibility" Value="Column" />
             <Setter Property="CanUserAddRows" Value="False" /><Setter Property="CanUserReorderColumns" Value="False" />
             <Setter Property="CanUserResizeRows" Value="False" /><Setter Property="IsReadOnly" Value="True" />
             <Setter Property="RowHeight" Value="32" /><Setter Property="FontSize" Value="11" />
         </Style>
         <Style TargetType="{x:Type DataGridCell}">
-            <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#E7E9E8" />
+            <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#233B54" />
             <Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="8,0" />
             <Style.Triggers><Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="#30373A" /><Setter Property="Foreground" Value="#FFFFFF" />
+                <Setter Property="Background" Value="#D2E3F2" /><Setter Property="Foreground" Value="#1D4B73" />
             </Trigger></Style.Triggers>
         </Style>
         <Style x:Key="GridHeader" TargetType="{x:Type DataGridColumnHeader}">
-            <Setter Property="Background" Value="#202629" /><Setter Property="Foreground" Value="#AEB5B3" />
+            <Setter Property="Background" Value="#E6EEF7" /><Setter Property="Foreground" Value="#4E8CC2" />
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" /><Setter Property="BorderThickness" Value="0,0,0,1" />
             <Setter Property="Padding" Value="10,8" /><Setter Property="FontSize" Value="9" />
             <Setter Property="FontWeight" Value="Bold" />
         </Style>
         <Style TargetType="{x:Type ProgressBar}">
-            <Setter Property="Background" Value="#293033" /><Setter Property="Foreground" Value="#929B9D" />
+            <Setter Property="Background" Value="#DFEBF6" /><Setter Property="Foreground" Value="#5B7188" />
             <Setter Property="Height" Value="2" /><Setter Property="BorderThickness" Value="0" />
         </Style>
     </Window.Resources>
@@ -247,7 +284,7 @@
             <RowDefinition Height="32" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="#111416" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Background="{StaticResource AeroHeaderBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
             <Grid Margin="24,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="270" />
@@ -256,21 +293,21 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="40" Height="40" Background="#929B9D" CornerRadius="8" Margin="0,0,12,0">
-                        <TextBlock Text="U" FontSize="24" FontWeight="Bold" Foreground="#111416"
+                    <Border Width="40" Height="40" Background="{StaticResource AeroBrandBrush}" CornerRadius="6" Margin="0,0,12,0">
+                        <TextBlock Text="U" FontSize="24" FontWeight="Bold" Foreground="#FFFFFF"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="UMVEIL" FontSize="19" FontWeight="Bold" Foreground="#E7E9E8" />
-                        <TextBlock Text="{DynamicResource BrandSubtitle}" FontSize="9" Foreground="#929B9D" />
+                        <TextBlock Text="UMVEIL" FontSize="19" FontWeight="Bold" Foreground="#233B54" />
+                        <TextBlock Text="{DynamicResource BrandSubtitle}" FontSize="9" Foreground="#5B7188" />
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource LocalAnalysis}" Foreground="#B7BEBD"
+                    <TextBlock Text="{DynamicResource LocalAnalysis}" Foreground="#526A83"
                                FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <Border Background="#1A1F23" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                    <Border Background="#FFFFFF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
                             CornerRadius="6" Padding="8,4" Margin="16,0,0,0">
-                        <TextBlock Text="{DynamicResource ReadOnlyMode}" Foreground="#929B9D"
+                        <TextBlock Text="{DynamicResource ReadOnlyMode}" Foreground="#5B7188"
                                    FontSize="9" FontWeight="Bold" />
                     </Border>
                 </StackPanel>
@@ -278,7 +315,7 @@
                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideTerminal}" /><TextBlock Text="{DynamicResource Terminal}" VerticalAlignment="Center" /></StackPanel>
                 </Button>
                 <Button Grid.Column="3" Click="OpenFile_Click" Style="{StaticResource PrimaryButton}" Padding="16,8">
-                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideFolderOpen}" Stroke="#111416" /><TextBlock Text="{DynamicResource ImportFile}" VerticalAlignment="Center" /></StackPanel>
+                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideFolderOpen}" Stroke="#EDF3FA" /><TextBlock Text="{DynamicResource ImportFile}" VerticalAlignment="Center" /></StackPanel>
                 </Button>
             </Grid>
         </Border>
@@ -289,14 +326,14 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="#111416" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+            <Border Grid.Column="0" Background="{StaticResource AeroSidebarBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <StackPanel Margin="16,24,16,12">
-                        <TextBlock Text="{DynamicResource Workspace}" Foreground="#929B9D"
+                        <TextBlock Text="{DynamicResource Workspace}" Foreground="#5B7188"
                                    FontSize="10" FontWeight="Bold" Margin="8,0,0,12" />
                         <Button x:Name="OverviewNavButton" Style="{StaticResource NavButton}"
                                  Tag="0" Click="Navigate_Click">
@@ -372,9 +409,9 @@
                                 <TextBlock Text="{DynamicResource Settings}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                            <TextBlock Text="{DynamicResource ReadOnlyMode}" Foreground="#929B9D"
+                            <TextBlock Text="{DynamicResource ReadOnlyMode}" Foreground="#5B7188"
                                        FontSize="9" FontWeight="Bold" Margin="12,12,0,4" />
-                            <TextBlock Text="{DynamicResource LocalAnalysis}" Foreground="#929B9D"
+                            <TextBlock Text="{DynamicResource LocalAnalysis}" Foreground="#5B7188"
                                        FontSize="9" Margin="12,0,0,0" />
                         </StackPanel>
                     </Border>
@@ -407,10 +444,10 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Path Grid.Column="0" Width="28" Height="28" Stretch="Uniform" Data="{StaticResource LucideFolderOpen}" Stroke="#929B9D" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" />
+                                        <Path Grid.Column="0" Width="28" Height="28" Stretch="Uniform" Data="{StaticResource LucideFolderOpen}" Stroke="#5B7188" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,12,0">
                                             <TextBlock Text="{DynamicResource DropHeadline}" FontSize="15"
-                                                       FontWeight="SemiBold" Foreground="#E7E9E8" />
+                                                       FontWeight="SemiBold" Foreground="#233B54" />
                                             <TextBlock Text="{DynamicResource DropDescription}" Style="{StaticResource PageSubtitle}"
                                                        Margin="0,4,0,0" />
                                         </StackPanel>
@@ -428,20 +465,20 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Text="{DynamicResource CurrentFile}" Foreground="#929B9D"
+                                                <TextBlock Text="{DynamicResource CurrentFile}" Foreground="#5B7188"
                                                            FontSize="9" FontWeight="Bold" />
                                                 <TextBlock x:Name="FileNameText" Text="{DynamicResource NoFileSelected}"
-                                                           FontSize="18" FontWeight="SemiBold" Foreground="#E7E9E8"
+                                                           FontSize="18" FontWeight="SemiBold" Foreground="#233B54"
                                                            Margin="0,4,0,0" />
                                                 <TextBlock x:Name="FilePathText" Text="{DynamicResource NoFileSelected}"
-                                                           Foreground="#929B9D" FontSize="10" TextWrapping="Wrap"
+                                                           Foreground="#5B7188" FontSize="10" TextWrapping="Wrap"
                                                            Margin="0,4,0,0" />
                                             </StackPanel>
                                             <Button Grid.Column="1" Click="CopyHash_Click" VerticalAlignment="Top">
                                                 <StackPanel Orientation="Horizontal"><Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideCopy}" /><TextBlock Text="{DynamicResource CopyHash}" VerticalAlignment="Center" /></StackPanel>
                                             </Button>
                                         </Grid>
-                                        <Border Height="1" Background="#1A1F23" Margin="0,0,0,16" />
+                                        <Border Height="1" Background="#D5E2EF" Margin="0,0,0,16" />
                                         <TextBlock Text="{DynamicResource FileDetails}" Style="{StaticResource CardTitle}" />
                                         <UniformGrid Columns="3">
                                             <StackPanel Margin="0,0,16,0">
@@ -467,7 +504,7 @@
                                                 <TextBlock x:Name="SubsystemText" Text="—" Style="{StaticResource FieldValue}" />
                                                 <TextBlock Text="{DynamicResource Sha256}" Style="{StaticResource FieldLabel}" />
                                                 <TextBlock x:Name="HashText" Text="—" FontFamily="Cascadia Code, Consolas" FontSize="10" Typography.NumeralAlignment="Tabular"
-                                                           Foreground="#E7E9E8" TextWrapping="Wrap" Margin="0,4,0,12" />
+                                                           Foreground="#233B54" TextWrapping="Wrap" Margin="0,4,0,12" />
                                             </StackPanel>
                                         </UniformGrid>
                                     </StackPanel>
@@ -481,7 +518,7 @@
                                                 <DataTemplate>
                                                     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="2,0,0,0"
                                                             Padding="12,4,0,4" Margin="0,0,0,8">
-                                                        <TextBlock Text="{Binding}" Foreground="#C0C5C4"
+                                                        <TextBlock Text="{Binding}" Foreground="#4D6580"
                                                                    FontSize="11" TextWrapping="Wrap" />
                                                     </Border>
                                                 </DataTemplate>
@@ -567,7 +604,7 @@
                                 </StackPanel>
                                 <Border Style="{StaticResource CardBorder}">
                                     <StackPanel>
-                                        <TextBlock Text="{DynamicResource ApiDescription}" Foreground="#B7BEBD"
+                                        <TextBlock Text="{DynamicResource ApiDescription}" Foreground="#526A83"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,0,0,16" />
                                         <DataGrid x:Name="ApiIndicatorsGrid" AutoGenerateColumns="False"
                                                   MinHeight="160" MaxHeight="600" ColumnHeaderHeight="32"
@@ -607,7 +644,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="DecompileStatusText" Text="{DynamicResource DecompileSelectManaged}"
-                                                   Foreground="#B7BEBD" FontSize="11" TextWrapping="Wrap" />
+                                                   Foreground="#526A83" FontSize="11" TextWrapping="Wrap" />
                                         <TextBlock Text="{DynamicResource ManagedInfo}" Style="{StaticResource PageSubtitle}" Margin="0,8,12,0" />
                                     </StackPanel>
                                     <Button x:Name="DecompileButton" Grid.Column="1" Content="{DynamicResource Decompile}"
@@ -620,7 +657,7 @@
                             <TextBox x:Name="DecompiledCodeText" Grid.Row="2" IsReadOnly="True"
                                      AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                                      FontFamily="Cascadia Code, Consolas" FontSize="12"
-                                     Background="#111416" Foreground="#E7E9E8"
+                                     Background="#1C2B3C" Foreground="#EAF3FB"
                                      BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="16"
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                      VerticalContentAlignment="Top" />
@@ -648,7 +685,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="NativeDisassemblyStatusText" Text="{DynamicResource NativeSelectPe}"
-                                                   Foreground="#B7BEBD" FontSize="11" TextWrapping="Wrap" />
+                                                   Foreground="#526A83" FontSize="11" TextWrapping="Wrap" />
                                         <TextBlock Text="{DynamicResource NativeInfo}" Style="{StaticResource PageSubtitle}" Margin="0,8,12,0" />
                                     </StackPanel>
                                     <Button x:Name="NativeDisassembleButton" Grid.Column="1" Content="{DynamicResource Disassemble}"
@@ -661,7 +698,7 @@
                             <TextBox x:Name="NativeDisassemblyText" Grid.Row="2" IsReadOnly="True"
                                      AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                                      FontFamily="Cascadia Code, Consolas" FontSize="12"
-                                     Background="#111416" Foreground="#E7E9E8"
+                                     Background="#1C2B3C" Foreground="#EAF3FB"
                                      BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="16"
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                      VerticalContentAlignment="Top" />
@@ -765,7 +802,7 @@
                             <TextBox x:Name="TerminalOutput" Grid.Row="1" IsReadOnly="True"
                                      AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                      FontFamily="Cascadia Code, Consolas" FontSize="12"
-                                     Background="#111416" Foreground="#C0C5C4"
+                                     Background="#17283B" Foreground="#C7D9EA"
                                      BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="16"
                                      VerticalContentAlignment="Top" />
                             <Grid Grid.Row="2" Margin="0,12,0,0">
@@ -815,15 +852,15 @@
             </Grid>
         </Grid>
 
-        <Border Grid.Row="2" Background="#111416" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Background="{StaticResource AeroFooterBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
             <DockPanel Margin="16,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="7" Height="7" Fill="#929B9D" Margin="0,0,8,0" />
+                    <Ellipse Width="7" Height="7" Fill="#5B7188" Margin="0,0,8,0" />
                     <TextBlock x:Name="StatusText" Text="{DynamicResource StatusReady}"
-                               Foreground="#B7BEBD" FontSize="10" VerticalAlignment="Center" />
+                               Foreground="#526A83" FontSize="10" VerticalAlignment="Center" />
                 </StackPanel>
                 <TextBlock Text="UMVEIL CORE  ·  LOCAL WORKSTATION"
-                           Foreground="#70797A" FontSize="9" VerticalAlignment="Center"
+                           Foreground="#6C8199" FontSize="9" VerticalAlignment="Center"
                            DockPanel.Dock="Right" />
             </DockPanel>
         </Border>
