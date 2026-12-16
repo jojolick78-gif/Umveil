@@ -2,11 +2,12 @@
 setlocal EnableExtensions
 set "ROOT=%~dp0"
 set "RESULT=0"
+set "APP_EXE=%ROOT%src\Umveil.App\bin\Release\net10.0-windows\Umveil.App.exe"
 
 pushd "%ROOT%" >nul
 
 echo ==========================================
-echo  UMVEIL - BUILD
+echo  UMVEIL - BUILD AND LAUNCH
 echo ==========================================
 echo.
 
@@ -43,9 +44,17 @@ if errorlevel 1 (
 )
 
 echo.
+if not exist "%APP_EXE%" (
+    echo BUILD ERROR: expected application executable was not found.
+    echo Looked for:
+    echo %APP_EXE%
+    set "RESULT=1"
+    goto :finish
+)
+
 echo BUILD SUCCEEDED.
-echo Application output:
-echo %ROOT%src\Umveil.App\bin\Release\net10.0-windows\Umveil.App.exe
+echo Launching Umveil...
+start "" "%APP_EXE%"
 
 :finish
 echo.
