@@ -7,6 +7,8 @@ namespace Umveil.Core.Services;
 public sealed class FileAnalyzer
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private readonly SourceCodeAnalyzer _sourceAnalyzer = new();
+    private readonly ArchiveInspector _archiveInspector = new();
 
     public async Task<AnalysisResult> AnalyzeAsync(string path, CancellationToken cancellationToken = default)
     {
@@ -23,10 +25,7 @@ public sealed class FileAnalyzer
             throw new ArgumentException("The selected path is a directory, not a file.", nameof(path));
 
         await using var stream = new FileStream(
-            fullPath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
+            fullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
             bufferSize: 128 * 1024,
             options: FileOptions.Asynchronous | FileOptions.SequentialScan);
 
@@ -39,15 +38,12 @@ public sealed class FileAnalyzer
         stream.Position = 0;
         int headerLength = (int)Math.Min(4096, stream.Length);
         byte[] header = new byte[headerLength];
-
         if (headerLength > 0)
             await stream.ReadExactlyAsync(header.AsMemory(), cancellationToken);
 
         string extension = Path.GetExtension(fullPath);
         string format = DetectFormat(header, extension);
-        string confidence = format.StartsWith("Unknown", StringComparison.Ordinal)
-            ? "Low"
-            : "High";
+        string confidence = format.StartsWith("Unknown", StringComparison.Ordinal) ? "Low" : "High";
 
         PeInspection? pe = null;
         if (format.StartsWith("Windows PE", StringComparison.Ordinal))
@@ -69,6 +65,18 @@ public sealed class FileAnalyzer
             ? Array.Empty<PeApiIndicator>()
             : new PeApiAnalyzer().Analyze(pe.Imports);
 
+        SourceScanResult sourceScan = _sourceAnalyzer.Analyze(fullPath);
+        IReadOnlyList<ArchiveEntryInfo> archiveEntries = Array.Empty<ArchiveEntryInfo>();
+        string? archiveNote = null;
+
+        if (format.Contains("ZIP", StringComparison.Ordinal))
+        {
+            ArchiveInspection archive = _archiveInspector.Inspect(fullPath);
+            format = archive.ContainerKind;
+            archiveEntries = archive.Entries;
+            archiveNote = archive.Note;
+        }
+
         var notes = new List<string>
         {
             "The file was not executed. Initial analysis was performed in read-only mode.",
@@ -86,89 +94,76 @@ public sealed class FileAnalyzer
             notes.Add($"PE exports read: {pe.Exports.Count}.");
             notes.Add($"API indicators for manual review: {apiIndicators.Count}.");
         }
-        else if (format.Contains("ZIP", StringComparison.Ordinal))
+
+        if (sourceScan.Language is not null)
         {
-            notes.Add("ZIP container detected. A dedicated archive module is required to identify APK/JAR files and inspect their contents.");
+            notes.Add($"Source language inferred from extension: {sourceScan.Language}.");
+            notes.Add($"Source review findings: {sourceScan.Findings.Count}.");
         }
-        else if (format.StartsWith("Unknown", StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(sourceScan.Note))
+            notes.Add(sourceScan.Note);
+
+        if (archiveEntries.Count > 0 || archiveNote is not null)
         {
-            notes.Add("The format could not be identified from the initial byte signature.");
+            notes.Add($"Archive entries listed: {archiveEntries.Count}.");
+            if (!string.IsNullOrWhiteSpace(archiveNote))
+                notes.Add(archiveNote);
+            if (archiveEntries.Any(entry => entry.IsUnsafePath))
+                notes.Add("One or more archive entries contain path traversal or rooted paths. No files were extracted.");
+            if (archiveEntries.Any(entry => entry.IsSuspiciousCompression))
+                notes.Add("One or more archive entries have unusually high compression ratios. Review for archive-bomb behavior.");
         }
 
-        string? runtimeOrLanguage = pe?.RuntimeOrLanguage;
+        if (format.StartsWith("Unknown", StringComparison.Ordinal))
+            notes.Add("The format could not be identified from the initial byte signature.");
+
+        string? runtimeOrLanguage = pe?.RuntimeOrLanguage ?? sourceScan.Language;
         if (runtimeOrLanguage is null && format.StartsWith("Text", StringComparison.Ordinal))
             runtimeOrLanguage = GuessContainerLanguage(extension);
 
         return new AnalysisResult(
-            Path.GetFileName(fullPath),
-            fullPath,
-            size,
-            lastWriteUtc,
-            sha256,
-            format,
-            confidence,
-            pe?.Architecture,
-            runtimeOrLanguage,
-            pe?.Subsystem,
-            pe?.IsManaged,
-            pe?.EntryPointRva,
+            Path.GetFileName(fullPath), fullPath, size, lastWriteUtc, sha256, format, confidence,
+            pe?.Architecture, runtimeOrLanguage, pe?.Subsystem, pe?.IsManaged, pe?.EntryPointRva,
             notes,
             pe?.Sections ?? Array.Empty<PeSectionInfo>(),
             pe?.Imports ?? Array.Empty<PeImportInfo>(),
             pe?.Exports ?? Array.Empty<PeExportInfo>(),
-            apiIndicators);
+            apiIndicators,
+            sourceScan.Findings,
+            archiveEntries);
     }
 
     private static string DetectFormat(ReadOnlySpan<byte> header, string extension)
     {
-        if (header.Length == 0)
-            return "Empty file";
-
+        if (header.Length == 0) return "Empty file";
         if (header.Length >= 2 && header[0] == (byte)'M' && header[1] == (byte)'Z')
             return "Windows PE candidate (MZ)";
-
-        if (header.Length >= 4 &&
-            header[0] == 0x7F && header[1] == (byte)'E' &&
+        if (header.Length >= 4 && header[0] == 0x7F && header[1] == (byte)'E' &&
             header[2] == (byte)'L' && header[3] == (byte)'F')
             return "ELF executable / shared object";
-
         if (header.Length >= 4 && header[..4].SequenceEqual(new byte[] { 0xCA, 0xFE, 0xBA, 0xBE }))
             return "Java class bytecode";
-
         if (header.Length >= 4)
         {
             uint magic = BitConverter.ToUInt32(header[..4]);
             if (magic is 0xFEEDFACE or 0xCEFAEDFE or 0xFEEDFACF or 0xCFFAEDFE)
                 return "Mach-O / Universal binary";
         }
-
-        if (header.Length >= 4 &&
-            header[0] == (byte)'P' && header[1] == (byte)'K' &&
+        if (header.Length >= 4 && header[0] == (byte)'P' && header[1] == (byte)'K' &&
             (header[2] == 0x03 || header[2] == 0x05 || header[2] == 0x07))
-        {
             return "ZIP container";
-        }
-
         if (header.Length >= 5 && header[..5].SequenceEqual("%PDF-"u8))
             return "PDF document";
-
-        if (header.Length >= 8 &&
-            header[0] == 0x89 && header[1] == 0x50 &&
-            header[2] == 0x4E && header[3] == 0x47 &&
-            header[4] == 0x0D && header[5] == 0x0A &&
-            header[6] == 0x1A && header[7] == 0x0A)
+        if (header.Length >= 8 && header[0] == 0x89 && header[1] == 0x50 &&
+            header[2] == 0x4E && header[3] == 0x47 && header[4] == 0x0D &&
+            header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A)
             return "PNG image";
-
         if (header.Length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
             return "JPEG image";
-
-        if (header.Length >= 6 &&
-            (header[..6].SequenceEqual("GIF87a"u8) || header[..6].SequenceEqual("GIF89a"u8)))
+        if (header.Length >= 6 && (header[..6].SequenceEqual("GIF87a"u8) || header[..6].SequenceEqual("GIF89a"u8)))
             return "GIF image";
-
         if (LooksLikeText(header))
             return "Text / source / configuration file";
-
         return "Unknown binary format";
     }
 
@@ -176,21 +171,15 @@ public sealed class FileAnalyzer
     {
         if (data.Length == 0 || data.IndexOf((byte)0) >= 0)
             return false;
-
         try
         {
             _ = StrictUtf8.GetString(data);
             foreach (byte value in data)
-            {
                 if (value is not (9 or 10 or 13) && value < 32)
                     return false;
-            }
             return true;
         }
-        catch (DecoderFallbackException)
-        {
-            return false;
-        }
+        catch (DecoderFallbackException) { return false; }
     }
 
     private static string? GuessContainerLanguage(string extension) =>

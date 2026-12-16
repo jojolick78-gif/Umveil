@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using Umveil.Core.Models;
 using Umveil.Core.Services;
 
@@ -111,6 +112,59 @@ internal static class Program
             Console.WriteLine("PASS: PE32/PE32+ headers, sections, imports and exports.");
             Console.WriteLine("PASS: Static API indicators, decorated names and ordinal filtering.");
             Console.WriteLine("PASS: Invalid import RVAs and malformed PE offsets are rejected.");
+
+            string sourcePath = Path.Combine(tempDirectory, "review-sample.py");
+            await File.WriteAllTextAsync(sourcePath, """
+                import subprocess
+                import yaml
+                password = "secret-value-123"
+                subprocess.run(user_command, shell=True)
+                result = yaml.load(payload)
+                cursor.execute("SELECT * FROM accounts WHERE name = " + user_name)
+                """);
+            var sourceResult = await analyzer.AnalyzeAsync(sourcePath);
+            Require(sourceResult.RuntimeOrLanguage == "Python",
+                "Python source language was not reported.");
+            Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-001"),
+                "Command execution rule was not triggered.");
+            Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-003"),
+                "Unsafe deserialization rule was not triggered.");
+            Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-005"),
+                "Hard-coded secret heuristic was not triggered.");
+            Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-007"),
+                "Dynamic SQL heuristic was not triggered.");
+
+            string archivePath = Path.Combine(tempDirectory, "review-sample.zip");
+            using (var archiveStream = File.Create(archivePath))
+            using (var zip = new ZipArchive(archiveStream, ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(zip.CreateEntry("../escape.txt").Open()))
+                    writer.Write("unsafe path sample");
+                using (var writer = new StreamWriter(zip.CreateEntry("safe/module.py").Open()))
+                    writer.Write("print('safe')");
+            }
+
+            var archiveResult = await analyzer.AnalyzeAsync(archivePath);
+            Require(archiveResult.DetectedFormat == "ZIP archive",
+                "ZIP archive format was not identified.");
+            Require(archiveResult.ArchiveEntries.Count == 2,
+                "ZIP central-directory entries were not listed.");
+            Require(archiveResult.ArchiveEntries.Any(entry => entry.IsUnsafePath),
+                "Archive path traversal entry was not flagged.");
+
+            var reportExporter = new ReportExporter();
+            string jsonReport = reportExporter.CreateJson(archiveResult);
+            string htmlReport = reportExporter.CreateHtml(archiveResult);
+            Require(jsonReport.Contains("ArchiveEntries", StringComparison.Ordinal),
+                "JSON report did not include archive metadata.");
+            Require(htmlReport.Contains("UMVEIL / STATIC INSPECTION REPORT", StringComparison.Ordinal),
+                "HTML report header was not generated.");
+            Require(htmlReport.Contains("Unsafe path", StringComparison.Ordinal),
+                "HTML report did not include archive path warnings.");
+
+            Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
+            Console.WriteLine("PASS: ZIP/JAR/APK central-directory listing and unsafe path detection.");
+            Console.WriteLine("PASS: JSON and HTML reports include analysis evidence.");
             return 0;
         }
         catch (Exception exception)

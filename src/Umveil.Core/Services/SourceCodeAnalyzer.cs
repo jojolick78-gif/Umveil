@@ -1,0 +1,205 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Umveil.Core.Models;
+
+namespace Umveil.Core.Services;
+
+/// <summary>
+/// Conservative, evidence-based source heuristics. Results are review signals,
+/// not proof of an exploitable vulnerability.
+/// </summary>
+public sealed class SourceCodeAnalyzer
+{
+    private const long MaximumSourceBytes = 8L * 1024 * 1024;
+    private const int MaximumFindings = 2000;
+    private const int MaximumEvidenceLength = 180;
+
+    private sealed record Rule(
+        string Id,
+        string Severity,
+        string Title,
+        string Pattern,
+        string Description,
+        string Recommendation,
+        string Confidence = "Medium",
+        string[]? Extensions = null);
+
+    private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".cs", ".java", ".kt", ".py", ".js", ".mjs", ".cjs", ".ts",
+        ".go", ".rs", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp",
+        ".ps1", ".php", ".rb", ".swift", ".sql", ".sh", ".bat", ".cmd"
+    };
+
+    private static readonly Rule[] Rules =
+    [
+        new("UMV-SRC-001", "Medium", "Potential command execution",
+            @"\b(?:Process\s*\.\s*Start|Runtime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec|subprocess\s*\.\s*(?:run|Popen|call)|os\s*\.\s*system|child_process\s*\.\s*(?:exec|execSync)|system)\s*\(",
+            "The source contains an API that can start a process or pass input to a command interpreter. Review whether untrusted input can reach the call.",
+            "Avoid shell command construction. Use argument arrays, strict allow-lists, and explicit validation.",
+            "Medium"),
+        new("UMV-SRC-002", "Medium", "Dynamic code evaluation",
+            @"\b(?:eval|exec)\s*\(",
+            "The source contains a dynamic evaluation primitive. Its risk depends on the origin and validation of the evaluated content.",
+            "Do not evaluate untrusted strings. Replace dynamic evaluation with a constrained parser or explicit dispatch.",
+            "Low", [".sql"]),
+        new("UMV-SRC-003", "High", "Potentially unsafe deserialization",
+            @"\b(?:BinaryFormatter\s*\(\s*\)\s*\.\s*Deserialize|new\s+BinaryFormatter|pickle\s*\.\s*loads?\s*\(|ObjectInputStream|yaml\s*\.\s*load\s*\()",
+            "The source references a deserialization API that can instantiate objects from serialized data. Untrusted input may create code-execution or object-injection risks.",
+            "Use a safe data-only format, constrain allowed types, and never deserialize untrusted input with unrestricted object constructors.",
+            "Medium"),
+        new("UMV-SRC-004", "High", "TLS certificate validation may be disabled",
+            @"(?:verify\s*=\s*False|CERT_NONE|rejectUnauthorized\s*:\s*false|ServerCertificateValidationCallback\s*=\s*[^;]*=>\s*true)",
+            "The source appears to disable peer certificate validation, which can make encrypted connections vulnerable to interception.",
+            "Enable normal certificate-chain and hostname validation. Add narrowly scoped trust exceptions only when strictly required.",
+            "Medium"),
+        new("UMV-SRC-005", "Medium", "Possible hard-coded secret",
+            @"\b(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|secret)\b\s*[:=]\s*[\"'][^\"']{6,}[\"']",
+            "A string literal assigned to a credential-like variable may contain a hard-coded secret. Some matches are test values or placeholders.",
+            "Move secrets to a managed secret store or protected environment configuration. Rotate any real credential committed to source control.",
+            "Low"),
+        new("UMV-SRC-006", "Low", "Weak or legacy cryptographic primitive",
+            @"\b(?:MD5|SHA1|DES|RC2|RC4|TripleDES)\b",
+            "The source references a legacy cryptographic primitive. This may be acceptable for compatibility or non-security checks, but should be reviewed.",
+            "Prefer modern authenticated encryption and a modern hash such as SHA-256 or SHA-3 where appropriate.",
+            "Low"),
+        new("UMV-SRC-007", "Medium", "Possible SQL built by string concatenation",
+            @"\b(?:ExecuteNonQuery|ExecuteReader|ExecuteScalar|executeQuery|executeUpdate|cursor\s*\.\s*execute)\s*\(\s*(?:\$|f[\"']|[\"'][^\"']*[\"']\s*\+|[A-Za-z_]\w*\s*\+)",
+            "A SQL execution call appears to receive a dynamically constructed string. The complete query flow is not evaluated by this scanner.",
+            "Use parameterized queries and bind user-controlled values as parameters.",
+            "Low"),
+        new("UMV-SRC-008", "High", "Unsafe native string or buffer function",
+            @"\b(?:gets|strcpy|strcat|sprintf|vsprintf)\s*\(",
+            "The source references a C/C++ function that does not provide sufficient destination-buffer bounds.",
+            "Use bounded APIs and validate lengths. Prefer safer string abstractions where possible.",
+            "Medium", [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp"])
+    ];
+
+    public SourceScanResult Analyze(string path)
+    {
+        string extension = Path.GetExtension(path);
+        if (!SupportedExtensions.Contains(extension))
+            return new SourceScanResult(null, Array.Empty<SourceFinding>(), "No supported source-code extension was detected.");
+
+        var fileInfo = new FileInfo(path);
+        if (!fileInfo.Exists)
+            return new SourceScanResult(null, Array.Empty<SourceFinding>(), "The source file no longer exists.");
+
+        if (fileInfo.Length == 0)
+            return new SourceScanResult(DescribeLanguage(extension), Array.Empty<SourceFinding>(), "The source file is empty.");
+
+        if (fileInfo.Length > MaximumSourceBytes)
+            return new SourceScanResult(DescribeLanguage(extension), Array.Empty<SourceFinding>(),
+                $"Source scan skipped: file exceeds the {MaximumSourceBytes / 1024 / 1024} MiB limit.");
+
+        string source;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            source = reader.ReadToEnd();
+        }
+        catch (DecoderFallbackException exception)
+        {
+            return new SourceScanResult(DescribeLanguage(extension), Array.Empty<SourceFinding>(),
+                $"Source scan skipped: text encoding could not be decoded ({exception.Message}).");
+        }
+        catch (IOException exception)
+        {
+            return new SourceScanResult(DescribeLanguage(extension), Array.Empty<SourceFinding>(),
+                $"Source scan could not read the file ({exception.Message}).");
+        }
+
+        if (source.IndexOf('\0') >= 0)
+            return new SourceScanResult(DescribeLanguage(extension), Array.Empty<SourceFinding>(),
+                "Source scan skipped: binary data was detected.");
+
+        var findings = new List<SourceFinding>();
+        string[] lines = source.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n').Split('\n');
+
+        for (int lineIndex = 0; lineIndex < lines.Length && findings.Count < MaximumFindings; lineIndex++)
+        {
+            string line = lines[lineIndex];
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+
+            foreach (Rule rule in Rules)
+            {
+                if (rule.Extensions is not null &&
+                    !rule.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                    continue;
+
+                if (!Regex.IsMatch(line, rule.Pattern,
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                    TimeSpan.FromMilliseconds(40)))
+                    continue;
+
+                if (rule.Id == "UMV-SRC-005" && IsSecretPlaceholder(line))
+                    continue;
+
+                findings.Add(new SourceFinding(
+                    rule.Id,
+                    rule.Severity,
+                    rule.Title,
+                    lineIndex + 1,
+                    TrimEvidence(line),
+                    rule.Description,
+                    rule.Recommendation,
+                    rule.Confidence));
+
+                if (findings.Count >= MaximumFindings)
+                    break;
+            }
+        }
+
+        return new SourceScanResult(
+            DescribeLanguage(extension),
+            findings,
+            findings.Count == MaximumFindings
+                ? $"Finding limit reached ({MaximumFindings}); additional matches were omitted."
+                : "Heuristic scan completed. Findings require manual review and are not confirmed vulnerabilities.");
+    }
+
+    private static bool IsSecretPlaceholder(string line)
+    {
+        string lower = line.ToLowerInvariant();
+        string[] placeholders = ["changeme", "change-me", "your_", "your-", "example", "placeholder",
+            "dummy", "sample", "test", "xxxxx", "not-a-secret"];
+        return placeholders.Any(lower.Contains);
+    }
+
+    private static string TrimEvidence(string line)
+    {
+        string compact = Regex.Replace(line.Trim(), @"\s+", " ");
+        return compact.Length <= MaximumEvidenceLength
+            ? compact
+            : compact[..(MaximumEvidenceLength - 1)] + "…";
+    }
+
+    private static string DescribeLanguage(string extension) => extension.ToLowerInvariant() switch
+    {
+        ".cs" => "C#",
+        ".java" => "Java",
+        ".kt" => "Kotlin",
+        ".py" => "Python",
+        ".js" or ".mjs" or ".cjs" => "JavaScript",
+        ".ts" => "TypeScript",
+        ".go" => "Go",
+        ".rs" => "Rust",
+        ".c" or ".h" or ".cc" or ".cpp" or ".cxx" or ".hpp" => "C/C++",
+        ".ps1" => "PowerShell",
+        ".php" => "PHP",
+        ".rb" => "Ruby",
+        ".swift" => "Swift",
+        ".sql" => "SQL",
+        ".sh" => "Shell",
+        ".bat" or ".cmd" => "Windows batch",
+        _ => "Source"
+    };
+}
+
+public sealed record SourceScanResult(
+    string? Language,
+    IReadOnlyList<SourceFinding> Findings,
+    string? Note);
