@@ -56,7 +56,7 @@ public sealed class FileAnalyzer
             pe = PeInspector.TryInspect(stream);
             if (pe is null)
             {
-                format = "Windows PE candidate (заголовки неполные или повреждены)";
+                format = "Windows PE candidate (MZ; заголовки неполные или повреждены)";
                 confidence = "Средняя";
             }
             else
@@ -88,6 +88,10 @@ public sealed class FileAnalyzer
             notes.Add("Формат не удалось определить по сигнатуре первых байтов.");
         }
 
+        string? runtimeOrLanguage = pe?.RuntimeOrLanguage;
+        if (runtimeOrLanguage is null && format.StartsWith("Text", StringComparison.Ordinal))
+            runtimeOrLanguage = GuessContainerLanguage(extension);
+
         return new AnalysisResult(
             Path.GetFileName(fullPath),
             fullPath,
@@ -97,7 +101,7 @@ public sealed class FileAnalyzer
             format,
             confidence,
             pe?.Architecture,
-            pe?.RuntimeOrLanguage ?? GuessContainerLanguage(format, extension),
+            runtimeOrLanguage,
             pe?.Subsystem,
             pe?.IsManaged,
             pe?.EntryPointRva,
@@ -118,10 +122,13 @@ public sealed class FileAnalyzer
             header[2] == (byte)'L' && header[3] == (byte)'F')
             return "ELF executable / shared object";
 
+        if (header.Length >= 4 && header[..4].SequenceEqual(new byte[] { 0xCA, 0xFE, 0xBA, 0xBE }))
+            return "Java class bytecode";
+
         if (header.Length >= 4)
         {
             uint magic = BitConverter.ToUInt32(header[..4]);
-            if (magic is 0xFEEDFACE or 0xCEFAEDFE or 0xFEEDFACF or 0xCFFAEDFE or 0xCAFEBABE)
+            if (magic is 0xFEEDFACE or 0xCEFAEDFE or 0xFEEDFACF or 0xCFFAEDFE)
                 return "Mach-O / Universal binary";
         }
 
@@ -149,11 +156,6 @@ public sealed class FileAnalyzer
             (header[..6].SequenceEqual("GIF87a"u8) || header[..6].SequenceEqual("GIF89a"u8)))
             return "GIF image";
 
-        if (extension.Equals(".jar", StringComparison.OrdinalIgnoreCase))
-            return "ZIP container (possible Java archive)";
-        if (extension.Equals(".apk", StringComparison.OrdinalIgnoreCase))
-            return "ZIP container (possible Android package)";
-
         if (LooksLikeText(header))
             return "Text / source / configuration file";
 
@@ -162,16 +164,18 @@ public sealed class FileAnalyzer
 
     private static bool LooksLikeText(ReadOnlySpan<byte> data)
     {
-        if (data.Length == 0)
-            return false;
-
-        if (data.IndexOf((byte)0) >= 0)
+        if (data.Length == 0 || data.IndexOf((byte)0) >= 0)
             return false;
 
         try
         {
             _ = StrictUtf8.GetString(data);
-            return data.All(static value => value is 9 or 10 or 13 || value >= 32);
+            foreach (byte value in data)
+            {
+                if (value is not (9 or 10 or 13) && value < 32)
+                    return false;
+            }
+            return true;
         }
         catch (DecoderFallbackException)
         {
@@ -179,21 +183,19 @@ public sealed class FileAnalyzer
         }
     }
 
-    private static string? GuessContainerLanguage(string format, string extension) =>
+    private static string? GuessContainerLanguage(string extension) =>
         extension.ToLowerInvariant() switch
         {
-            ".cs" => "C# source text",
-            ".java" => "Java source text",
-            ".kt" => "Kotlin source text",
-            ".py" => "Python source text",
-            ".js" or ".mjs" or ".cjs" => "JavaScript source text",
-            ".ts" => "TypeScript source text",
-            ".go" => "Go source text",
-            ".rs" => "Rust source text",
-            ".cpp" or ".cc" or ".cxx" or ".c" or ".h" or ".hpp" => "C/C++ source text",
-            ".ps1" => "PowerShell source text",
-            ".jar" when format.Contains("ZIP", StringComparison.Ordinal) => "Possible Java archive (not yet inspected)",
-            ".apk" when format.Contains("ZIP", StringComparison.Ordinal) => "Possible Android package (not yet inspected)",
+            ".cs" => "C# source text (по расширению; требуется разбор содержимого)",
+            ".java" => "Java source text (по расширению; требуется разбор содержимого)",
+            ".kt" => "Kotlin source text (по расширению; требуется разбор содержимого)",
+            ".py" => "Python source text (по расширению; требуется разбор содержимого)",
+            ".js" or ".mjs" or ".cjs" => "JavaScript source text (по расширению; требуется разбор содержимого)",
+            ".ts" => "TypeScript source text (по расширению; требуется разбор содержимого)",
+            ".go" => "Go source text (по расширению; требуется разбор содержимого)",
+            ".rs" => "Rust source text (по расширению; требуется разбор содержимого)",
+            ".cpp" or ".cc" or ".cxx" or ".c" or ".h" or ".hpp" => "C/C++ source text (по расширению; требуется разбор содержимого)",
+            ".ps1" => "PowerShell source text (по расширению; требуется разбор содержимого)",
             _ => null
         };
 }
