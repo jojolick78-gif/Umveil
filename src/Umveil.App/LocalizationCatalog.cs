@@ -676,7 +676,7 @@ internal static class LocalizationCatalog
         ["ExportHtml"] = "Exportar HTML",
         ["SaveJsonReportTitle"] = "Guardar informe JSON",
         ["SaveHtmlReportTitle"] = "Guardar informe HTML",
-        ["TerminalHelp"] = "Comandos: help | clear | status | file | hash | source | archive | reports | open \\"ruta-del-archivo\\"",
+        ["TerminalHelp"] = "Comandos: help | clear | status | file | hash | source | archive | reports | open \"ruta-del-archivo\"",
         ["ColRule"] = "REGLA",
         ["ColSeverity"] = "GRAVEDAD",
         ["ColLine"] = "LÍNEA",
