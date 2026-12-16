@@ -19,6 +19,9 @@
         <Geometry x:Key="LucideFolderOpen">M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v1M3 7v11a2 2 0 0 0 2 2h13l3-9H7l-2 9</Geometry>
         <Geometry x:Key="LucideCopy">M8 8V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M5 8h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z</Geometry>
         <Geometry x:Key="LucideChevronDown">m6 9 6 6 6-6</Geometry>
+        <Geometry x:Key="LucideFileSearch">M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h3m-3 4h6m-5-1 4 4 3-3</Geometry>
+        <Geometry x:Key="LucideArchive">M3 4h18v4H3zM5 8v12h14V8M10 12h4</Geometry>
+        <Geometry x:Key="LucideFileOutput">M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 12v6m-3-3 3-3 3 3</Geometry>
 
         <SolidColorBrush x:Key="CanvasBrush" Color="#111416" />
         <SolidColorBrush x:Key="SurfaceBrush" Color="#1A1F23" />
@@ -330,8 +333,29 @@
                                 <TextBlock Text="{DynamicResource NativeCode}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="TerminalNavButton" Style="{StaticResource NavButton}"
+                        <Button x:Name="SourceNavButton" Style="{StaticResource NavButton}"
                                  Tag="5" Click="Navigate_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideFileSearch}" />
+                                <TextBlock Text="{DynamicResource SourceReview}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ArchiveNavButton" Style="{StaticResource NavButton}"
+                                 Tag="6" Click="Navigate_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideArchive}" />
+                                <TextBlock Text="{DynamicResource ArchiveContents}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ReportsNavButton" Style="{StaticResource NavButton}"
+                                 Tag="7" Click="Navigate_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideFileOutput}" />
+                                <TextBlock Text="{DynamicResource Reports}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TerminalNavButton" Style="{StaticResource NavButton}"
+                                 Tag="8" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideTerminal}" />
                                 <TextBlock Text="{DynamicResource Terminal}" VerticalAlignment="Center" />
@@ -342,7 +366,7 @@
                     <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,12">
                         <StackPanel>
                             <Button x:Name="SettingsNavButton" Style="{StaticResource NavButton}"
-                                     Tag="6" Click="Navigate_Click">
+                                     Tag="9" Click="Navigate_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideSettings}" />
                                 <TextBlock Text="{DynamicResource Settings}" VerticalAlignment="Center" />
@@ -644,6 +668,88 @@
                         </Grid>
                     </TabItem>
 
+                    <!-- SOURCE CODE REVIEW -->
+                    <TabItem>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <StackPanel Margin="0,0,0,16">
+                                    <TextBlock Text="{DynamicResource SourceReviewTitle}" Style="{StaticResource PageTitle}" />
+                                    <TextBlock Text="{DynamicResource SourceReviewDescription}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <TextBlock x:Name="SourceAnalysisStatusText" Text="{DynamicResource SourceReviewEmpty}"
+                                           Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
+                                <DataGrid x:Name="SourceFindingsGrid" AutoGenerateColumns="False"
+                                          MinHeight="160" MaxHeight="620" ColumnHeaderHeight="32"
+                                          ColumnHeaderStyle="{StaticResource GridHeader}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{DynamicResource ColRule}" Binding="{Binding RuleId}" Width="105" />
+                                        <DataGridTextColumn Header="{DynamicResource ColSeverity}" Binding="{Binding Severity}" Width="85" />
+                                        <DataGridTextColumn Header="{DynamicResource ColLine}" Binding="{Binding LineNumber}" Width="65"
+                                                            ElementStyle="{StaticResource MonoNumericCell}" />
+                                        <DataGridTextColumn Header="{DynamicResource ColFinding}" Binding="{Binding Title}" Width="190" />
+                                        <DataGridTextColumn Header="{DynamicResource ColEvidence}" Binding="{Binding Evidence}" Width="2*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColConfidence}" Binding="{Binding Confidence}" Width="90" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="{DynamicResource SourceReviewDisclaimer}" Style="{StaticResource PageSubtitle}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- ARCHIVE CONTENTS -->
+                    <TabItem>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <StackPanel Margin="0,0,0,16">
+                                    <TextBlock Text="{DynamicResource ArchiveTitle}" Style="{StaticResource PageTitle}" />
+                                    <TextBlock Text="{DynamicResource ArchiveDescription}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <TextBlock x:Name="ArchiveAnalysisStatusText" Text="{DynamicResource ArchiveEmpty}"
+                                           Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
+                                <DataGrid x:Name="ArchiveEntriesGrid" AutoGenerateColumns="False"
+                                          MinHeight="160" MaxHeight="620" ColumnHeaderHeight="32"
+                                          ColumnHeaderStyle="{StaticResource GridHeader}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{DynamicResource ColArchivePath}" Binding="{Binding Path}" Width="2*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColUncompressed}" Binding="{Binding UncompressedBytes}" Width="115"
+                                                            ElementStyle="{StaticResource MonoNumericCell}" />
+                                        <DataGridTextColumn Header="{DynamicResource ColCompressed}" Binding="{Binding CompressedBytes}" Width="105"
+                                                            ElementStyle="{StaticResource MonoNumericCell}" />
+                                        <DataGridTextColumn Header="{DynamicResource ColRatio}" Binding="{Binding CompressionRatio}" Width="85"
+                                                            ElementStyle="{StaticResource MonoNumericCell}" />
+                                        <DataGridTextColumn Header="{DynamicResource ColUnsafePath}" Binding="{Binding IsUnsafePath}" Width="90" />
+                                        <DataGridTextColumn Header="{DynamicResource ColHighRatio}" Binding="{Binding IsSuspiciousCompression}" Width="100" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="{DynamicResource ArchiveDisclaimer}" Style="{StaticResource PageSubtitle}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- REPORT EXPORT -->
+                    <TabItem>
+                        <StackPanel>
+                            <StackPanel Margin="0,0,0,20">
+                                <TextBlock Text="{DynamicResource ReportsTitle}" Style="{StaticResource PageTitle}" />
+                                <TextBlock Text="{DynamicResource ReportsDescription}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <Border Style="{StaticResource CardBorder}" MaxWidth="760" HorizontalAlignment="Left">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource ReportCurrentFile}" Style="{StaticResource CardTitle}" />
+                                    <TextBlock x:Name="ReportStatusText" Text="{DynamicResource ReportEmpty}"
+                                               Style="{StaticResource PageSubtitle}" Margin="0,0,0,16" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="ExportJsonReportButton" Content="{DynamicResource ExportJson}"
+                                                Tag="json" Click="ExportReport_Click" Style="{StaticResource PrimaryButton}"
+                                                Margin="0,0,8,0" />
+                                        <Button x:Name="ExportHtmlReportButton" Content="{DynamicResource ExportHtml}"
+                                                Tag="html" Click="ExportReport_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </TabItem>
+
                     <!-- TERMINAL -->
                     <TabItem>
                         <Grid>
@@ -695,6 +801,7 @@
                                                   SelectionChanged="LanguageComboBox_SelectionChanged"
                                                   MinWidth="220" HorizontalAlignment="Left" Padding="8,8">
                                             <ComboBoxItem Content="English" Tag="en" />
+                                            <ComboBoxItem Content="{DynamicResource Spanish}" Tag="es" />
                                             <ComboBoxItem Content="{DynamicResource Russian}" Tag="ru" />
                                             <ComboBoxItem Content="Italiano" Tag="it" />
                                             <ComboBoxItem Content="Français" Tag="fr" />

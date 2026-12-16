@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private readonly FileAnalyzer _analyzer = new();
     private readonly DotNetDecompiler _dotNetDecompiler = new();
     private readonly NativeDisassembler _nativeDisassembler = new();
+    private readonly ReportExporter _reportExporter = new();
     private readonly Button[] _navigationButtons;
     private string _languageCode = "en";
     private string? _currentSha256;
@@ -42,6 +43,9 @@ public partial class MainWindow : Window
             ApiNavButton,
             ManagedNavButton,
             NativeNavButton,
+            SourceNavButton,
+            ArchiveNavButton,
+            ReportsNavButton,
             TerminalNavButton,
             SettingsNavButton
         ];
@@ -50,6 +54,10 @@ public partial class MainWindow : Window
         ImportsGrid.ItemsSource = Array.Empty<PeImportInfo>();
         ExportsGrid.ItemsSource = Array.Empty<PeExportInfo>();
         ApiIndicatorsGrid.ItemsSource = Array.Empty<PeApiIndicator>();
+        SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
+        ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
+        ExportJsonReportButton.IsEnabled = false;
+        ExportHtmlReportButton.IsEnabled = false;
         NotesList.ItemsSource = new[] { LocalizationCatalog.Get("en")["NoNotes"] };
 
         DecompileButton.IsEnabled = false;
@@ -100,6 +108,15 @@ public partial class MainWindow : Window
         NativeDisassemblyStatusText.Text = _nativeDisassembly is not null
             ? $"{T("StatusDisassemblyComplete")} · {_nativeDisassembly.Length:N0} characters"
             : _currentFileIsNativeDisassemblable ? T("NativeReady") : T("NativeSelectPe");
+        SourceAnalysisStatusText.Text = _currentAnalysisResult is null
+            ? T("SourceReviewEmpty")
+            : string.Format(T("SourceFindingCount"), _currentAnalysisResult.SourceFindings.Count);
+        ArchiveAnalysisStatusText.Text = _currentAnalysisResult is null
+            ? T("ArchiveEmpty")
+            : string.Format(T("ArchiveEntryCount"), _currentAnalysisResult.ArchiveEntries.Count);
+        ReportStatusText.Text = _currentAnalysisResult is null
+            ? T("ReportEmpty")
+            : string.Format(T("ReportReady"), _currentAnalysisResult.FileName);
 
         Title = T("AppWindowTitle");
         SetStatus("StatusReady");
@@ -111,6 +128,8 @@ public partial class MainWindow : Window
         SetGridHeaders(ImportsGrid, "ColLibrary", "ColFunction", "ColResolution", "ColIatRva");
         SetGridHeaders(ExportsGrid, "ColSymbol", "ColOrdinal", "ColRva", "ColForwarder");
         SetGridHeaders(ApiIndicatorsGrid, "ColSignal", "ColCategory", "ColFunction", "ColLibrary", "ColInterpretation");
+        SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
+        SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");
     }
 
     private void SetGridHeaders(DataGrid grid, params string[] keys)
@@ -252,6 +271,13 @@ public partial class MainWindow : Window
         ImportsGrid.ItemsSource = Array.Empty<PeImportInfo>();
         ExportsGrid.ItemsSource = Array.Empty<PeExportInfo>();
         ApiIndicatorsGrid.ItemsSource = Array.Empty<PeApiIndicator>();
+        SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
+        ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
+        ExportJsonReportButton.IsEnabled = false;
+        ExportHtmlReportButton.IsEnabled = false;
+        SourceAnalysisStatusText.Text = T("SourceReviewEmpty");
+        ArchiveAnalysisStatusText.Text = T("ArchiveEmpty");
+        ReportStatusText.Text = T("ReportEmpty");
         NotesList.ItemsSource = new[] { T("StatusAnalyzing") };
 
         _currentFilePath = null;
@@ -300,6 +326,13 @@ public partial class MainWindow : Window
             ImportsGrid.ItemsSource = result.Imports;
             ExportsGrid.ItemsSource = result.Exports;
             ApiIndicatorsGrid.ItemsSource = result.ApiIndicators;
+            SourceFindingsGrid.ItemsSource = result.SourceFindings;
+            ArchiveEntriesGrid.ItemsSource = result.ArchiveEntries;
+            SourceAnalysisStatusText.Text = string.Format(T("SourceFindingCount"), result.SourceFindings.Count);
+            ArchiveAnalysisStatusText.Text = string.Format(T("ArchiveEntryCount"), result.ArchiveEntries.Count);
+            ReportStatusText.Text = string.Format(T("ReportReady"), result.FileName);
+            ExportJsonReportButton.IsEnabled = true;
+            ExportHtmlReportButton.IsEnabled = true;
             NotesList.ItemsSource = result.Notes;
 
             DecompileButton.IsEnabled = _currentFileIsManaged;
@@ -532,6 +565,47 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ExportReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentAnalysisResult is null || sender is not Button button)
+        {
+            SetStatus("StatusFileRequired");
+            return;
+        }
+
+        bool html = string.Equals(button.Tag?.ToString(), "html", StringComparison.OrdinalIgnoreCase);
+        string extension = html ? ".html" : ".json";
+        string fileName = Path.GetFileNameWithoutExtension(_currentAnalysisResult.FileName) + ".umveil-report" + extension;
+        var dialog = new SaveFileDialog
+        {
+            Title = html ? T("SaveHtmlReportTitle") : T("SaveJsonReportTitle"),
+            FileName = fileName,
+            Filter = html ? "HTML report (*.html)|*.html" : "JSON report (*.json)|*.json",
+            AddExtension = true,
+            DefaultExt = extension
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            string content = html
+                ? _reportExporter.CreateHtml(_currentAnalysisResult)
+                : _reportExporter.CreateJson(_currentAnalysisResult);
+            await File.WriteAllTextAsync(dialog.FileName, content, new UTF8Encoding(false));
+            ReportStatusText.Text = T("ReportSaved") + " " + dialog.FileName;
+            SetStatus("StatusSaved");
+            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] Exported {(html ? "HTML" : "JSON")} report: {dialog.FileName}");
+        }
+        catch (Exception exception)
+        {
+            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] REPORT ERROR: {exception.Message}");
+            MessageBox.Show(this, exception.Message, T("ErrorTitle"),
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void CopyHash_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_currentSha256))
@@ -577,6 +651,30 @@ public partial class MainWindow : Window
         if (string.Equals(command, "status", StringComparison.OrdinalIgnoreCase))
         {
             AppendTerminal(T("TerminalStatus") + ": " + StatusText.Text);
+            return;
+        }
+
+        if (string.Equals(command, "reports", StringComparison.OrdinalIgnoreCase))
+        {
+            WorkspaceTabs.SelectedIndex = 7;
+            UpdateNavigationState(7);
+            AppendTerminal(T("Reports"));
+            return;
+        }
+
+        if (string.Equals(command, "source", StringComparison.OrdinalIgnoreCase))
+        {
+            WorkspaceTabs.SelectedIndex = 5;
+            UpdateNavigationState(5);
+            AppendTerminal(T("SourceReview"));
+            return;
+        }
+
+        if (string.Equals(command, "archive", StringComparison.OrdinalIgnoreCase))
+        {
+            WorkspaceTabs.SelectedIndex = 6;
+            UpdateNavigationState(6);
+            AppendTerminal(T("ArchiveContents"));
             return;
         }
 
