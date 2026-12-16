@@ -14,7 +14,9 @@ public sealed record AnalysisResult(
     bool? IsManaged,
     uint? EntryPointRva,
     IReadOnlyList<string> Notes,
-    IReadOnlyList<PeSectionInfo> Sections);
+    IReadOnlyList<PeSectionInfo> Sections,
+    IReadOnlyList<PeImportInfo> Imports,
+    IReadOnlyList<PeExportInfo> Exports);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -22,3 +24,7 @@ public sealed record PeSectionInfo(
     uint VirtualSize,
     uint RawSize,
     string Characteristics);
+
+public sealed record PeImportInfo(string Library, string Function, string Resolution, uint IatRva);
+
+public sealed record PeExportInfo(string Name, uint Ordinal, uint AddressRva, string? Forwarder);

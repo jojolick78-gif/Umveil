@@ -78,6 +78,8 @@ public sealed class FileAnalyzer
                 ? "Обнаружена CLR Directory: файл похож на управляемую .NET-сборку. Это не доказывает, что исходный язык — C#."
                 : "Признаков CLR Directory в PE Optional Header не обнаружено. Это не позволяет установить точный нативный язык.");
             notes.Add($"Секций PE прочитано: {pe.Sections.Count}.");
+            notes.Add($"Импортов PE прочитано: {pe.Imports.Count}.");
+            notes.Add($"Экспортов PE прочитано: {pe.Exports.Count}.");
         }
         else if (format.Contains("ZIP", StringComparison.Ordinal))
         {
@@ -106,7 +108,9 @@ public sealed class FileAnalyzer
             pe?.IsManaged,
             pe?.EntryPointRva,
             notes,
-            pe?.Sections ?? Array.Empty<PeSectionInfo>());
+            pe?.Sections ?? Array.Empty<PeSectionInfo>(),
+            pe?.Imports ?? Array.Empty<PeImportInfo>(),
+            pe?.Exports ?? Array.Empty<PeExportInfo>());
     }
 
     private static string DetectFormat(ReadOnlySpan<byte> header, string extension)

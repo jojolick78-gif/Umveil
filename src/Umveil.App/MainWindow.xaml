@@ -506,6 +506,94 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- PE IMPORT / EXPORT TABLES -->
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#111416" BorderBrush="#303639"
+                                BorderThickness="1" Padding="16" Margin="0,0,8,0">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,11">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="05  /  IMPORT DIRECTORY" Style="{StaticResource PanelTitle}"
+                                                   Margin="0,0,0,4" />
+                                        <TextBlock Text="Внешние DLL и импортируемые функции"
+                                                   Foreground="#8B9391" FontSize="10" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding Items.Count, ElementName=ImportsGrid}"
+                                               Foreground="#E0773E" FontSize="10" FontWeight="Bold"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <DataGrid x:Name="ImportsGrid" AutoGenerateColumns="False"
+                                          MinHeight="115" MaxHeight="260" ColumnHeaderHeight="31">
+                                    <DataGrid.ColumnHeaderStyle>
+                                        <Style TargetType="{x:Type DataGridColumnHeader}">
+                                            <Setter Property="Background" Value="#24292B" />
+                                            <Setter Property="Foreground" Value="#AEB6B1" />
+                                            <Setter Property="BorderBrush" Value="#3A4143" />
+                                            <Setter Property="BorderThickness" Value="0,0,1,1" />
+                                            <Setter Property="Padding" Value="8,5" />
+                                            <Setter Property="FontSize" Value="9" />
+                                            <Setter Property="FontWeight" Value="Bold" />
+                                        </Style>
+                                    </DataGrid.ColumnHeaderStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="LIBRARY" Binding="{Binding Library}" Width="*" />
+                                        <DataGridTextColumn Header="FUNCTION" Binding="{Binding Function}" Width="1.2*" />
+                                        <DataGridTextColumn Header="RESOLUTION" Binding="{Binding Resolution}" Width="*" />
+                                        <DataGridTextColumn Header="IAT RVA" Binding="{Binding IatRva, StringFormat={}{0:X8}}" Width="85" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Background="#111416" BorderBrush="#303639"
+                                BorderThickness="1" Padding="16" Margin="8,0,0,0">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,11">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="06  /  EXPORT DIRECTORY" Style="{StaticResource PanelTitle}"
+                                                   Margin="0,0,0,4" />
+                                        <TextBlock Text="Публичные символы и адреса экспорта"
+                                                   Foreground="#8B9391" FontSize="10" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding Items.Count, ElementName=ExportsGrid}"
+                                               Foreground="#E0773E" FontSize="10" FontWeight="Bold"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <DataGrid x:Name="ExportsGrid" AutoGenerateColumns="False"
+                                          MinHeight="115" MaxHeight="260" ColumnHeaderHeight="31">
+                                    <DataGrid.ColumnHeaderStyle>
+                                        <Style TargetType="{x:Type DataGridColumnHeader}">
+                                            <Setter Property="Background" Value="#24292B" />
+                                            <Setter Property="Foreground" Value="#AEB6B1" />
+                                            <Setter Property="BorderBrush" Value="#3A4143" />
+                                            <Setter Property="BorderThickness" Value="0,0,1,1" />
+                                            <Setter Property="Padding" Value="8,5" />
+                                            <Setter Property="FontSize" Value="9" />
+                                            <Setter Property="FontWeight" Value="Bold" />
+                                        </Style>
+                                    </DataGrid.ColumnHeaderStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="SYMBOL" Binding="{Binding Name}" Width="*" />
+                                        <DataGridTextColumn Header="ORDINAL" Binding="{Binding Ordinal}" Width="75" />
+                                        <DataGridTextColumn Header="RVA" Binding="{Binding AddressRva, StringFormat={}{0:X8}}" Width="90" />
+                                        <DataGridTextColumn Header="FORWARDER" Binding="{Binding Forwarder}" Width="*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
                     <!-- DECOMPILER -->
                     <Border Background="#111416" BorderBrush="#3B4143" BorderThickness="1"
                             Margin="0,16,0,0" Padding="16">
@@ -517,7 +605,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="05  /  MANAGED CODE RECOVERY"
+                                    <TextBlock Text="07  /  MANAGED CODE RECOVERY"
                                                Style="{StaticResource PanelTitle}" Margin="0,0,0,5" />
                                     <TextBlock Text="Декомпиляция .NET → C#"
                                                Foreground="#EAE6DF" FontSize="16" FontWeight="Bold" />

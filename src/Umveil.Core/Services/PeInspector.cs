@@ -9,7 +9,9 @@ internal sealed record PeInspection(
     string Subsystem,
     bool IsManaged,
     uint EntryPointRva,
-    IReadOnlyList<PeSectionInfo> Sections);
+    IReadOnlyList<PeSectionInfo> Sections,
+    IReadOnlyList<PeImportInfo> Imports,
+    IReadOnlyList<PeExportInfo> Exports);
 
 internal static class PeInspector
 {
@@ -19,6 +21,19 @@ internal static class PeInspector
     private const int MaximumSections = 96;
     private const int SectionHeaderSize = 40;
     private const int CliDirectoryIndex = 14;
+    private const int ExportDirectoryIndex = 0;
+    private const int ImportDirectoryIndex = 1;
+    private const int MaximumImportDescriptors = 512;
+    private const int MaximumImports = 8192;
+    private const int MaximumExports = 4096;
+    private const int MaximumImportNameLength = 512;
+    private const int MaximumLibraryNameLength = 260;
+
+    private sealed record SectionMap(uint VirtualAddress, uint VirtualSize, uint RawSize, uint RawPointer);
+    private readonly record struct DataDirectory(uint Rva, uint Size)
+    {
+        public bool IsPresent => Rva != 0 && Size != 0;
+    }
 
     public static PeInspection? TryInspect(Stream stream)
     {
@@ -27,14 +42,11 @@ internal static class PeInspector
             return null;
 
         long originalPosition = stream.Position;
-
         try
         {
             using var reader = new BinaryReader(stream, Encoding.ASCII, leaveOpen: true);
-
             stream.Position = 0x3C;
             int peOffset = reader.ReadInt32();
-
             if (peOffset < 0x40 || peOffset > stream.Length - 24)
                 return null;
 
@@ -44,11 +56,11 @@ internal static class PeInspector
 
             ushort machine = reader.ReadUInt16();
             ushort sectionCount = reader.ReadUInt16();
-            _ = reader.ReadUInt32(); // TimeDateStamp
-            _ = reader.ReadUInt32(); // PointerToSymbolTable
-            _ = reader.ReadUInt32(); // NumberOfSymbols
+            _ = reader.ReadUInt32();
+            _ = reader.ReadUInt32();
+            _ = reader.ReadUInt32();
             ushort optionalHeaderSize = reader.ReadUInt16();
-            _ = reader.ReadUInt16(); // Characteristics
+            _ = reader.ReadUInt16();
 
             long optionalStart = stream.Position;
             if (optionalHeaderSize < 70 || optionalStart + optionalHeaderSize > stream.Length)
@@ -61,30 +73,33 @@ internal static class PeInspector
 
             stream.Position = optionalStart + 16;
             uint entryPointRva = reader.ReadUInt32();
-
+            stream.Position = optionalStart + 60;
+            uint sizeOfHeaders = reader.ReadUInt32();
             stream.Position = optionalStart + 68;
             ushort subsystemValue = reader.ReadUInt16();
 
             int numberOfDirectoriesOffset = is64Bit ? 108 : 92;
             int directoriesOffset = is64Bit ? 112 : 96;
-            bool isManaged = false;
-
+            uint directoryCount = 0;
             if (optionalHeaderSize >= numberOfDirectoriesOffset + 4)
             {
                 stream.Position = optionalStart + numberOfDirectoriesOffset;
-                uint directoryCount = reader.ReadUInt32();
-
-                if (directoryCount > CliDirectoryIndex &&
-                    optionalHeaderSize >= directoriesOffset + ((CliDirectoryIndex + 1) * 8))
-                {
-                    stream.Position = optionalStart + directoriesOffset + (CliDirectoryIndex * 8);
-                    uint cliHeaderRva = reader.ReadUInt32();
-                    uint cliHeaderSize = reader.ReadUInt32();
-                    isManaged = cliHeaderRva != 0 && cliHeaderSize != 0;
-                }
+                directoryCount = reader.ReadUInt32();
             }
 
+            int availableDirectories = optionalHeaderSize > directoriesOffset
+                ? (optionalHeaderSize - directoriesOffset) / 8
+                : 0;
+
+            DataDirectory exportDirectory = ReadDirectory(reader, stream, optionalStart,
+                directoriesOffset, directoryCount, availableDirectories, ExportDirectoryIndex);
+            DataDirectory importDirectory = ReadDirectory(reader, stream, optionalStart,
+                directoriesOffset, directoryCount, availableDirectories, ImportDirectoryIndex);
+            DataDirectory cliDirectory = ReadDirectory(reader, stream, optionalStart,
+                directoriesOffset, directoryCount, availableDirectories, CliDirectoryIndex);
+
             var sections = new List<PeSectionInfo>();
+            var sectionMaps = new List<SectionMap>();
             long sectionTableStart = optionalStart + optionalHeaderSize;
             int safeSectionCount = Math.Min((int)sectionCount, MaximumSections);
 
@@ -97,32 +112,35 @@ internal static class PeInspector
                 stream.Position = headerPosition;
                 byte[] nameBytes = reader.ReadBytes(8);
                 string name = Encoding.ASCII.GetString(nameBytes).TrimEnd('\0', ' ');
-
                 uint virtualSize = reader.ReadUInt32();
                 uint virtualAddress = reader.ReadUInt32();
                 uint rawSize = reader.ReadUInt32();
-                _ = reader.ReadUInt32(); // PointerToRawData
-                _ = reader.ReadUInt32(); // PointerToRelocations
-                _ = reader.ReadUInt32(); // PointerToLinenumbers
-                _ = reader.ReadUInt16(); // NumberOfRelocations
-                _ = reader.ReadUInt16(); // NumberOfLinenumbers
+                uint rawPointer = reader.ReadUInt32();
+                _ = reader.ReadUInt32();
+                _ = reader.ReadUInt32();
+                _ = reader.ReadUInt16();
+                _ = reader.ReadUInt16();
                 uint characteristics = reader.ReadUInt32();
 
                 sections.Add(new PeSectionInfo(
                     string.IsNullOrWhiteSpace(name) ? $"section_{index}" : name,
-                    virtualAddress,
-                    virtualSize,
-                    rawSize,
-                    DescribeCharacteristics(characteristics)));
+                    virtualAddress, virtualSize, rawSize, DescribeCharacteristics(characteristics)));
+                sectionMaps.Add(new SectionMap(virtualAddress, virtualSize, rawSize, rawPointer));
             }
+
+            bool isManaged = cliDirectory.IsPresent;
+            IReadOnlyList<PeImportInfo> imports = ReadImports(
+                reader, stream, importDirectory, sectionMaps, sizeOfHeaders, is64Bit);
+            IReadOnlyList<PeExportInfo> exports = ReadExports(
+                reader, stream, exportDirectory, sectionMaps, sizeOfHeaders);
 
             return new PeInspection(
                 DescribeArchitecture(machine),
-                isManaged ? ".NET / CLR assembly (точный исходный язык не установлен)" : "Native PE (исходный язык по заголовку не определяется)",
-                DescribeSubsystem(subsystemValue),
-                isManaged,
-                entryPointRva,
-                sections);
+                isManaged
+                    ? ".NET / CLR assembly (точный исходный язык не установлен)"
+                    : "Native PE (исходный язык по заголовку не определяется)",
+                DescribeSubsystem(subsystemValue), isManaged, entryPointRva,
+                sections, imports, exports);
         }
         catch (Exception exception) when (
             exception is IOException or ArgumentOutOfRangeException or OverflowException)
@@ -133,6 +151,246 @@ internal static class PeInspector
         {
             stream.Position = originalPosition;
         }
+    }
+
+    private static DataDirectory ReadDirectory(
+        BinaryReader reader, Stream stream, long optionalStart,
+        int directoriesOffset, uint directoryCount, int availableDirectories, int index)
+    {
+        if (directoryCount <= (uint)index || availableDirectories <= index)
+            return default;
+
+        long position = optionalStart + directoriesOffset + ((long)index * 8);
+        if (position < 0 || position + 8 > stream.Length)
+            return default;
+
+        stream.Position = position;
+        return new DataDirectory(reader.ReadUInt32(), reader.ReadUInt32());
+    }
+
+    private static IReadOnlyList<PeImportInfo> ReadImports(
+        BinaryReader reader, Stream stream, DataDirectory directory,
+        IReadOnlyList<SectionMap> sections, uint sizeOfHeaders, bool is64Bit)
+    {
+        var results = new List<PeImportInfo>();
+        if (!directory.IsPresent || directory.Size < 20)
+            return results;
+
+        int entryWidth = is64Bit ? 8 : 4;
+        ulong ordinalFlag = is64Bit ? 0x8000000000000000UL : 0x80000000UL;
+        int maximumDescriptors = (int)Math.Min((ulong)MaximumImportDescriptors, (ulong)directory.Size / 20);
+
+        for (int descriptorIndex = 0;
+             descriptorIndex < maximumDescriptors && results.Count < MaximumImports;
+             descriptorIndex++)
+        {
+            ulong descriptorRva64 = (ulong)directory.Rva + ((ulong)descriptorIndex * 20);
+            if (descriptorRva64 > uint.MaxValue ||
+                !TryMapRva(stream, (uint)descriptorRva64, 20, sections, sizeOfHeaders, out long descriptorOffset))
+                break;
+
+            stream.Position = descriptorOffset;
+            uint originalFirstThunk = reader.ReadUInt32();
+            _ = reader.ReadUInt32();
+            _ = reader.ReadUInt32();
+            uint nameRva = reader.ReadUInt32();
+            uint firstThunk = reader.ReadUInt32();
+
+            if (originalFirstThunk == 0 && nameRva == 0 && firstThunk == 0)
+                break;
+            if (nameRva == 0)
+                continue;
+
+            string library = ReadAsciiAtRva(
+                reader, stream, nameRva, MaximumLibraryNameLength, sections, sizeOfHeaders);
+            if (string.IsNullOrWhiteSpace(library))
+                library = $"<invalid-library-name@0x{nameRva:X8}>";
+
+            uint lookupRva = originalFirstThunk != 0 ? originalFirstThunk : firstThunk;
+            if (lookupRva == 0)
+                continue;
+
+            for (int thunkIndex = 0; thunkIndex < MaximumImports && results.Count < MaximumImports; thunkIndex++)
+            {
+                ulong thunkRva64 = (ulong)lookupRva + ((ulong)thunkIndex * (uint)entryWidth);
+                ulong iatRva64 = (ulong)firstThunk + ((ulong)thunkIndex * (uint)entryWidth);
+                if (thunkRva64 > uint.MaxValue || iatRva64 > uint.MaxValue)
+                    break;
+                if (!TryMapRva(stream, (uint)thunkRva64, entryWidth,
+                    sections, sizeOfHeaders, out long thunkOffset))
+                    break;
+
+                stream.Position = thunkOffset;
+                ulong thunkValue = is64Bit ? reader.ReadUInt64() : reader.ReadUInt32();
+                if (thunkValue == 0)
+                    break;
+
+                if ((thunkValue & ordinalFlag) != 0)
+                {
+                    ushort ordinal = (ushort)(thunkValue & 0xFFFF);
+                    results.Add(new PeImportInfo(
+                        library, $"Ordinal #{ordinal}", "Импорт по ordinal", (uint)iatRva64));
+                    continue;
+                }
+
+                if (thunkValue > uint.MaxValue)
+                    continue;
+
+                uint importByNameRva = (uint)thunkValue;
+                if (!TryMapRva(stream, importByNameRva, 2,
+                    sections, sizeOfHeaders, out long hintOffset))
+                    continue;
+
+                stream.Position = hintOffset;
+                ushort hint = reader.ReadUInt16();
+                ulong functionNameRva64 = (ulong)importByNameRva + 2;
+                string functionName = functionNameRva64 <= uint.MaxValue
+                    ? ReadAsciiAtRva(reader, stream, (uint)functionNameRva64,
+                        MaximumImportNameLength, sections, sizeOfHeaders)
+                    : string.Empty;
+                if (string.IsNullOrWhiteSpace(functionName))
+                    functionName = $"<invalid-import-name@0x{importByNameRva:X8}>";
+
+                results.Add(new PeImportInfo(
+                    library, functionName, $"Name import · hint {hint}", (uint)iatRva64));
+            }
+        }
+
+        return results;
+    }
+
+    private static IReadOnlyList<PeExportInfo> ReadExports(
+        BinaryReader reader, Stream stream, DataDirectory directory,
+        IReadOnlyList<SectionMap> sections, uint sizeOfHeaders)
+    {
+        var results = new List<PeExportInfo>();
+        if (!directory.IsPresent || directory.Size < 40 ||
+            !TryMapRva(stream, directory.Rva, 40, sections, sizeOfHeaders, out long exportOffset))
+            return results;
+
+        stream.Position = exportOffset + 16;
+        uint ordinalBase = reader.ReadUInt32();
+        uint functionCount = reader.ReadUInt32();
+        uint nameCount = reader.ReadUInt32();
+        uint functionsRva = reader.ReadUInt32();
+        uint namesRva = reader.ReadUInt32();
+        uint nameOrdinalsRva = reader.ReadUInt32();
+
+        if (functionCount == 0 || functionCount > MaximumExports || nameCount > MaximumExports)
+            return results;
+
+        var namesByIndex = new Dictionary<uint, string>();
+        for (uint index = 0; index < nameCount; index++)
+        {
+            ulong namePointerRva = (ulong)namesRva + ((ulong)index * 4);
+            ulong ordinalPointerRva = (ulong)nameOrdinalsRva + ((ulong)index * 2);
+            if (namePointerRva > uint.MaxValue || ordinalPointerRva > uint.MaxValue ||
+                !TryMapRva(stream, (uint)namePointerRva, 4, sections, sizeOfHeaders, out long namePointerOffset) ||
+                !TryMapRva(stream, (uint)ordinalPointerRva, 2, sections, sizeOfHeaders, out long ordinalPointerOffset))
+                break;
+
+            stream.Position = namePointerOffset;
+            uint functionNameRva = reader.ReadUInt32();
+            stream.Position = ordinalPointerOffset;
+            ushort functionIndex = reader.ReadUInt16();
+            if (functionIndex >= functionCount)
+                continue;
+
+            string name = ReadAsciiAtRva(
+                reader, stream, functionNameRva, MaximumImportNameLength, sections, sizeOfHeaders);
+            if (!string.IsNullOrWhiteSpace(name))
+                namesByIndex[functionIndex] = name;
+        }
+
+        for (uint index = 0; index < functionCount; index++)
+        {
+            ulong functionPointerRva = (ulong)functionsRva + ((ulong)index * 4);
+            if (functionPointerRva > uint.MaxValue ||
+                !TryMapRva(stream, (uint)functionPointerRva, 4, sections, sizeOfHeaders, out long functionPointerOffset))
+                break;
+
+            stream.Position = functionPointerOffset;
+            uint functionRva = reader.ReadUInt32();
+            if (functionRva == 0)
+                continue;
+
+            ulong ordinal64 = (ulong)ordinalBase + index;
+            if (ordinal64 > uint.MaxValue)
+                continue;
+
+            string name = namesByIndex.TryGetValue(index, out string? exportedName)
+                ? exportedName
+                : "(ordinal only)";
+
+            string? forwarder = null;
+            ulong exportDirectoryEnd = (ulong)directory.Rva + directory.Size;
+            if (functionRva >= directory.Rva && (ulong)functionRva < exportDirectoryEnd)
+            {
+                forwarder = ReadAsciiAtRva(
+                    reader, stream, functionRva, MaximumImportNameLength, sections, sizeOfHeaders);
+            }
+
+            results.Add(new PeExportInfo(name, (uint)ordinal64, functionRva, forwarder));
+        }
+
+        return results;
+    }
+
+    private static string ReadAsciiAtRva(
+        BinaryReader reader, Stream stream, uint rva, int maximumLength,
+        IReadOnlyList<SectionMap> sections, uint sizeOfHeaders)
+    {
+        var bytes = new List<byte>(Math.Min(maximumLength, 64));
+        for (int index = 0; index < maximumLength; index++)
+        {
+            ulong currentRva = (ulong)rva + (uint)index;
+            if (currentRva > uint.MaxValue ||
+                !TryMapRva(stream, (uint)currentRva, 1, sections, sizeOfHeaders, out long offset))
+                break;
+
+            stream.Position = offset;
+            byte value = reader.ReadByte();
+            if (value == 0)
+                break;
+            bytes.Add(value);
+        }
+        return Encoding.ASCII.GetString(bytes.ToArray());
+    }
+
+    private static bool TryMapRva(
+        Stream stream, uint rva, int length, IReadOnlyList<SectionMap> sections,
+        uint sizeOfHeaders, out long fileOffset)
+    {
+        fileOffset = 0;
+        if (length < 0)
+            return false;
+
+        ulong requestedEnd = (ulong)rva + (uint)length;
+        if (rva < sizeOfHeaders && requestedEnd <= sizeOfHeaders &&
+            requestedEnd <= (ulong)stream.Length)
+        {
+            fileOffset = rva;
+            return true;
+        }
+
+        foreach (SectionMap section in sections)
+        {
+            if (rva < section.VirtualAddress)
+                continue;
+
+            ulong delta = (ulong)rva - section.VirtualAddress;
+            if (delta > section.RawSize || (ulong)length > (ulong)section.RawSize - delta)
+                continue;
+
+            ulong offset = (ulong)section.RawPointer + delta;
+            ulong end = offset + (uint)length;
+            if (end > (ulong)stream.Length || offset > long.MaxValue)
+                continue;
+
+            fileOffset = (long)offset;
+            return true;
+        }
+        return false;
     }
 
     private static string DescribeArchitecture(ushort machine) => machine switch
@@ -147,17 +405,10 @@ internal static class PeInspector
 
     private static string DescribeSubsystem(ushort subsystem) => subsystem switch
     {
-        1 => "Native",
-        2 => "Windows GUI",
-        3 => "Windows Console",
-        5 => "OS/2 Console",
-        7 => "POSIX Console",
-        9 => "Windows CE GUI",
-        10 => "EFI Application",
-        11 => "EFI Boot Service Driver",
-        12 => "EFI Runtime Driver",
-        13 => "EFI ROM",
-        14 => "Xbox",
+        1 => "Native", 2 => "Windows GUI", 3 => "Windows Console",
+        5 => "OS/2 Console", 7 => "POSIX Console", 9 => "Windows CE GUI",
+        10 => "EFI Application", 11 => "EFI Boot Service Driver",
+        12 => "EFI Runtime Driver", 13 => "EFI ROM", 14 => "Xbox",
         16 => "Windows Boot Application",
         _ => $"Unknown ({subsystem})"
     };

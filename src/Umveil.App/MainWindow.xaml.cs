@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SectionsGrid.ItemsSource = Array.Empty<PeSectionInfo>();
+        ImportsGrid.ItemsSource = Array.Empty<PeImportInfo>();
+        ExportsGrid.ItemsSource = Array.Empty<PeExportInfo>();
         NotesList.ItemsSource = new[] { "Выбери файл. Umveil начнёт с анализа сигнатуры и метаданных без запуска программы." };
         DecompileButton.IsEnabled = false;
         SaveDecompiledButton.IsEnabled = false;
@@ -93,6 +95,8 @@ public partial class MainWindow : Window
             EntryPointText.Text = result.EntryPointRva is uint rva ? $"0x{rva:X8}" : "—";
             ModifiedText.Text = result.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss");
             SectionsGrid.ItemsSource = result.Sections;
+            ImportsGrid.ItemsSource = result.Imports;
+            ExportsGrid.ItemsSource = result.Exports;
             NotesList.ItemsSource = result.Notes;
 
             DecompileButton.IsEnabled = _currentFileIsManaged;
