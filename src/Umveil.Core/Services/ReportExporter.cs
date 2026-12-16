@@ -65,6 +65,11 @@ public sealed class ReportExporter
             html.AppendLine($"<tr><td>{E(item.Name)}</td><td>0x{item.VirtualAddress:X8}</td><td>{item.VirtualSize}</td><td>{item.RawSize}</td><td>{E(item.Characteristics)}</td></tr>");
         html.AppendLine("</tbody></table>");
 
+        html.AppendLine("<h2>PE structural review</h2><table><thead><tr><th>Rule</th><th>Severity</th><th>Finding</th><th>Evidence</th><th>Confidence</th></tr></thead><tbody>");
+        foreach (PeSecurityFinding item in result.PeSecurityFindings)
+            html.AppendLine($"<tr><td>{E(item.RuleId)}</td><td>{E(item.Severity)}</td><td><strong>{E(item.Title)}</strong><br>{E(item.Description)}<br><small>{E(item.Recommendation)}</small></td><td><code>{E(item.Evidence)}</code></td><td>{E(item.Confidence)}</td></tr>");
+        html.AppendLine("</tbody></table>");
+
         html.AppendLine("<h2>PE imports</h2><table><thead><tr><th>Library</th><th>Function</th><th>Resolution</th><th>IAT RVA</th></tr></thead><tbody>");
         foreach (PeImportInfo item in result.Imports)
             html.AppendLine($"<tr><td>{E(item.Library)}</td><td>{E(item.Function)}</td><td>{E(item.Resolution)}</td><td>0x{item.IatRva:X8}</td></tr>");

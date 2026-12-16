@@ -64,6 +64,9 @@ public sealed class FileAnalyzer
         IReadOnlyList<PeApiIndicator> apiIndicators = pe is null
             ? Array.Empty<PeApiIndicator>()
             : new PeApiAnalyzer().Analyze(pe.Imports);
+        IReadOnlyList<PeSecurityFinding> peSecurityFindings = pe is null
+            ? Array.Empty<PeSecurityFinding>()
+            : PeSecurityAnalyzer.Analyze(pe, size);
 
         SourceScanResult sourceScan = _sourceAnalyzer.Analyze(fullPath);
         IReadOnlyList<ArchiveEntryInfo> archiveEntries = Array.Empty<ArchiveEntryInfo>();
@@ -93,6 +96,7 @@ public sealed class FileAnalyzer
             notes.Add($"PE imports read: {pe.Imports.Count}.");
             notes.Add($"PE exports read: {pe.Exports.Count}.");
             notes.Add($"API indicators for manual review: {apiIndicators.Count}.");
+            notes.Add($"PE structural review signals: {peSecurityFindings.Count}.");
         }
 
         if (sourceScan.Language is not null)
@@ -130,7 +134,8 @@ public sealed class FileAnalyzer
             pe?.Exports ?? Array.Empty<PeExportInfo>(),
             apiIndicators,
             sourceScan.Findings,
-            archiveEntries);
+            archiveEntries,
+            peSecurityFindings);
     }
 
     private static string DetectFormat(ReadOnlySpan<byte> header, string extension)

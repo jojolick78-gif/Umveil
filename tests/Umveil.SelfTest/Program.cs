@@ -23,6 +23,12 @@ internal static class Program
                 "Valid PE image was not identified.");
             Require(result.IsManaged == false,
                 "Native PE sample was incorrectly marked as managed.");
+            Require(result.PeSecurityFindings.Any(f => f.RuleId == "UMV-PE-002") &&
+                    result.PeSecurityFindings.Any(f => f.RuleId == "UMV-PE-003") &&
+                    result.PeSecurityFindings.Any(f => f.RuleId == "UMV-PE-005"),
+                "PE mitigation and embedded-certificate observations were not generated.");
+            Require(result.PeSecurityFindings.Any(f => f.RuleId == "UMV-PE-006"),
+                "An entry point outside an executable section was not flagged.");
             Require(result.Architecture == "x64 (64-bit)",
                 "PE machine type was not decoded.");
             Require(result.Sections.Count == 1 && result.Sections[0].Name == ".rdata",
@@ -98,6 +104,22 @@ internal static class Program
             Require(nativeListing.Contains("CALL REFERENCES", StringComparison.Ordinal) &&
                     nativeListing.Contains("RVA 0x00001010", StringComparison.Ordinal),
                 "The direct-call reference map did not resolve the synthetic x64 call target.");
+
+            string rwxPath = Path.Combine(tempDirectory, "rwx-section.exe");
+            byte[] rwxImage = BuildNativePeCodeSample();
+            WriteUInt32(rwxImage, 0x188 + 36, 0xE0000020);
+            await File.WriteAllBytesAsync(rwxPath, rwxImage);
+            var rwxResult = await analyzer.AnalyzeAsync(rwxPath);
+            Require(rwxResult.PeSecurityFindings.Any(f => f.RuleId == "UMV-PE-001" && f.Evidence.Contains(".text", StringComparison.Ordinal)),
+                "A writable + executable section was not detected.");
+
+            string truncatedPath = Path.Combine(tempDirectory, "truncated-section.exe");
+            byte[] truncated = BuildNativePeSample();
+            WriteUInt32(truncated, 0x188 + 16, 0x1000);
+            await File.WriteAllBytesAsync(truncatedPath, truncated);
+            var truncatedResult = await analyzer.AnalyzeAsync(truncatedPath);
+            Require(truncatedResult.PeSecurityFindings.Any(f => f.RuleId == "UMV-PE-007"),
+                "Section data extending beyond end-of-file was not detected.");
             
             string malformedPath = Path.Combine(tempDirectory, "malformed.exe");
             byte[] malformed = new byte[256];
@@ -166,9 +188,10 @@ internal static class Program
                 "HTML report did not include archive path warnings.");
             string peHtmlReport = reportExporter.CreateHtml(nativeCodeResult);
             Require(peHtmlReport.Contains("<h2>PE sections</h2>", StringComparison.Ordinal) &&
+                    peHtmlReport.Contains("<h2>PE structural review</h2>", StringComparison.Ordinal) &&
                     peHtmlReport.Contains("<h2>PE imports</h2>", StringComparison.Ordinal) &&
                     peHtmlReport.Contains("<h2>PE exports</h2>", StringComparison.Ordinal),
-                "HTML report did not include PE sections, imports and exports.");
+                "HTML report did not include PE sections, structural review, imports and exports.");
 
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
             Console.WriteLine("PASS: ZIP/JAR/APK central-directory listing and unsafe path detection.");

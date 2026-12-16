@@ -55,6 +55,7 @@ public partial class MainWindow : Window
         ImportsGrid.ItemsSource = Array.Empty<PeImportInfo>();
         ExportsGrid.ItemsSource = Array.Empty<PeExportInfo>();
         ApiIndicatorsGrid.ItemsSource = Array.Empty<PeApiIndicator>();
+        PeSecurityFindingsGrid.ItemsSource = Array.Empty<PeSecurityFinding>();
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
         ExportJsonReportButton.IsEnabled = false;
@@ -109,6 +110,9 @@ public partial class MainWindow : Window
         NativeDisassemblyStatusText.Text = _nativeDisassembly is not null
             ? $"{T("StatusDisassemblyComplete")} · {_nativeDisassembly.Length:N0} characters"
             : _currentFileIsNativeDisassemblable ? T("NativeReady") : T("NativeSelectPe");
+        PeSecurityStatusText.Text = _currentAnalysisResult is null
+            ? T("PeSecurityEmpty")
+            : string.Format(T("PeSecurityCount"), _currentAnalysisResult.PeSecurityFindings.Count);
         SourceAnalysisStatusText.Text = _currentAnalysisResult is null
             ? T("SourceReviewEmpty")
             : string.Format(T("SourceFindingCount"), _currentAnalysisResult.SourceFindings.Count);
@@ -129,6 +133,7 @@ public partial class MainWindow : Window
         SetGridHeaders(ImportsGrid, "ColLibrary", "ColFunction", "ColResolution", "ColIatRva");
         SetGridHeaders(ExportsGrid, "ColSymbol", "ColOrdinal", "ColRva", "ColForwarder");
         SetGridHeaders(ApiIndicatorsGrid, "ColSignal", "ColCategory", "ColFunction", "ColLibrary", "ColInterpretation");
+        SetGridHeaders(PeSecurityFindingsGrid, "ColPeRule", "ColPeSeverity", "ColPeFinding", "ColPeEvidence", "ColPeConfidence");
         SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
         SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");
     }
@@ -275,6 +280,8 @@ public partial class MainWindow : Window
         ImportsGrid.ItemsSource = Array.Empty<PeImportInfo>();
         ExportsGrid.ItemsSource = Array.Empty<PeExportInfo>();
         ApiIndicatorsGrid.ItemsSource = Array.Empty<PeApiIndicator>();
+        PeSecurityFindingsGrid.ItemsSource = Array.Empty<PeSecurityFinding>();
+        PeSecurityStatusText.Text = T("PeSecurityEmpty");
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
         ExportJsonReportButton.IsEnabled = false;
@@ -330,6 +337,8 @@ public partial class MainWindow : Window
             ImportsGrid.ItemsSource = result.Imports;
             ExportsGrid.ItemsSource = result.Exports;
             ApiIndicatorsGrid.ItemsSource = result.ApiIndicators;
+            PeSecurityFindingsGrid.ItemsSource = result.PeSecurityFindings;
+            PeSecurityStatusText.Text = string.Format(T("PeSecurityCount"), result.PeSecurityFindings.Count);
             SourceFindingsGrid.ItemsSource = result.SourceFindings;
             ArchiveEntriesGrid.ItemsSource = result.ArchiveEntries;
             SourceAnalysisStatusText.Text = string.Format(T("SourceFindingCount"), result.SourceFindings.Count);

@@ -602,6 +602,22 @@
                                     <TextBlock Text="{DynamicResource ApiTitle}" Style="{StaticResource PageTitle}" />
                                     <TextBlock Text="{DynamicResource ApiSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                                 </StackPanel>
+                                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource PeSecurityTitle}" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="{DynamicResource PeSecurityDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,10" />
+                                        <TextBlock x:Name="PeSecurityStatusText" Text="{DynamicResource PeSecurityEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,10" />
+                                        <DataGrid x:Name="PeSecurityFindingsGrid" AutoGenerateColumns="False" MinHeight="110" MaxHeight="420" ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColPeRule}" Binding="{Binding RuleId}" Width="100" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPeSeverity}" Binding="{Binding Severity}" Width="80" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPeFinding}" Binding="{Binding Title}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPeEvidence}" Binding="{Binding Evidence}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPeConfidence}" Binding="{Binding Confidence}" Width="90" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </StackPanel>
+                                </Border>
                                 <Border Style="{StaticResource CardBorder}">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource ApiDescription}" Foreground="#526A83"

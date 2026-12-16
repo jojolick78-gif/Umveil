@@ -19,6 +19,7 @@ Initial project foundation:
 - [x] Initial parsing of Windows PE headers.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] PE import/export parsing and static API review indicators.
+- [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, embedded certificate metadata and trailing overlay data.
 - [x] CLR header detection as an indicator of a .NET assembly.
 - [x] Bounded native x86/x64 PE disassembly for the entry point and exported functions.
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.

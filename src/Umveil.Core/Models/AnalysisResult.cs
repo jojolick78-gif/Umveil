@@ -19,7 +19,8 @@ public sealed record AnalysisResult(
     IReadOnlyList<PeExportInfo> Exports,
     IReadOnlyList<PeApiIndicator> ApiIndicators,
     IReadOnlyList<SourceFinding> SourceFindings,
-    IReadOnlyList<ArchiveEntryInfo> ArchiveEntries);
+    IReadOnlyList<ArchiveEntryInfo> ArchiveEntries,
+    IReadOnlyList<PeSecurityFinding> PeSecurityFindings);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -38,6 +39,10 @@ public sealed record PeApiIndicator(
     string Library,
     string Function,
     string Explanation);
+
+public sealed record PeSecurityFinding(
+    string RuleId, string Severity, string Title, string Evidence,
+    string Description, string Recommendation, string Confidence);
 
 
 public sealed record SourceFinding(

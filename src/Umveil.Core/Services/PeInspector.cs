@@ -4,14 +4,15 @@ using Umveil.Core.Models;
 namespace Umveil.Core.Services;
 
 internal sealed record PeInspection(
-    string Architecture,
-    string RuntimeOrLanguage,
-    string Subsystem,
-    bool IsManaged,
-    uint EntryPointRva,
-    IReadOnlyList<PeSectionInfo> Sections,
-    IReadOnlyList<PeImportInfo> Imports,
-    IReadOnlyList<PeExportInfo> Exports);
+    string Architecture, string RuntimeOrLanguage, string Subsystem,
+    bool IsManaged, uint EntryPointRva, ushort DllCharacteristics,
+    uint SizeOfHeaders, uint SizeOfImage, uint CertificateTableOffset,
+    uint CertificateTableSize, int DeclaredSectionCount,
+    IReadOnlyList<PeSectionInfo> Sections, IReadOnlyList<PeSectionLayout> SectionLayouts,
+    IReadOnlyList<PeImportInfo> Imports, IReadOnlyList<PeExportInfo> Exports);
+
+internal sealed record PeSectionLayout(
+    string Name, uint VirtualAddress, uint VirtualSize, uint RawSize, uint RawPointer, uint Characteristics);
 
 internal static class PeInspector
 {
@@ -23,6 +24,7 @@ internal static class PeInspector
     private const int CliDirectoryIndex = 14;
     private const int ExportDirectoryIndex = 0;
     private const int ImportDirectoryIndex = 1;
+    private const int SecurityDirectoryIndex = 4;
     private const int MaximumImportDescriptors = 512;
     private const int MaximumImports = 8192;
     private const int MaximumExports = 4096;
@@ -73,10 +75,18 @@ internal static class PeInspector
 
             stream.Position = optionalStart + 16;
             uint entryPointRva = reader.ReadUInt32();
+            stream.Position = optionalStart + 56;
+            uint sizeOfImage = reader.ReadUInt32();
             stream.Position = optionalStart + 60;
             uint sizeOfHeaders = reader.ReadUInt32();
             stream.Position = optionalStart + 68;
             ushort subsystemValue = reader.ReadUInt16();
+            ushort dllCharacteristics = 0;
+            if (optionalHeaderSize >= 72)
+            {
+                stream.Position = optionalStart + 70;
+                dllCharacteristics = reader.ReadUInt16();
+            }
 
             int numberOfDirectoriesOffset = is64Bit ? 108 : 92;
             int directoriesOffset = is64Bit ? 112 : 96;
@@ -97,8 +107,12 @@ internal static class PeInspector
                 directoriesOffset, directoryCount, availableDirectories, ImportDirectoryIndex);
             DataDirectory cliDirectory = ReadDirectory(reader, stream, optionalStart,
                 directoriesOffset, directoryCount, availableDirectories, CliDirectoryIndex);
+            // IMAGE_DIRECTORY_ENTRY_SECURITY stores a file offset, not an RVA.
+            DataDirectory certificateDirectory = ReadDirectory(reader, stream, optionalStart,
+                directoriesOffset, directoryCount, availableDirectories, SecurityDirectoryIndex);
 
             var sections = new List<PeSectionInfo>();
+            var sectionLayouts = new List<PeSectionLayout>();
             var sectionMaps = new List<SectionMap>();
             long sectionTableStart = optionalStart + optionalHeaderSize;
             int safeSectionCount = Math.Min((int)sectionCount, MaximumSections);
@@ -122,9 +136,11 @@ internal static class PeInspector
                 _ = reader.ReadUInt16();
                 uint characteristics = reader.ReadUInt32();
 
-                sections.Add(new PeSectionInfo(
-                    string.IsNullOrWhiteSpace(name) ? $"section_{index}" : name,
-                    virtualAddress, virtualSize, rawSize, DescribeCharacteristics(characteristics)));
+                string sectionName = string.IsNullOrWhiteSpace(name) ? $"section_{index}" : name;
+                sections.Add(new PeSectionInfo(sectionName, virtualAddress, virtualSize, rawSize,
+                    DescribeCharacteristics(characteristics)));
+                sectionLayouts.Add(new PeSectionLayout(sectionName, virtualAddress, virtualSize,
+                    rawSize, rawPointer, characteristics));
                 sectionMaps.Add(new SectionMap(virtualAddress, virtualSize, rawSize, rawPointer));
             }
 
@@ -140,7 +156,9 @@ internal static class PeInspector
                     ? ".NET / CLR assembly (exact source language not determined)"
                     : "Native PE (source language cannot be determined from headers)",
                 DescribeSubsystem(subsystemValue), isManaged, entryPointRva,
-                sections, imports, exports);
+                dllCharacteristics, sizeOfHeaders, sizeOfImage,
+                certificateDirectory.Rva, certificateDirectory.Size, sectionCount,
+                sections, sectionLayouts, imports, exports);
         }
         catch (Exception exception) when (
             exception is IOException or ArgumentOutOfRangeException or OverflowException)
