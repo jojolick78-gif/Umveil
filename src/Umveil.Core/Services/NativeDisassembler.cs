@@ -216,7 +216,7 @@ public sealed class NativeDisassembler
             builder.AppendLine("ADDRESS           BYTES                 INSTRUCTION");
 
             var reader = new ByteArrayCodeReader(code);
-            var decoder = Decoder.Create(pe.Bitness, reader);
+            var decoder = Iced.Intel.Decoder.Create(pe.Bitness, reader);
             decoder.IP = ip;
             ulong endIp = ip + (uint)code.Length;
             int instructionCount = 0;
