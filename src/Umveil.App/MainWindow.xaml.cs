@@ -79,8 +79,23 @@ public partial class MainWindow : Window
         foreach (var resource in LocalizationCatalog.Get(_languageCode))
             Resources[resource.Key] = resource.Value;
 
+        ApplyGridHeaders();
         Title = T("AppWindowTitle");
         SetStatus("StatusReady");
+    }
+
+    private void ApplyGridHeaders()
+    {
+        SetGridHeaders(SectionsGrid, "ColSection", "ColVirtualAddress", "ColVirtualSize", "ColRawSize", "ColFlags");
+        SetGridHeaders(ImportsGrid, "ColLibrary", "ColFunction", "ColResolution", "ColIatRva");
+        SetGridHeaders(ExportsGrid, "ColSymbol", "ColOrdinal", "ColRva", "ColForwarder");
+        SetGridHeaders(ApiIndicatorsGrid, "ColSignal", "ColCategory", "ColFunction", "ColLibrary", "ColInterpretation");
+    }
+
+    private void SetGridHeaders(DataGrid grid, params string[] keys)
+    {
+        for (int index = 0; index < grid.Columns.Count && index < keys.Length; index++)
+            grid.Columns[index].Header = T(keys[index]);
     }
 
     private string LoadLanguagePreference()

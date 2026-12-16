@@ -5,7 +5,6 @@ internal static class LocalizationCatalog
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
         ["TerminalStatus"] = "Status",
-        ["Russian"] = "Russian",
         ["AppWindowTitle"] = "Umveil | Binary Analysis Workbench",
         ["BrandSubtitle"] = "BINARY ANALYSIS WORKBENCH",
         ["ReadOnlyMode"] = "READ-ONLY MODE",
