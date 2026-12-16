@@ -95,6 +95,9 @@ internal static class Program
                     nativeListing.Contains("add", StringComparison.OrdinalIgnoreCase) &&
                     nativeListing.Contains("ret", StringComparison.OrdinalIgnoreCase),
                 "Native x64 instructions were not decoded.");
+            Require(nativeListing.Contains("CALL REFERENCES", StringComparison.Ordinal) &&
+                    nativeListing.Contains("RVA 0x00001010", StringComparison.Ordinal),
+                "The direct-call reference map did not resolve the synthetic x64 call target.");
             
             string malformedPath = Path.Combine(tempDirectory, "malformed.exe");
             byte[] malformed = new byte[256];
@@ -280,7 +283,7 @@ internal static class Program
         WriteUInt32(bytes, section + 20, 0x200);
         WriteUInt32(bytes, section + 36, 0x60000020);
 
-        // sub rsp, 28h; add rsp, 28h; ret
+        // sub rsp, 28h; add rsp, 28h; call RVA 0x1010; ret; target: ret
         bytes[0x200] = 0x48;
         bytes[0x201] = 0x83;
         bytes[0x202] = 0xEC;
@@ -289,7 +292,13 @@ internal static class Program
         bytes[0x205] = 0x83;
         bytes[0x206] = 0xC4;
         bytes[0x207] = 0x28;
-        bytes[0x208] = 0xC3;
+        bytes[0x208] = 0xE8;
+        bytes[0x209] = 0x03;
+        bytes[0x20A] = 0x00;
+        bytes[0x20B] = 0x00;
+        bytes[0x20C] = 0x00;
+        bytes[0x20D] = 0xC3;
+        bytes[0x210] = 0xC3;
         return bytes;
     }
 

@@ -18,6 +18,7 @@ public sealed class NativeDisassembler
     private const int MaximumTargets = 12;
     private const int MaximumBytesPerTarget = 0x800;
     private const int MaximumInstructionsPerTarget = 512;
+    private const int MaximumCallReferences = 2048;
     private const uint ImageScnMemExecute = 0x20000000;
 
     private sealed record Section(
@@ -187,6 +188,7 @@ public sealed class NativeDisassembler
         var formatter = new MasmFormatter();
         formatter.Options.FirstOperandCharIndex = 10;
         var output = new StringOutput();
+        var callReferences = new List<string>();
         int decodedTargets = 0;
 
         foreach (Target target in targets)
@@ -239,6 +241,31 @@ public sealed class NativeDisassembler
 
                 string bytes = Convert.ToHexString(code.AsSpan(byteOffset, instruction.Length));
                 formatter.Format(instruction, output);
+
+                if (callReferences.Count < MaximumCallReferences)
+                {
+                    if (instruction.Op0Kind is OpKind.NearBranch16 or OpKind.NearBranch32 or OpKind.NearBranch64)
+                    {
+                        ulong callTarget = instruction.NearBranchTarget;
+                        string destination = $"VA 0x{callTarget:X}";
+                        if (callTarget >= pe.ImageBase && callTarget - pe.ImageBase <= uint.MaxValue)
+                        {
+                            uint targetRva = (uint)(callTarget - pe.ImageBase);
+                            PeExportInfo? export = analysis.Exports.FirstOrDefault(item =>
+                                item.AddressRva == targetRva && string.IsNullOrWhiteSpace(item.Forwarder));
+                            destination = export is null
+                                ? $"RVA 0x{targetRva:X8}"
+                                : $"RVA 0x{targetRva:X8} ({export.Name})";
+                        }
+
+                        callReferences.Add($"0x{instructionIp:X16} -> 0x{callTarget:X16} ({destination})");
+                    }
+                    else if (instruction.IsCallNearIndirect)
+                    {
+                        callReferences.Add($"0x{instructionIp:X16} -> indirect register/memory target");
+                    }
+                }
+
                 builder.Append(instructionIp.ToString("X16"));
                 builder.Append("  ");
                 builder.Append(bytes.PadRight(20));
@@ -261,6 +288,20 @@ public sealed class NativeDisassembler
         if (decodedTargets == 0)
             throw new InvalidDataException(
                 "No instructions could be decoded from the file bytes in executable PE sections.");
+
+        builder.AppendLine("CALL REFERENCES");
+        builder.AppendLine("Call sites observed in the bounded linear sweep; this is not a complete call graph.");
+        if (callReferences.Count == 0)
+        {
+            builder.AppendLine("(No call instructions found in the decoded ranges.)");
+        }
+        else
+        {
+            foreach (string reference in callReferences)
+                builder.AppendLine(reference);
+        }
+        if (callReferences.Count == MaximumCallReferences)
+            builder.AppendLine($"... call-reference limit reached ({MaximumCallReferences}).");
 
         return builder.ToString();
     }
