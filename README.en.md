@@ -2,7 +2,7 @@
 
 🌐 [Русский](README.md) · **English** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
-**Umveil** is a Windows desktop environment for static software analysis. It inspects PE/ELF/Mach-O files, streams printable ASCII and UTF-16LE extraction up to 50 GiB per file, reports analysis progress and supports cooperative cancellation. Analyzed files are not executed.
+**Umveil** is a Windows desktop environment for static software analysis. It inspects PE/ELF/Mach-O files, streams printable ASCII and UTF-16LE extraction up to 50 GiB per file, and calculates Shannon entropy and byte distribution. It reports progress, supports cooperative cancellation, and never executes analyzed files.
 
 The goal is to bring safe file inspection, format identification, decompilation, static security analysis, and controlled dynamic analysis together in one application.
 
@@ -22,6 +22,7 @@ Initial project foundation:
 - [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers.
 - [x] ELF structural signals for writable/executable memory, executable-stack requests and out-of-file ranges.
 - [x] Streaming extraction of printable ASCII and UTF-16LE strings from PE/ELF/Mach-O files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
+- [x] Streaming binary-content profile: Shannon entropy (bits per byte), printable-ASCII ratio, and zero-byte ratio. The profile is included in JSON and HTML reports; these are triage indicators, not proof of packing or maliciousness.
 - [x] Live analysis phase and percentage in the status bar, separate progress for SHA-256 hashing and string extraction, and a Cancel button. Rust checks cancellation between read windows; the C# fallback checks between buffer reads.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] PE import/export parsing and static API review indicators.
