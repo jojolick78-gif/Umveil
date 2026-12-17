@@ -250,7 +250,8 @@ public sealed record JavaMemberInfo(
     int? CodeLength,
     int? MaxStack,
     int? MaxLocals,
-    int? InstructionCount);
+    int? InstructionCount,
+    string? PseudoCode = null);
 
 public sealed record JavaConstantPoolTagCount(string Tag, int Count);
 

@@ -433,6 +433,21 @@ internal static class Program
             }
             Require(invalidSwitchPaddingRejected, "Non-zero JVM switch padding was accepted.");
 
+            string javaPseudo = JavaPseudoDecompiler.Build([
+                new JavaInstructionInfo("sum", "(II)I", 0, 1, "iload_0", "", ""),
+                new JavaInstructionInfo("sum", "(II)I", 1, 1, "iload_1", "", ""),
+                new JavaInstructionInfo("sum", "(II)I", 2, 1, "iadd", "", ""),
+                new JavaInstructionInfo("sum", "(II)I", 3, 1, "ireturn", "", "")
+            ]) ?? throw new InvalidOperationException("Java pseudocode preview was not generated.");
+            Require(javaPseudo.Contains("return (local_0 + local_1);", StringComparison.Ordinal) &&
+                    javaPseudo.Contains("not guaranteed to compile", StringComparison.Ordinal),
+                "Java stack-based pseudocode did not translate a simple arithmetic method or include its disclaimer.");
+            string branchPseudo = JavaPseudoDecompiler.Build(branchFlow.Instructions) ?? string.Empty;
+            Require(branchPseudo.Contains("if (", StringComparison.Ordinal) &&
+                    branchPseudo.Contains("goto L8", StringComparison.Ordinal) &&
+                    branchPseudo.Contains("operand-stack state at this control-flow boundary", StringComparison.Ordinal),
+                "Java pseudocode did not expose a branch target and explicitly reset unknown stack state at a block boundary.");
+
             string malformedJavaPath = Path.Combine(tempDirectory, "malformed-java.class");
             byte[] malformedJava = javaClassBytes[..^3];
             await File.WriteAllBytesAsync(malformedJavaPath, malformedJava);

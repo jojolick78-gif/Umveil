@@ -705,6 +705,21 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColJavaAccess}" Binding="{Binding AccessFlags}" Width="*" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaPseudocodeTitle}" Style="{StaticResource CardTitle}" Margin="0,8,0,6" />
+                                        <DataGrid x:Name="JavaPseudocodeGrid" AutoGenerateColumns="False" MinHeight="60" MaxHeight="220" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowMethod}" Binding="{Binding Name}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaPseudoCode}" Binding="{Binding PseudoCode}" Width="3*">
+                                                    <DataGridTextColumn.ElementStyle>
+                                                        <Style TargetType="{x:Type TextBlock}">
+                                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                                            <Setter Property="MaxHeight" Value="180" />
+                                                        </Style>
+                                                    </DataGridTextColumn.ElementStyle>
+                                                </DataGridTextColumn>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                         <TextBlock Text="{DynamicResource JavaInstructionsTitle}" Style="{StaticResource CardTitle}" />
                                         <DataGrid x:Name="JavaInstructionsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="260" Margin="0,0,0,14"
                                                   ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">

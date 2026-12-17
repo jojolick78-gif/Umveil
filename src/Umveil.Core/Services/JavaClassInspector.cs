@@ -15,6 +15,7 @@ public static class JavaClassInspector
     private const int MaximumDisplayedMembers = 512;
     private const int MaximumDisplayedConstantPoolEntries = 2048;
     private const int MaximumDisplayedAttributes = 2048;
+    private const int MaximumPseudoCodeCharactersPerClass = 64 * 1024;
 
     public static JavaClassMetadata? TryInspect(Stream stream, long fileSize)
     {
@@ -102,8 +103,11 @@ public static class JavaClassInspector
             var instructions = new List<JavaInstructionInfo>();
             var basicBlocks = new List<JavaBasicBlockInfo>();
             var callSites = new List<JavaCallSiteInfo>();
-            var fields = ReadMembers(reader, pool, "Field", false, attributes, notes, instructions, basicBlocks, callSites);
-            var methods = ReadMembers(reader, pool, "Method", true, attributes, notes, instructions, basicBlocks, callSites);
+            int pseudoCodeRemaining = MaximumPseudoCodeCharactersPerClass;
+            var fields = ReadMembers(reader, pool, "Field", false, attributes, notes, instructions, basicBlocks, callSites, ref pseudoCodeRemaining);
+            var methods = ReadMembers(reader, pool, "Method", true, attributes, notes, instructions, basicBlocks, callSites, ref pseudoCodeRemaining);
+            if (pseudoCodeRemaining == 0)
+                notes.Add($"Java-like pseudocode output reached the {MaximumPseudoCodeCharactersPerClass:N0}-character per-class limit.");
             string? sourceFile = ReadClassAttributes(reader, pool, attributes, notes);
             if (reader.Position != fileSize)
                 notes.Add($"The class file has {fileSize - reader.Position:N0} trailing byte(s) after the declared class structure.");
@@ -156,7 +160,8 @@ public static class JavaClassInspector
         List<JavaAttributeInfo> attributes, List<string> notes,
         List<JavaInstructionInfo> instructions,
         List<JavaBasicBlockInfo> basicBlocks,
-        List<JavaCallSiteInfo> callSites)
+        List<JavaCallSiteInfo> callSites,
+        ref int pseudoCodeRemaining)
     {
         ushort count = reader.ReadU2();
         var members = new List<JavaMemberInfo>(Math.Min(count, (ushort)MaximumDisplayedMembers));
@@ -167,6 +172,7 @@ public static class JavaClassInspector
             string descriptor = ResolveUtf8(pool, reader.ReadU2());
             ushort attributeCount = reader.ReadU2();
             int? codeLength = null, maxStack = null, maxLocals = null, instructionCount = null;
+            string? pseudoCode = null;
             for (int attributeIndex = 0; attributeIndex < attributeCount; attributeIndex++)
             {
                 string attributeName = ResolveUtf8(pool, reader.ReadU2());
@@ -199,6 +205,18 @@ public static class JavaClassInspector
                         basicBlocks.AddRange(flow.BasicBlocks.Take(blockBudget));
                         callSites.AddRange(flow.CallSites.Take(callBudget));
                         notes.AddRange(flow.Notes);
+                        if (pseudoCodeRemaining > 0)
+                        {
+                            string? generated = JavaPseudoDecompiler.Build(flow.Instructions);
+                            if (generated is not null)
+                            {
+                                int used = Math.Min(generated.Length, pseudoCodeRemaining);
+                                pseudoCode = generated[..used];
+                                pseudoCodeRemaining -= used;
+                                if (used < generated.Length)
+                                    notes.Add($"Method {name}: pseudocode was truncated by the per-class character limit.");
+                            }
+                        }
                         if (flow.Instructions.Count > instructionBudget ||
                             flow.BasicBlocks.Count > blockBudget ||
                             flow.CallSites.Count > callBudget)
@@ -238,7 +256,7 @@ public static class JavaClassInspector
 
             if (members.Count < MaximumDisplayedMembers)
                 members.Add(new JavaMemberInfo(name, descriptor, FormatMemberAccess(flags, isMethod),
-                    attributeCount, codeLength, maxStack, maxLocals, instructionCount));
+                    attributeCount, codeLength, maxStack, maxLocals, instructionCount, pseudoCode));
         }
         return members;
     }

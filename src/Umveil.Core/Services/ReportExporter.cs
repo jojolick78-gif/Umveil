@@ -172,6 +172,11 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td><code>{E(item.Name)}</code></td><td><code>{E(item.Descriptor)}</code></td><td>{E(item.AccessFlags)}</td><td>{item.CodeLength?.ToString() ?? "—"}</td><td>{item.MaxStack?.ToString() ?? "—"}</td><td>{item.MaxLocals?.ToString() ?? "—"}</td><td>{item.InstructionCount?.ToString() ?? "—"}</td><td>{item.AttributeCount}</td></tr>");
             html.AppendLine("</tbody></table>");
 
+            html.AppendLine("<h2>Java-like pseudocode preview (best effort, not original source)</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Pseudocode</th></tr></thead><tbody>");
+            foreach (JavaMemberInfo item in javaClass.Methods.Where(method => !string.IsNullOrWhiteSpace(method.PseudoCode)))
+                html.AppendLine($"<tr><td><code>{E(item.Name)}</code></td><td><code>{E(item.Descriptor)}</code></td><td><pre>{E(item.PseudoCode)}</pre></td></tr>");
+            html.AppendLine("</tbody></table>");
+
             html.AppendLine("<h2>Java bytecode instructions</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Offset</th><th>Size</th><th>Opcode</th><th>Operand</th><th>Branch targets</th></tr></thead><tbody>");
             foreach (JavaInstructionInfo item in javaClass.Instructions)
                 html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.Offset}</td><td>{item.Size}</td><td><code>{E(item.Opcode)}</code></td><td><code>{E(item.Operand)}</code></td><td>{E(item.BranchTargets)}</td></tr>");

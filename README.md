@@ -32,7 +32,7 @@ Implemented capabilities:
 - [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, certificate metadata, trailing overlay data and `SizeOfHeaders` bounds. The checks run in Rust when the native DLL is available, with a C# fallback.
 - [x] CLR header detection as an indicator of a .NET assembly.
 - [x] Bounded native x86/x64 PE disassembly for the entry point and exported functions.
-- [x] Bounded Java class-file parsing and JVM bytecode flow inspection: validates the constant pool and references, reports class version/name/superclass/interfaces, fields, methods, attributes and SourceFile; decodes bounded method instructions, branch targets, basic blocks and constant-pool-backed call-site hints. No JVM code is executed. Display lists are capped; malformed code, switches and wide instructions are rejected.
+- [x] Bounded Java class-file parsing and JVM bytecode flow inspection: validates the constant pool and references, reports class version/name/superclass/interfaces, fields, methods, attributes and SourceFile; decodes bounded method instructions, branch targets, basic blocks and constant-pool-backed call-site hints, then emits a best-effort Java-like pseudocode preview for supported instruction patterns. No JVM code is executed. Display lists are capped; malformed code, switches and wide instructions are rejected.
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
 - [ ] Java/Kotlin bytecode decompilation, Python bytecode decompilation, and native pseudocode recovery.
 - [x] Heuristic source review with rule IDs, line numbers, evidence excerpts and recommendations.
@@ -51,7 +51,7 @@ Implemented capabilities:
 - French
 - Italian
 
-Java class files have bounded structural parsing, instruction listings, per-method basic blocks and call-site hints, but no Java/Kotlin source reconstruction, bytecode verifier or complete interprocedural call graph. Python `.pyc` files receive bounded code-object parsing for CPython 3.11–3.13 and a CPython 3.11 wordcode/CFG view; source reconstruction and deeper verification remain future work.
+Java class files have bounded structural parsing, instruction listings, per-method basic blocks, call-site hints and an experimental Java-like pseudocode preview. The preview is not original source, is not guaranteed to compile, and does not replace a Java/Kotlin decompiler or bytecode verifier. Python `.pyc` files receive bounded code-object parsing for CPython 3.11–3.13 and a CPython 3.11 wordcode/CFG view; source reconstruction and deeper verification remain future work.
 
 ## Multi-language architecture
 
