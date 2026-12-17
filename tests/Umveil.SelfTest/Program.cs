@@ -191,9 +191,13 @@ internal static class Program
             Require(nativeListing.Contains("CONTROL FLOW BLOCKS [PE entry point]", StringComparison.Ordinal) &&
                     nativeListing.Contains("| B1, B3", StringComparison.Ordinal),
                 "Native control-flow recovery did not emit the expected conditional branch and fall-through successor edges.");
-            Require(nativeListing.Contains("CONTROL FLOW BLOCKS [PE entry point]", StringComparison.Ordinal) &&
-                    nativeListing.Contains("| B1, B3", StringComparison.Ordinal),
-                "Native control-flow recovery did not emit the expected conditional branch and fall-through successor edges.");
+            Require(nativeListing.Contains("NATIVE PSEUDOCODE PREVIEW [PE entry point]", StringComparison.Ordinal) &&
+                    nativeListing.Contains("Best-effort C-like pseudocode preview", StringComparison.Ordinal) &&
+                    nativeListing.Contains("rsp -= 28h;", StringComparison.Ordinal) &&
+                    nativeListing.Contains("if (ZF == 1) goto L_140001014;", StringComparison.Ordinal) &&
+                    nativeListing.Contains("call sub_140001020();", StringComparison.Ordinal) &&
+                    nativeListing.Contains("return; // return-value register is not inferred", StringComparison.Ordinal),
+                "Native C-like pseudocode did not render the expected x64 operations, branch, call and return.");
 
             string rwxPath = Path.Combine(tempDirectory, "rwx-section.exe");
             byte[] rwxImage = BuildNativePeCodeSample();

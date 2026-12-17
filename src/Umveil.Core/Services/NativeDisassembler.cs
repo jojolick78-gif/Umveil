@@ -7,9 +7,9 @@ using Umveil.Core.Models;
 namespace Umveil.Core.Services;
 
 /// <summary>
-/// Produces a bounded linear x86/x64 disassembly of a native PE entry point
-/// and its exported functions. It reads bytes only and never loads the target.
-/// This is disassembly, not source-code decompilation or control-flow recovery.
+/// Produces bounded x86/x64 disassembly, partial control-flow blocks and
+/// experimental C-like pseudocode previews for native PE code ranges. It
+/// reads bytes only and never loads or executes the inspected target.
 /// </summary>
 public sealed class NativeDisassembler
 {
@@ -34,14 +34,6 @@ public sealed class NativeDisassembler
         IReadOnlyList<Section> Sections);
 
     private sealed record Target(string Name, uint Rva);
-
-    private sealed record DecodedNativeInstruction(
-        ulong Ip,
-        int Offset,
-        int Length,
-        string Text,
-        FlowControl FlowControl,
-        ulong? DirectBranchTarget);
 
     public Task<string> DisassembleAsync(
         string path,
@@ -325,8 +317,8 @@ public sealed class NativeDisassembler
                     ? instruction.NearBranchTarget
                     : null;
                 decodedInstructions.Add(new DecodedNativeInstruction(
-                    instructionIp, byteOffset, instruction.Length, renderedInstruction,
-                    instruction.FlowControl, directBranchTarget));
+                    instructionIp, byteOffset, instruction.Length, instruction.Mnemonic.ToString(),
+                    renderedInstruction, instruction.FlowControl, directBranchTarget));
 
                 builder.Append(instructionIp.ToString("X16"));
                 builder.Append("  ");
@@ -343,6 +335,9 @@ public sealed class NativeDisassembler
             {
                 decodedTargets++;
                 AppendControlFlowBlocks(builder, target.Name, decodedInstructions);
+                builder.AppendLine($"NATIVE PSEUDOCODE PREVIEW [{target.Name}]");
+                builder.Append(NativePseudoDecompiler.Build(target.Name, decodedInstructions));
+                builder.AppendLine();
             }
             else
             {
