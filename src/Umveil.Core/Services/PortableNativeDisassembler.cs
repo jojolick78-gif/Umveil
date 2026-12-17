@@ -495,7 +495,8 @@ public sealed class PortableNativeDisassembler
             }
 
             if (instruction.FlowControl is FlowControl.ConditionalBranch or
-                FlowControl.UnconditionalBranch or FlowControl.Return or FlowControl.Exception)
+                FlowControl.UnconditionalBranch or FlowControl.IndirectBranch or
+                FlowControl.Return or FlowControl.Exception)
             {
                 ulong nextAddress = instruction.Address + (uint)instruction.Length;
                 if (instructionIndexByAddress.TryGetValue(nextAddress, out int nextIndex))
