@@ -20,6 +20,10 @@ public sealed class PortableNativeDisassembler
     private const int MaximumBytes = 4096;
     private const int MaximumInstructions = 512;
     private const int MaximumFunctionTargets = 16;
+    private const int MaximumElfSections = 4096;
+    private const int MaximumElfSymbols = 8192;
+    private const int MaximumElfStringTableBytes = 16 * 1024 * 1024;
+    private const int MaximumElfSymbolNameBytes = 4096;
     private const uint PtLoad = 1;
     private const uint PfExecute = 1;
     private const uint LcSegment = 1;
@@ -29,6 +33,8 @@ public sealed class PortableNativeDisassembler
 
     private sealed record ExecutableRange(ulong VirtualAddress, ulong FileOffset, ulong FileSize);
     private sealed record FunctionTarget(string Name, ulong Address, ulong FileOffset, int Length);
+    private sealed record ElfSectionRecord(uint Type, ulong FileOffset, ulong Size, uint Link, ulong EntrySize);
+    private sealed record ElfFunctionSymbol(string Name, ulong Address, ulong Size);
     private sealed record DecodedInstruction(
         ulong Address, ulong FileOffset, int Length, string Bytes,
         string Text, FlowControl FlowControl, ulong? DirectTarget);
@@ -400,36 +406,187 @@ public sealed class PortableNativeDisassembler
                 break;
             if (symbol.Type != "FUNC" ||
                 string.IsNullOrWhiteSpace(symbol.Name) ||
+                symbol.Section.Equals("UND", StringComparison.OrdinalIgnoreCase) ||
                 symbol.Section.Equals("UNDEF", StringComparison.OrdinalIgnoreCase) ||
                 !TryParseHex(symbol.Value, out ulong address) ||
                 !TryParseHex(symbol.Size, out ulong size) ||
-                size == 0 || !seenAddresses.Add(address))
+                size == 0)
                 continue;
 
-            foreach (ExecutableRange range in executableRanges)
-            {
-                if (address < range.VirtualAddress)
-                    continue;
+            FunctionTarget? target = TryCreateFunctionTarget(
+                image, executableRanges, symbol.Name, address, size, seenAddresses);
+            if (target is not null)
+                targets.Add(target);
+        }
 
-                ulong delta = address - range.VirtualAddress;
-                if (delta >= range.FileSize || size > range.FileSize - delta ||
-                    range.FileOffset > ulong.MaxValue - delta)
-                    continue;
-
-                ulong fileOffset = range.FileOffset + delta;
-                if (!RangeInside(fileOffset, size, (ulong)image.Length) || fileOffset > int.MaxValue)
-                    continue;
-
-                int targetLength = (int)Math.Min(size, (ulong)MaximumBytes);
-                if (targetLength <= 0)
-                    continue;
-
-                targets.Add(new FunctionTarget(symbol.Name, address, fileOffset, targetLength));
+        // The dynamic-symbol view is provided by ElfInspector. Read SHT_SYMTAB
+        // separately so non-stripped binaries can also expose local function names.
+        foreach (ElfFunctionSymbol symbol in ReadElfStaticFunctionSymbols(image, bitness))
+        {
+            if (targets.Count >= MaximumFunctionTargets)
                 break;
-            }
+
+            FunctionTarget? target = TryCreateFunctionTarget(
+                image, executableRanges, symbol.Name, symbol.Address, symbol.Size, seenAddresses);
+            if (target is not null)
+                targets.Add(target);
         }
 
         return targets;
+    }
+
+    private static FunctionTarget? TryCreateFunctionTarget(
+        byte[] image,
+        IReadOnlyList<ExecutableRange> executableRanges,
+        string name,
+        ulong address,
+        ulong size,
+        HashSet<ulong> seenAddresses)
+    {
+        if (string.IsNullOrWhiteSpace(name) || address == 0 || size == 0 ||
+            seenAddresses.Contains(address))
+            return null;
+
+        foreach (ExecutableRange range in executableRanges)
+        {
+            if (address < range.VirtualAddress)
+                continue;
+
+            ulong delta = address - range.VirtualAddress;
+            if (delta >= range.FileSize || size > range.FileSize - delta ||
+                range.FileOffset > ulong.MaxValue - delta)
+                continue;
+
+            ulong fileOffset = range.FileOffset + delta;
+            if (!RangeInside(fileOffset, size, (ulong)image.Length) || fileOffset > int.MaxValue)
+                continue;
+
+            int targetLength = (int)Math.Min(size, (ulong)MaximumBytes);
+            if (targetLength <= 0)
+                continue;
+
+            seenAddresses.Add(address);
+            return new FunctionTarget(name, address, fileOffset, targetLength);
+        }
+
+        return null;
+    }
+
+    private static IReadOnlyList<ElfFunctionSymbol> ReadElfStaticFunctionSymbols(
+        byte[] image,
+        int bitness)
+    {
+        bool is64Bit = bitness == 64;
+        bool littleEndian = true;
+        int headerSize = is64Bit ? 64 : 52;
+        int minimumSectionHeaderSize = is64Bit ? 64 : 40;
+        int minimumSymbolSize = is64Bit ? 24 : 16;
+        if (image.Length < headerSize)
+            return Array.Empty<ElfFunctionSymbol>();
+
+        ulong sectionHeaderOffset = is64Bit
+            ? ReadU64(image, 40, littleEndian)
+            : ReadU32(image, 32, littleEndian);
+        ushort sectionHeaderEntrySize = ReadU16(image, is64Bit ? 58 : 46, littleEndian);
+        ulong declaredSectionCount = ReadU16(image, is64Bit ? 60 : 48, littleEndian);
+
+        if (sectionHeaderOffset == 0 || sectionHeaderEntrySize < minimumSectionHeaderSize ||
+            !RangeInside(sectionHeaderOffset, sectionHeaderEntrySize, (ulong)image.Length))
+            return Array.Empty<ElfFunctionSymbol>();
+
+        if (declaredSectionCount == 0)
+        {
+            int sectionZero = checked((int)sectionHeaderOffset);
+            declaredSectionCount = is64Bit
+                ? ReadU64(image, sectionZero + 32, littleEndian)
+                : ReadU32(image, sectionZero + 20, littleEndian);
+        }
+
+        if (declaredSectionCount == 0 || declaredSectionCount > MaximumElfSections ||
+            !RangeInside(sectionHeaderOffset,
+                (ulong)sectionHeaderEntrySize * declaredSectionCount,
+                (ulong)image.Length))
+            return Array.Empty<ElfFunctionSymbol>();
+
+        var sections = new ElfSectionRecord[(int)declaredSectionCount];
+        for (int index = 0; index < sections.Length; index++)
+        {
+            int offset = checked((int)(sectionHeaderOffset + (ulong)index * sectionHeaderEntrySize));
+            uint type = ReadU32(image, offset + 4, littleEndian);
+            ulong fileOffset = is64Bit
+                ? ReadU64(image, offset + 24, littleEndian)
+                : ReadU32(image, offset + 16, littleEndian);
+            ulong size = is64Bit
+                ? ReadU64(image, offset + 32, littleEndian)
+                : ReadU32(image, offset + 20, littleEndian);
+            uint link = is64Bit
+                ? ReadU32(image, offset + 40, littleEndian)
+                : ReadU32(image, offset + 24, littleEndian);
+            ulong entrySize = is64Bit
+                ? ReadU64(image, offset + 56, littleEndian)
+                : ReadU32(image, offset + 36, littleEndian);
+
+            sections[index] = new ElfSectionRecord(type, fileOffset, size, link, entrySize);
+        }
+
+        var symbols = new List<ElfFunctionSymbol>();
+        int examinedSymbols = 0;
+        foreach (ElfSectionRecord symbolTable in sections)
+        {
+            if (symbolTable.Type != 2 || // SHT_SYMTAB; dynamic symbols are handled above.
+                symbolTable.Link >= sections.Length ||
+                symbolTable.EntrySize < (ulong)minimumSymbolSize ||
+                symbolTable.Size == 0 ||
+                symbolTable.Size % symbolTable.EntrySize != 0 ||
+                !RangeInside(symbolTable.FileOffset, symbolTable.Size, (ulong)image.Length))
+                continue;
+
+            ElfSectionRecord stringTable = sections[symbolTable.Link];
+            if (stringTable.Type != 3 || stringTable.Size == 0 ||
+                !RangeInside(stringTable.FileOffset, stringTable.Size, (ulong)image.Length) ||
+                stringTable.FileOffset > int.MaxValue)
+                continue;
+
+            int stringLength = (int)Math.Min(stringTable.Size, (ulong)MaximumElfStringTableBytes);
+            ReadOnlySpan<byte> strings = image.AsSpan((int)stringTable.FileOffset, stringLength);
+            ulong symbolCount = symbolTable.Size / symbolTable.EntrySize;
+
+            for (ulong index = 0; index < symbolCount && examinedSymbols < MaximumElfSymbols; index++)
+            {
+                examinedSymbols++;
+                ulong entryOffset = symbolTable.FileOffset + index * symbolTable.EntrySize;
+                if (entryOffset > int.MaxValue)
+                    break;
+                int offset = (int)entryOffset;
+
+                uint nameOffset = ReadU32(image, offset, littleEndian);
+                byte info = image[offset + (is64Bit ? 4 : 12)];
+                ushort sectionIndex = ReadU16(image, offset + (is64Bit ? 6 : 14), littleEndian);
+                if ((info & 0x0F) != 2 || sectionIndex == 0 || nameOffset == 0 ||
+                    nameOffset >= strings.Length)
+                    continue;
+
+                ulong address = is64Bit
+                    ? ReadU64(image, offset + 8, littleEndian)
+                    : ReadU32(image, offset + 4, littleEndian);
+                ulong size = is64Bit
+                    ? ReadU64(image, offset + 16, littleEndian)
+                    : ReadU32(image, offset + 8, littleEndian);
+                if (address == 0 || size == 0)
+                    continue;
+
+                ReadOnlySpan<byte> remaining = strings[(int)nameOffset..];
+                int terminator = remaining[..Math.Min(remaining.Length, MaximumElfSymbolNameBytes)].IndexOf((byte)0);
+                if (terminator <= 0)
+                    continue;
+
+                string name = Encoding.UTF8.GetString(remaining[..terminator]);
+                if (!string.IsNullOrWhiteSpace(name))
+                    symbols.Add(new ElfFunctionSymbol(name, address, size));
+            }
+        }
+
+        return symbols;
     }
 
     private static bool TryParseHex(string value, out ulong parsed)
