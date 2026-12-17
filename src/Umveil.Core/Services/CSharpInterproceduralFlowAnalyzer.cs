@@ -174,6 +174,58 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 MergeInto(state, thenState, elseState);
                 break;
 
+            case SwitchStatementSyntax switchStatement:
+                AnalyzeExpression(switchStatement.Expression, state, callables, sourceText,
+                    findings, activeCallStack, depth, cancellationToken);
+                var switchBranches = new List<Dictionary<string, Taint>> { Clone(state) };
+                foreach (SwitchSectionSyntax section in switchStatement.Sections)
+                {
+                    var branchState = Clone(state);
+                    foreach (StatementSyntax child in section.Statements)
+                        AnalyzeStatement(child, branchState, callables, sourceText, findings,
+                            activeCallStack, depth, cancellationToken);
+                    switchBranches.Add(branchState);
+                }
+                MergeInto(state, switchBranches.ToArray());
+                break;
+
+            case ForStatementSyntax forStatement:
+                if (forStatement.Declaration is not null)
+                {
+                    foreach (VariableDeclaratorSyntax variable in forStatement.Declaration.Variables)
+                    {
+                        if (variable.Initializer is null) continue;
+                        AnalyzeExpression(variable.Initializer.Value, state, callables, sourceText,
+                            findings, activeCallStack, depth, cancellationToken);
+                        Taint? initializerTaint = FindTaint(variable.Initializer.Value, state, sourceText);
+                        if (initializerTaint is null) state.Remove(variable.Identifier.ValueText);
+                        else state[variable.Identifier.ValueText] = initializerTaint;
+                    }
+                }
+                foreach (ExpressionSyntax initializer in forStatement.Initializers)
+                    AnalyzeExpression(initializer, state, callables, sourceText, findings,
+                        activeCallStack, depth, cancellationToken);
+                if (forStatement.Condition is not null)
+                    AnalyzeExpression(forStatement.Condition, state, callables, sourceText, findings,
+                        activeCallStack, depth, cancellationToken);
+                var forState = Clone(state);
+                AnalyzeStatement(forStatement.Statement, forState, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                foreach (ExpressionSyntax incrementor in forStatement.Incrementors)
+                    AnalyzeExpression(incrementor, forState, callables, sourceText, findings,
+                        activeCallStack, depth, cancellationToken);
+                MergeInto(state, state, forState);
+                break;
+
+            case DoStatementSyntax doStatement:
+                var doState = Clone(state);
+                AnalyzeStatement(doStatement.Statement, doState, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                AnalyzeExpression(doStatement.Condition, doState, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                MergeInto(state, state, doState);
+                break;
+
             case ForEachStatementSyntax loop:
                 AnalyzeExpression(loop.Expression, state, callables, sourceText, findings,
                     activeCallStack, depth, cancellationToken);
