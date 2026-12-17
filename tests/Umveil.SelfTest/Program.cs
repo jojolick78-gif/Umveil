@@ -21,6 +21,12 @@ internal static class Program
             Require(result.BinaryStrings is not null &&
                     result.BinaryStrings.Strings.Any(item => item.Value.Contains("KERNEL32.dll", StringComparison.Ordinal)),
                 "Embedded printable strings were not extracted from the PE sample.");
+            Require(result.BinaryStrings.ContentProfile is { } profile &&
+                    profile.SampledBytes > 0 &&
+                    profile.ShannonEntropyBits is >= 0 and <= 8 &&
+                    profile.PrintablePercent is >= 0 and <= 100 &&
+                    profile.ZeroBytePercent is >= 0 and <= 100,
+                "Binary content entropy and byte-distribution metrics were not calculated.");
             Require(result.BinaryStrings!.Engine is "Rust native engine" or "C# managed fallback",
                 "Binary string extraction did not report the active engine.");
 
