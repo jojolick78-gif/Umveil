@@ -84,7 +84,7 @@ internal static class BinaryStringExtractor
                 {pendingLow=buffer[pos];pendingOffset=scanned+pos;}
             }
 
-            int profileCount = limitReached ? Math.Min(consumed, read) : read;
+            int profileCount = read;
             for (int i = 0; i < profileCount; i++)
             {
                 byte value = buffer[i];
