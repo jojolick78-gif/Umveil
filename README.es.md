@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Русский](README.ru.md) · **Español** · [Français](README.fr.md) · [Italiano](README.it.md)
 
-**Umveil** es un entorno de escritorio para el análisis estático de software en Windows. Inspecciona archivos PE/ELF/Mach-O, extrae cadenas ASCII y texto del rango ASCII codificado en UTF-16LE en flujo hasta 50 GiB por archivo y calcula la entropía de Shannon y la distribución de bytes. Muestra el progreso, permite cancelar el análisis de forma cooperativa y no ejecuta los archivos analizados.
+**Umveil** es un entorno de escritorio para el análisis estático de software en Windows. Analiza estructuralmente archivos PE y ELF, reconoce otras firmas como Mach-O y extrae cadenas ASCII y texto del rango ASCII codificado en UTF-16LE en flujo hasta 50 GiB por archivo y calcula la entropía de Shannon y la distribución de bytes. Muestra el progreso, permite cancelar el análisis de forma cooperativa y no ejecuta los archivos analizados.
 
 Reúne inspección segura de archivos, identificación de formatos, análisis de PE/ELF, descompilación de .NET, revisión heurística de código fuente y generación de informes. Durante la inspección normal no se ejecutan los archivos analizados.
 

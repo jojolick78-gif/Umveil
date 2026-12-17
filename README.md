@@ -2,7 +2,7 @@
 
 🌐 **English** · [Русский](README.ru.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
-**Umveil** is a Windows desktop environment for static software analysis. It inspects PE/ELF/Mach-O files, streams printable ASCII strings and ASCII-range text stored as UTF-16LE up to 50 GiB per file, and calculates Shannon entropy and byte distribution. It reports progress, supports cooperative cancellation, and never executes analyzed files.
+**Umveil** is a Windows desktop environment for static software analysis. It structurally inspects PE and ELF files, recognizes additional signatures such as Mach-O, and streams printable ASCII strings and ASCII-range text stored as UTF-16LE up to 50 GiB per file, and calculates Shannon entropy and byte distribution. It reports progress, supports cooperative cancellation, and never executes analyzed files.
 
 The goal is to bring safe file inspection, format identification, decompilation, static security analysis, and controlled dynamic analysis together in one application.
 
@@ -99,7 +99,7 @@ See the [architecture overview](docs/ARCHITECTURE.md).
 - [x] Offline JSON and standalone HTML reports covering file metadata, PE structures, imports/exports, API indicators, source findings, archive entries and notes.
 - [x] English, Russian, Spanish, French and Italian UI language selection.
 
-The source scanner is heuristic. It does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads metadata only and never extracts or executes entries.
+The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 lines, uses bounded-time patterns, and does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads metadata only and never extracts or executes entries.
 
 ## Remaining roadmap
 

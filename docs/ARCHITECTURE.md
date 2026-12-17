@@ -100,6 +100,10 @@ C#/.NET остаётся основой настольного приложен�
 7. Результат возвращается в UI как обычная модель данных.
 8. Если обнаружена CLR Directory, пользователь может вручную запустить декомпиляцию .NET-сборки.
 
+## Границы определения форматов
+
+Для PE и ELF выполняется структурный разбор. Для Mach-O и Java class пока доступно только распознавание сигнатуры; полноценные таблицы, секции и метаданные этих форматов ещё не разбираются. Для Mach-O дополнительно доступно ограниченное извлечение строк. Поэтому распознанная сигнатура не означает, что соответствующий формат поддержан полноценным парсером.
+
 ## Точность определения языка
 
 Расширение файла не считается доказательством языка. Наличие CLR Directory у PE-файла указывает на управляемую .NET-сборку, но само по себе не позволяет отличить C# от F#, VB.NET и других языков CLI. ILSpy восстанавливает C#-представление IL-кода; это не гарантирует восстановления исходного языка, исходных имён или комментариев.
@@ -134,7 +138,7 @@ The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with k
 
 ## Source-code heuristic review
 
-`SourceCodeAnalyzer` reads supported text source files up to 8 MiB and applies bounded-time regular-expression rules for process execution, dynamic evaluation, unsafe deserialization, disabled TLS validation, possible hard-coded credentials, legacy cryptography, dynamic SQL construction and selected unsafe C/C++ buffer functions. Every result contains a rule ID, severity, line number, excerpt, confidence, explanation and recommendation. This is triage, not a compiler, AST, taint engine or proof of vulnerability. Each regex match has a 40 ms timeout; timed-out lines are skipped instead of aborting analysis. Cancellation is checked during line traversal.
+`SourceCodeAnalyzer` reads supported text source files up to 8 MiB and at most 250,000 lines using a streaming line reader rather than allocating a full array for every line. UTF-8 decoding is strict (BOM-based UTF-16/UTF-32 detection remains supported). It applies bounded-time regular-expression rules for process execution, dynamic evaluation, unsafe deserialization, disabled TLS validation, possible hard-coded credentials, legacy cryptography, dynamic SQL construction and selected unsafe C/C++ buffer functions. Every result contains a rule ID, severity, line number, excerpt, confidence, explanation and recommendation. This is triage, not a compiler, AST, taint engine or proof of vulnerability. Each regex match has a 40 ms timeout; timed-out lines are skipped instead of aborting analysis. Cancellation is checked during line traversal.
 
 ## ZIP/JAR/APK archive inspection
 

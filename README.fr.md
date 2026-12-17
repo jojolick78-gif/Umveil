@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md)
 
-**Umveil** est un environnement de bureau Windows pour l'analyse statique des logiciels. Il inspecte les fichiers PE/ELF/Mach-O, extrait en flux les chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE jusqu'à 50 Gio par fichier et calcule l'entropie de Shannon et la distribution des octets. Il affiche la progression, permet l'annulation coopérative et n'exécute pas les fichiers analysés.
+**Umveil** est un environnement de bureau Windows pour l'analyse statique des logiciels. Il analyse structurellement les fichiers PE et ELF, reconnaît d'autres signatures comme Mach-O et extrait en flux les chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE jusqu'à 50 Gio par fichier et calcule l'entropie de Shannon et la distribution des octets. Il affiche la progression, permet l'annulation coopérative et n'exécute pas les fichiers analysés.
 
 Il réunit l'inspection sûre des fichiers, l'identification des formats, l'analyse PE/ELF, la décompilation .NET, l'examen heuristique du code source et la génération de rapports. Les fichiers analysés ne sont pas exécutés lors d'une inspection normale.
 
