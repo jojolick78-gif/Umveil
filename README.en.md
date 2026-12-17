@@ -21,7 +21,7 @@ Initial project foundation:
 - [x] Initial parsing of Windows PE headers.
 - [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers.
 - [x] ELF structural signals for writable/executable memory, executable-stack requests and out-of-file ranges.
-- [x] Bounded embedded ASCII-string extraction for PE/ELF through a multithreaded Rust native module, with a C# fallback when the DLL is unavailable (64 MiB scan limit; up to 2,000 results) Limit: 50 GiB per file (streamed in 8 MiB chunks by Rust; C# uses a 128 KiB buffer), with up to 2,000 results. Files larger than 50 GiB are scanned partially and marked as truncated.
+- [x] Embedded printable ASCII-string extraction for PE/ELF through a multithreaded Rust native module, with a C# fallback when the DLL is unavailable. Limit: 50 GiB per file (streamed in 8 MiB chunks by Rust; C# uses a 128 KiB buffer), up to 2,000 results. Files larger than 50 GiB are scanned partially and marked as truncated.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] PE import/export parsing and static API review indicators.
 - [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, embedded certificate metadata and trailing overlay data.
