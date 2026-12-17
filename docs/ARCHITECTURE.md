@@ -179,7 +179,11 @@ The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with k
 
 ## Source-code heuristic review
 
-`SourceCodeAnalyzer` reads supported text source files up to 8 MiB and at most 250,000 lines using a streaming line reader rather than allocating a full array for every line. UTF-8 decoding is strict (BOM-based UTF-16/UTF-32 detection remains supported). It applies bounded-time regular-expression rules for process execution, dynamic evaluation, unsafe deserialization, disabled TLS validation, possible hard-coded credentials, legacy cryptography, dynamic SQL construction and selected unsafe C/C++ buffer functions. Every result contains a rule ID, severity, line number, excerpt, confidence, explanation and recommendation. This is triage, not a compiler, AST, taint engine or proof of vulnerability. Each regex match has a 40 ms timeout; timed-out lines are skipped instead of aborting analysis. Cancellation is checked during line traversal.
+`SourceCodeAnalyzer` reads supported text source files up to 8 MiB and at most 250,000 lines. Strict UTF decoding is used with BOM-based encoding detection. Bounded-time rules cover process execution, dynamic evaluation, unsafe deserialization, disabled TLS validation, possible hard-coded credentials, legacy cryptography, dynamic SQL construction and selected unsafe C/C++ buffer functions. Each heuristic result includes a rule ID, severity, line, excerpt, confidence, explanation and recommendation.
+
+`SourceFlowAnalyzer` adds a bounded local source-to-sink pass for C#, Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go and PowerShell. It tracks selected request/interactive-input sources through simple identifier assignments and aliases, then checks process-launch/dynamic-evaluation and SQL execution call arguments. Findings include a compact source-to-sink path. It resets local taint state at recognized method/function boundaries, applies per-line and finding limits, masks comments and string literals, and uses bounded-time regular expressions.
+
+This flow pass is intentionally conservative and line-oriented. It does not build ASTs, merge control-flow branches, model sanitizers, resolve member fields/pointers, understand arbitrary interprocedural calls or prove exploitability. It can miss flows expressed through unsupported syntax and can produce false positives when identifier names or control flow are ambiguous. Treat it as an investigation signal, not a confirmed vulnerability. Cancellation is checked during source traversal.
 
 ## ZIP/JAR/APK archive inspection
 
