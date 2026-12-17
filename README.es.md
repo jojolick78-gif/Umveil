@@ -2,50 +2,74 @@
 
 🌐 [Русский](README.md) · [English](README.en.md) · **Español** · [Français](README.fr.md) · [Italiano](README.it.md)
 
-**Umveil** es un entorno de escritorio para inspección estática de archivos y programas en Windows.
+**Umveil** es un laboratorio de escritorio para el análisis estático de software en Windows.
+
+Reúne inspección segura de archivos, identificación de formatos, análisis de PE/ELF, descompilación de .NET, revisión heurística de código fuente y generación de informes. Durante la inspección normal no se ejecutan los archivos analizados.
+
+> **Importante:** Umveil todavía no incluye un entorno aislado para análisis dinámico. No ejecutes muestras desconocidas en tu sistema principal.
 
 ## Funciones implementadas
 
-- Aplicación WPF para .NET 10.
-- Temas personalizables: Windows 7 Aero, oscuro y clásico; cuatro colores de énfasis, escala y ancho de navegación.
-- Guardado local de idioma y apariencia en `%LOCALAPPDATA%/Umveil/settings.json`.
-- Selección de archivos y arrastrar y soltar.
-- Identificación de formatos comunes por firmas.
-- Cálculo de SHA-256 y metadatos del archivo.
-- Análisis de cabeceras PE, arquitectura, secciones, importaciones y exportaciones.
-- Inspección de solo lectura ELF32/ELF64: endianess, ABI, arquitectura, tipo de archivo, punto de entrada, secciones y segmentos.
-- Señales estructurales ELF para memoria W+X, pila ejecutable y rangos fuera del archivo.
-- Indicadores heurísticos de API de Windows.
-- Desensamblado nativo x86/x64 mediante Iced.
-- Descompilación de ensamblados .NET administrados a C# mediante ILSpy.
-- Revisión heurística de código fuente para C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL y scripts de shell.
-- Listado de entradas ZIP/JAR/APK sin extraer archivos.
-- Detección de rutas peligrosas y relaciones de compresión inusuales en archivos ZIP.
-- Exportación local de informes JSON y HTML.
-- Interfaz en inglés, ruso, español, francés e italiano.
+- [x] Aplicación WPF para C# / .NET 10.
+- [x] Temas Windows 7 Aero, oscuro y clásico; cuatro colores de acento; escala del espacio de trabajo y ancho de la barra lateral.
+- [x] Guardado automático del idioma y la apariencia en `%LOCALAPPDATA%/Umveil/settings.json`.
+- [x] Selección y arrastrar y soltar archivos; identificación de formatos comunes mediante firmas.
+- [x] Hash SHA-256 y metadatos básicos del archivo.
+- [x] Análisis de Windows PE: arquitectura, subsistema, punto de entrada y secciones.
+- [x] Análisis de imports/exports PE: DLL, funciones importadas, imports por ordinal, exports y exports reenviados.
+- [x] Indicadores heurísticos de API basados en imports PE, con explicaciones y avisos para revisión manual.
+- [x] Comprobaciones PE: secciones RWX, indicadores ASLR/DEP/CFG, ubicación del punto de entrada, rangos de secciones inválidos o solapados, metadatos de certificados e indicadores overlay.
+- [x] Desensamblado nativo limitado x86/x64 de Windows PE para el punto de entrada y funciones exportadas, con indicios de referencias a llamadas. No es un grafo de flujo de control completo.
+- [x] Análisis ELF32/ELF64 de solo lectura: orden de bytes, ABI, arquitectura, tipo de archivo, punto de entrada, secciones y cabeceras de programa.
+- [x] Comprobaciones ELF para secciones/segmentos W+X, solicitudes de pila ejecutable y rangos fuera del archivo.
+- [x] Detección de cabecera CLR y descompilación a C# de ensamblados .NET administrados mediante ILSpy.
+- [x] Revisión heurística para C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL y scripts shell. Los resultados incluyen ID de regla, gravedad, línea, evidencia, confianza y recomendación.
+- [x] Listado de entradas ZIP/JAR/APK sin extraerlas; avisos sobre path traversal y compresión inusualmente alta.
+- [x] Exportación de informes JSON y HTML independientes.
+- [x] Interfaz en ruso, inglés, español, francés e italiano.
 
-## Limitaciones importantes
+## Limitaciones y hoja de ruta
 
-El análisis de código fuente es heurístico. No realiza análisis completo de AST, flujo de datos entre funciones ni demuestra que una vulnerabilidad sea explotable. La inspección de archivos ZIP solo lee metadatos; no extrae ni ejecuta el contenido.
+El analizador de código fuente no construye AST completos, no realiza taint analysis entre procedimientos y no demuestra que un problema sea explotable. Una coincidencia con una regla es una pista para revisión manual, no una vulnerabilidad confirmada.
 
-El desensamblador nativo muestra instrucciones x86/x64, pero no reconstruye código fuente C/C++. Los descompiladores Java/Kotlin y Python todavía no están integrados.
+El módulo nativo desensambla instrucciones x86/x64 de Windows PE; no reconstruye código fuente C/C++ ni pseudocódigo similar a C. La inspección ELF cubre actualmente cabeceras, secciones y segmentos, pero no dependencias dinámicas ni la tabla de símbolos dinámicos. ZIP/JAR/APK se inspeccionan mediante metadatos y no se extrae su contenido.
 
-La ejecución dinámica requiere una máquina virtual desechable, instantáneas y aislamiento de red. Umveil no ejecuta muestras desconocidas en el sistema Windows anfitrión y todavía no incluye ese laboratorio.
+Trabajo previsto:
 
-## Compilar
+- [ ] Análisis completo de AST, flujo de control y datos, taint analysis entre procedimientos y grafos completos de llamadas.
+- [ ] Descompiladores de bytecode Java/Kotlin y Python.
+- [ ] Dependencias y símbolos dinámicos ELF.
+- [ ] Descompilación nativa a pseudocódigo similar a C.
+- [ ] Laboratorio aislado en una VM desechable configurada por separado, con snapshots y validación del aislamiento.
+- [ ] Recopilación opcional de telemetría de red y eventos del sistema dentro de la VM.
+- [ ] Asistente de IA con explicaciones vinculadas a las evidencias del análisis.
 
-Instala .NET 10 SDK y ejecuta `build.bat` desde la carpeta del proyecto.
+## Tecnologías
+
+- C# y .NET 10; WPF para la interfaz de Windows.
+- Umveil.Core para la lógica de análisis.
+- ICSharpCode.Decompiler (ILSpy) para descompilación .NET.
+- Iced para decodificar y formatear instrucciones x86/x64.
+- Arquitectura modular para futuros analizadores y motores de descompilación.
+
+## Compilar y ejecutar
+
+En Windows, ejecuta `build.bat` desde la raíz del repositorio. Comprueba .NET 10 SDK, restaura los paquetes NuGet y compila la configuración Release.
 
 También puedes usar PowerShell:
 
 ```powershell
 dotnet restore .\Umveil.sln
 dotnet build .\Umveil.sln -c Release
+dotnet run --project .\src\Umveil.App\Umveil.App.csproj
 ```
 
-## Seguridad
+## Principios de seguridad
 
-- El análisis estático lee el archivo, no lo ejecuta.
-- Los resultados heurísticos son señales para revisión manual, no veredictos.
-- Los archivos de archivo se inspeccionan sin extracción automática.
-- La ejecución de muestras desconocidas debe realizarse únicamente en una VM aislada, configurada por separado.
+1. La inspección normal es de solo lectura y no ejecuta el archivo analizado.
+2. Los archivos se consideran entradas no confiables; los analizadores validan los límites antes de leer.
+3. La descompilación está separada de la ejecución.
+4. El análisis dinámico solo se añadirá mediante una VM aislada o un sandbox equivalente, configurado por separado.
+5. Los resultados heurísticos incluyen evidencias y un nivel de confianza; no se presentan como veredictos definitivos.
+
+Más información: [arquitectura](docs/ARCHITECTURE.md), [pruebas internas](tests/Umveil.SelfTest/Umveil.SelfTest.csproj) e [instrucciones de Copilot Review](docs/COPILOT_REVIEW.md).

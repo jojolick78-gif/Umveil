@@ -2,64 +2,61 @@
 
 🌐 [Русский](README.md) · [English](README.en.md) · [Español](README.es.md) · [Français](README.fr.md) · **Italiano**
 
-**Umveil** è un laboratorio desktop per l'analisi del software su Windows.
+**Umveil** è un laboratorio desktop per l'analisi statica del software su Windows.
 
-L'obiettivo è riunire in un'unica applicazione l'ispezione sicura dei file, il riconoscimento dei formati, la decompilazione, l'analisi statica della sicurezza e l'analisi dinamica controllata.
+Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi PE/ELF, la decompilazione .NET, la revisione euristica del codice sorgente e la generazione di report. Durante la normale ispezione i file analizzati non vengono eseguiti.
 
-> **Importante:** durante l'ispezione iniziale Umveil non esegue i file analizzati. I programmi sconosciuti o potenzialmente pericolosi verranno eseguiti soltanto in un ambiente isolato tramite un futuro modulo di analisi dinamica.
+> **Importante:** Umveil non include ancora un ambiente isolato per l'analisi dinamica. Non eseguire campioni sconosciuti sul sistema principale.
 
-## Stato attuale
+## Funzionalità implementate
 
-Fondamenta iniziali del progetto:
+- [x] Applicazione desktop WPF con C# / .NET 10.
+- [x] Temi Windows 7 Aero, scuro e classico; quattro colori di accento; scala dell'area di lavoro e larghezza della barra laterale.
+- [x] Salvataggio automatico della lingua e delle preferenze grafiche in `%LOCALAPPDATA%/Umveil/settings.json`.
+- [x] Selezione e trascinamento dei file; riconoscimento dei formati comuni tramite firme.
+- [x] Hash SHA-256 e metadati di base dei file.
+- [x] Analisi Windows PE: architettura, sottosistema, punto di ingresso e sezioni.
+- [x] Analisi degli import/export PE: DLL, funzioni importate, import per ordinal, export ed export inoltrati.
+- [x] Indicatori euristici delle API basati sugli import PE, con spiegazioni e avvisi per la revisione manuale.
+- [x] Controlli PE: sezioni RWX, flag ASLR/DEP/CFG, posizione del punto di ingresso, intervalli di sezione non validi o sovrapposti, metadati dei certificati e indicatori di dati overlay.
+- [x] Disassemblaggio nativo limitato x86/x64 dei file Windows PE per il punto di ingresso e le funzioni esportate, con indizi sui riferimenti alle chiamate. Non è un grafo completo del flusso di controllo.
+- [x] Analisi ELF32/ELF64 in sola lettura: ordine dei byte, ABI, architettura, tipo di file, punto di ingresso, sezioni e intestazioni dei programmi.
+- [x] Controlli ELF per sezioni/segmenti W+X, richieste di stack eseguibile e intervalli oltre la fine del file.
+- [x] Rilevamento dell'intestazione CLR e decompilazione in C# degli assembly .NET gestiti tramite ILSpy.
+- [x] Revisione euristica del codice sorgente per C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL e script shell. I risultati includono ID della regola, gravità, riga, estratto di prova, livello di affidabilità e raccomandazione.
+- [x] Elenco delle voci ZIP/JAR/APK senza estrazione, con avvisi per path traversal e rapporti di compressione insoliti.
+- [x] Esportazione di report JSON e HTML autonomi.
+- [x] Interfaccia in russo, inglese, spagnolo, francese e italiano.
 
-- [x] Applicazione WPF sviluppata in C# / .NET 10.
-- [x] Interfaccia personalizzabile: temi Windows 7 Aero, scuro e classico, quattro colori principali, scala e larghezza della navigazione.
-- [x] Salvataggio locale della lingua e dell'aspetto in `%LOCALAPPDATA%/Umveil/settings.json`.
-- [x] Selezione dei file e trascinamento nella finestra.
-- [x] Riconoscimento di diversi formati comuni tramite firme.
-- [x] Hash SHA-256, dimensione, percorso e data di modifica.
-- [x] Analisi iniziale delle intestazioni Windows PE.
-- [x] Ispezione ELF32/ELF64 in sola lettura: endianess, ABI, architettura, tipo di file, punto di ingresso, sezioni e segmenti.
-- [x] Segnali strutturali ELF per memoria W+X, stack eseguibile e intervalli oltre la fine del file.
-- [x] Rilevamento di architettura, sottosistema, punto di ingresso e sezioni PE.
-- [x] Rilevamento dell'intestazione CLR come indicatore di un assembly .NET.
-- [x] Decompilazione degli assembly .NET gestiti in C# tramite il motore ILSpy.
-- [ ] Decompilatori per Java, bytecode Python e binari nativi.
-- [ ] Analisi del codice sorgente e rilevamento delle vulnerabilità.
-- [ ] Grafo delle chiamate e visualizzazione della struttura del programma.
-- [ ] Laboratorio isolato per l'analisi dinamica.
-- [ ] Monitoraggio delle attività di rete e di sistema.
-- [ ] Assistente IA e report.
+## Limiti e roadmap
 
-## Lingue previste per l'applicazione
+L'analizzatore del codice sorgente non costruisce AST completi, non esegue taint analysis interprocedurale e non dimostra che un problema sia sfruttabile. Una corrispondenza con una regola è un'indicazione da verificare manualmente, non una vulnerabilità confermata.
 
-- Russo
-- Spagnolo
-- Inglese americano (English — United States)
-- Francese
-- Italiano
+Il modulo nativo attualmente disassembla istruzioni x86/x64 dei file Windows PE; non ricostruisce il codice sorgente C/C++ né pseudocodice simile a C. L'ispezione ELF copre per ora intestazioni, sezioni e segmenti, ma non dipendenze dinamiche o tabella dei simboli dinamici. L'ispezione ZIP/JAR/APK legge solo i metadati e non estrae il contenuto.
 
-## Architettura multilingue
+Lavori pianificati:
 
-L'applicazione desktop e il nucleo condiviso sono attualmente sviluppati in C#/.NET. Tuttavia, Umveil non è limitato a C#: singoli analizzatori e decompilatori possono essere sviluppati in C++, Rust, Python, Java, Go e altri linguaggi, quindi collegati tramite adattatori per strumenti esterni e scambio strutturato dei dati.
-
-Il linguaggio usato per sviluppare un modulo Umveil è distinto dai linguaggi dei programmi analizzati. Il supporto per ogni formato verrà aggiunto tramite un motore dedicato e sarà indicato come disponibile soltanto dopo essere stato testato.
-
-Le prossime aree includono bytecode Java/Kotlin, bytecode Python e binari nativi C/C++/Rust/Go.
+- [ ] Analisi completa degli AST, flusso di controllo e dei dati, taint analysis interprocedurale e grafi completi delle chiamate.
+- [ ] Decompilatori per bytecode Java/Kotlin e bytecode Python.
+- [ ] Dipendenze dinamiche e simboli dinamici ELF.
+- [ ] Decompilazione nativa in pseudocodice simile a C.
+- [ ] Laboratorio isolato su una VM usa-e-getta configurata separatamente, con snapshot e verifica dell'isolamento.
+- [ ] Raccolta facoltativa di telemetria di rete ed eventi di sistema all'interno della VM.
+- [ ] Assistente IA che fonda le spiegazioni sulle prove dell'analisi.
 
 ## Tecnologie
 
-- C# e .NET 10.
-- WPF per l'interfaccia desktop Windows.
-- Libreria Umveil.Core per la logica di analisi.
+- C# e .NET 10; WPF per l'interfaccia Windows.
+- Umveil.Core per la logica di analisi.
 - ICSharpCode.Decompiler (ILSpy) per la decompilazione .NET.
-- Architettura modulare con interfacce per i futuri motori di analisi e decompilazione.
+- Iced per la decodifica e la formattazione delle istruzioni native x86/x64.
+- Architettura modulare per futuri analizzatori e motori di decompilazione.
 
-## Esecuzione locale
+## Compilazione ed esecuzione
 
-Su Windows, il modo più semplice per compilare è fare doppio clic su build.bat nella cartella principale del repository. Lo script verifica la presenza del SDK .NET 10, ripristina i pacchetti NuGet e compila la configurazione Release.
+Su Windows, esegui `build.bat` dalla cartella principale del repository. Lo script verifica la presenza di .NET 10 SDK, ripristina i pacchetti NuGet e compila la configurazione Release.
 
-Puoi anche eseguire manualmente i comandi in PowerShell:
+In alternativa, esegui questi comandi in PowerShell:
 
 ```powershell
 dotnet restore .\Umveil.sln
@@ -67,16 +64,12 @@ dotnet build .\Umveil.sln -c Release
 dotnet run --project .\src\Umveil.App\Umveil.App.csproj
 ```
 
-## Note sulla decompilazione
-
-La prima versione supporta gli assembly .NET gestiti (in genere file EXE e DLL con intestazione CLR). Il C# decompilato è una ricostruzione del codice IL, non una copia garantita del progetto sorgente originale. La dimensione dei file in ingresso è limitata a 128 MiB.
-
 ## Principi di sicurezza
 
-1. L'ispezione iniziale è in sola lettura e non esegue mai il file analizzato.
-2. I parser considerano i contenuti dei file come dati non attendibili e verificano i limiti prima di leggere.
+1. La normale ispezione è in sola lettura e non esegue il file analizzato.
+2. Il contenuto dei file è considerato input non attendibile; i parser verificano i limiti prima di leggere.
 3. La decompilazione è separata dall'esecuzione del programma.
-4. L'analisi dinamica sarà aggiunta soltanto tramite una macchina virtuale isolata o una sandbox equivalente.
-5. I risultati dello scanner includeranno prove e un livello di affidabilità. Una corrispondenza euristica non verrà presentata come una vulnerabilità confermata.
+4. L'analisi dinamica verrà introdotta solo tramite una VM isolata e configurata separatamente o una sandbox equivalente.
+5. I risultati euristici includono prove e un livello di affidabilità; non vengono presentati come verdetti definitivi.
 
-Consulta la panoramica dell'architettura in docs/ARCHITECTURE.md.
+Altre informazioni: [architettura del progetto](docs/ARCHITECTURE.md), [self-test](tests/Umveil.SelfTest/Umveil.SelfTest.csproj) e [istruzioni Copilot Review](docs/COPILOT_REVIEW.md).
