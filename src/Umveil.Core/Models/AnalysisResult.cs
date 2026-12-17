@@ -114,3 +114,9 @@ public sealed record BinaryStringScanInfo(
     IReadOnlyList<BinaryStringInfo> Strings);
 
 public sealed record BinaryStringInfo(long Offset, string Encoding, string Value);
+
+public sealed record AnalysisProgress(string Stage, long CompletedBytes, long TotalBytes)
+{
+    public double Percentage => TotalBytes <= 0 ? 0 :
+        Math.Clamp(CompletedBytes * 100d / TotalBytes, 0d, 100d);
+}
