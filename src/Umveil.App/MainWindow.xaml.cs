@@ -88,6 +88,7 @@ public partial class MainWindow : Window
         PythonPseudocodeGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonInstructionsGrid.ItemsSource = Array.Empty<PythonInstructionInfo>();
         PythonBasicBlocksGrid.ItemsSource = Array.Empty<PythonBasicBlockInfo>();
+        PythonExceptionHandlersGrid.ItemsSource = Array.Empty<PythonExceptionHandlerInfo>();
         PythonCallSitesGrid.ItemsSource = Array.Empty<PythonCallSiteInfo>();
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
@@ -709,6 +710,7 @@ public partial class MainWindow : Window
             PythonPseudocodeGrid.ItemsSource = result.PythonCode?.CodeObjects.Where(item => !string.IsNullOrWhiteSpace(item.PseudoCode)).ToArray() ?? Array.Empty<PythonCodeObjectInfo>();
             PythonInstructionsGrid.ItemsSource = result.PythonCode?.Instructions ?? Array.Empty<PythonInstructionInfo>();
             PythonBasicBlocksGrid.ItemsSource = result.PythonCode?.BasicBlocks ?? Array.Empty<PythonBasicBlockInfo>();
+            PythonExceptionHandlersGrid.ItemsSource = result.PythonCode?.ExceptionHandlers ?? Array.Empty<PythonExceptionHandlerInfo>();
             PythonCallSitesGrid.ItemsSource = result.PythonCode?.CallSites ?? Array.Empty<PythonCallSiteInfo>();
             PythonCodeStatusText.Text = result.PythonCode is { } pythonCode
                 ? string.Format(T("PythonCodeSummary"), pythonCode.RootQualifiedName,

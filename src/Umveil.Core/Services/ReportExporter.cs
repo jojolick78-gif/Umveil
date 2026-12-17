@@ -260,6 +260,11 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td>{E(item.CodeObjectName)}</td><td>{item.BlockIndex}</td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td><code>{E(item.Terminator)}</code></td><td>{E(item.Successors)}</td></tr>");
             html.AppendLine("</tbody></table>");
 
+            html.AppendLine("<h2>Python exception handlers (CPython 3.11)</h2><table><thead><tr><th>Code object</th><th>Start (inclusive)</th><th>End (exclusive)</th><th>Handler target</th><th>Stack depth</th><th>Push lasti</th></tr></thead><tbody>");
+            foreach (PythonExceptionHandlerInfo item in pythonCode.ExceptionHandlers)
+                html.AppendLine($"<tr><td><code>{E(item.CodeObjectName)}</code></td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td>{item.TargetOffset}</td><td>{item.StackDepth}</td><td>{item.PushLastInstruction}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
             html.AppendLine("<h2>Python call-site hints</h2><table><thead><tr><th>Code object</th><th>Offset</th><th>Opcode</th><th>Target hint</th><th>Evidence / limitation</th></tr></thead><tbody>");
             foreach (PythonCallSiteInfo item in pythonCode.CallSites)
                 html.AppendLine($"<tr><td>{E(item.CodeObjectName)}</td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{E(item.TargetHint)}</td><td>{E(item.Evidence)}</td></tr>");

@@ -867,6 +867,18 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColPyBlockSuccessors}" Binding="{Binding Successors}" Width="1.2*" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource PythonExceptionHandlersTitle}" Style="{StaticResource CardTitle}" Margin="0,8,0,6" />
+                                        <DataGrid x:Name="PythonExceptionHandlersGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180" Margin="0,0,0,12"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColPyExceptionCode}" Binding="{Binding CodeObjectName}" Width="1.5*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyExceptionStart}" Binding="{Binding StartOffset}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyExceptionEnd}" Binding="{Binding EndOffset}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyExceptionTarget}" Binding="{Binding TargetOffset}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyExceptionDepth}" Binding="{Binding StackDepth}" Width="95" />
+                                                <DataGridCheckBoxColumn Header="{DynamicResource ColPyExceptionLasti}" Binding="{Binding PushLastInstruction}" Width="95" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                         <TextBlock Text="{DynamicResource PythonCallsTitle}" Style="{StaticResource CardTitle}" />
                                         <DataGrid x:Name="PythonCallSitesGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180"
                                                   ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">

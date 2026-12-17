@@ -729,8 +729,8 @@ internal static class Program
                     controlFlow.ExceptionHandlers[0].StartOffset == 2 &&
                     controlFlow.ExceptionHandlers[0].EndOffset == 10 &&
                     controlFlow.ExceptionHandlers[0].TargetOffset == 18 &&
-                    controlFlow.ExceptionHandlers[0].StackDepth == 0 &&
-                    !controlFlow.ExceptionHandlers[0].PushLastInstruction,
+                    controlFlow.ExceptionHandlers[0].StackDepth == 1 &&
+                    controlFlow.ExceptionHandlers[0].PushLastInstruction,
                 "Python 3.11 conditional branch target was not calculated correctly.");
             PythonBasicBlockInfo protectedBlock = controlFlow.BasicBlocks.Single(block => block.StartOffset == 2);
             Require(controlFlow.BasicBlocks.Count == 6 &&
@@ -751,8 +751,16 @@ internal static class Program
                     flowPythonPseudo.Contains("stack state at this control-flow boundary", StringComparison.Ordinal),
                 "Python-like pseudocode did not show branch targets and explicitly mark unknown stack state at block boundaries.");
 
+            string malformedExceptionPycPath = Path.Combine(tempDirectory, "malformed-python-exception-table.pyc");
+            byte[] malformedExceptionPyc = BuildPycControlFlowSample(malformedExceptionTable: true);
+            await File.WriteAllBytesAsync(malformedExceptionPycPath, malformedExceptionPyc);
+            var malformedExceptionResult = await analyzer.AnalyzeAsync(malformedExceptionPycPath);
+            Require(malformedExceptionResult.PythonBytecode is not null && malformedExceptionResult.PythonCode is null,
+                "A CPython exception-table entry without its required start marker was accepted.");
+
             string flowHtml = new ReportExporter().CreateHtml(controlFlowResult);
             Require(flowHtml.Contains("<h2>Python control-flow blocks</h2>", StringComparison.Ordinal) &&
+                    flowHtml.Contains("<h2>Python exception handlers (CPython 3.11)</h2>", StringComparison.Ordinal) &&
                     flowHtml.Contains("<h2>Python call-site hints</h2>", StringComparison.Ordinal) &&
                     flowHtml.Contains("POP_JUMP_FORWARD_IF_FALSE", StringComparison.Ordinal),
                 "HTML report did not include Python control-flow blocks and call-site hints.");
@@ -767,7 +775,7 @@ internal static class Program
             Console.WriteLine("PASS: PEP 552 Python .pyc magic, flags, timestamp/hash metadata and root marshal tag.");
             Console.WriteLine("PASS: Invalid and truncated Python bytecode headers are rejected without unmarshalling.");
             Console.WriteLine("PASS: CPython 3.11 marshal code-object metadata and base bytecode disassembly.");
-            Console.WriteLine("PASS: CPython 3.11 basic blocks, branch successors and low-confidence call-site hints.");
+            Console.WriteLine("PASS: CPython 3.11 basic blocks, branch successors, exception tables and low-confidence call-site hints.");
             Console.WriteLine("PASS: Bounded Python-like pseudocode for supported CPython 3.11 wordcode patterns.");
             Console.WriteLine("PASS: Malformed marshal payloads are rejected without losing valid PEP 552 header data.");
             string machOHtml = new ReportExporter().CreateHtml(machO64Result);
@@ -1448,7 +1456,7 @@ internal static class Program
         return bytes;
     }
 
-    private static byte[] BuildPycControlFlowSample()
+    private static byte[] BuildPycControlFlowSample(bool malformedExceptionTable = false)
     {
         var bytes = new List<byte>();
         void U1(byte value) => bytes.Add(value);
@@ -1492,7 +1500,9 @@ internal static class Program
         ShortAscii("module");
         I4(1);
         MarshalBytes([]); // co_linetable
-        MarshalBytes([0x81, 0x04, 0x09, 0x00]); // protect byte offsets [2, 10), jump to handler offset 18
+        MarshalBytes(malformedExceptionTable
+            ? [0x01, 0x04, 0x09, 0x00]
+            : [0x81, 0x04, 0x09, 0x03]); // protect [2, 10), jump to handler 18; depth=1, push_lasti=true
         return bytes.ToArray();
     }
 
