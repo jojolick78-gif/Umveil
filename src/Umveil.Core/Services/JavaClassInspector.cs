@@ -142,14 +142,18 @@ public static class JavaClassInspector
             if (attributes.Count >= MaximumDisplayedAttributes)
                 notes.Add($"Attribute display is capped at {MaximumDisplayedAttributes} entries.");
 
+            IReadOnlyList<JavaResolvedCallInfo> resolvedCallGraph =
+                BuildSameClassCallGraph(className, methods, callSites, notes);
+
             notes.Add("Class metadata and bytecode were inspected as data only; no JVM class was loaded or executed.");
-            notes.Add("Bytecode listings and basic blocks are bounded static interpretations. No JVM verifier, full call graph or Java/Kotlin source reconstruction is performed.");
+            notes.Add("Bytecode listings and basic blocks are bounded static interpretations. Same-class Methodref/InterfaceMethodref links are resolved only when owner, name and descriptor match a declared method. External, inherited and invokedynamic targets remain hints; virtual dispatch may override a declared target. No JVM verifier or cross-class call graph is performed, and Java/Kotlin source reconstruction remains incomplete.");
 
             return new JavaClassMetadata(
                 minor, major, FormatClassAccess(accessFlags), className, superName,
                 interfaces, fields, methods,
                 tagCounts.Select(pair => new JavaConstantPoolTagCount(pair.Key, pair.Value)).ToArray(),
-                displayedPool, attributes, sourceFile, notes, instructions, basicBlocks, callSites, exceptionHandlers);
+                displayedPool, attributes, sourceFile, notes, instructions, basicBlocks, callSites,
+                exceptionHandlers, resolvedCallGraph);
         }
         catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException or OverflowException or DecoderFallbackException or ArgumentOutOfRangeException)
         {
@@ -376,6 +380,71 @@ public static class JavaClassInspector
                     break;
             }
         }
+    }
+
+    private static IReadOnlyList<JavaResolvedCallInfo> BuildSameClassCallGraph(
+        string className,
+        IReadOnlyList<JavaMemberInfo> methods,
+        IReadOnlyList<JavaCallSiteInfo> callSites,
+        List<string> notes)
+    {
+        const int MaximumResolvedCallEdges = 2048;
+        var declaredMethods = methods
+            .Select(method => (method.Name, method.Descriptor))
+            .ToHashSet();
+        var edges = new List<JavaResolvedCallInfo>();
+
+        foreach (JavaCallSiteInfo callSite in callSites)
+        {
+            string target = callSite.Target;
+            int separator = target.IndexOf(' ');
+            if (separator <= 0)
+                continue;
+
+            string referenceKind = target[..separator];
+            if (referenceKind is not ("Methodref" or "InterfaceMethodref"))
+                continue;
+
+            string signature = target[(separator + 1)..];
+            int descriptorStart = signature.IndexOf('(');
+            if (descriptorStart <= 0)
+                continue;
+
+            int memberSeparator = signature.LastIndexOf('.', descriptorStart);
+            if (memberSeparator <= 0 || memberSeparator + 1 >= descriptorStart)
+                continue;
+
+            string owner = signature[..memberSeparator];
+            if (!owner.Equals(className, StringComparison.Ordinal))
+                continue;
+
+            string methodName = signature[(memberSeparator + 1)..descriptorStart];
+            string descriptor = signature[descriptorStart..];
+            if (!declaredMethods.Contains((methodName, descriptor)))
+                continue;
+
+            string resolution = callSite.Opcode is "invokestatic" or "invokespecial"
+                ? "Same-class static/special symbolic target."
+                : "Same-class symbolic target; virtual/interface dispatch may override it.";
+
+            if (edges.Count < MaximumResolvedCallEdges)
+            {
+                edges.Add(new JavaResolvedCallInfo(
+                    callSite.MethodName,
+                    callSite.MethodDescriptor,
+                    owner,
+                    methodName,
+                    descriptor,
+                    callSite.Offset,
+                    callSite.Opcode,
+                    resolution));
+            }
+        }
+
+        if (callSites.Count > 0 && edges.Count == MaximumResolvedCallEdges)
+            notes.Add($"Java same-class call-graph display capped at {MaximumResolvedCallEdges} edges.");
+
+        return edges;
     }
 
     private static void RequireTag(CpEntry[] pool, ushort index, byte expectedTag)

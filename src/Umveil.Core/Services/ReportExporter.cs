@@ -203,9 +203,14 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td>{item.HandlerOffset}</td><td><code>{E(item.CatchType)}</code></td></tr>");
             html.AppendLine("</tbody></table>");
 
-            html.AppendLine("<h2>Java call-site hints</h2><thead><tr><th>Method</th><th>Descriptor</th><th>Offset</th><th>Opcode</th><th>Target</th><th>Evidence / limitation</th></tr></thead><tbody>");
+            html.AppendLine("<h2>Java call-site hints</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Offset</th><th>Opcode</th><th>Target</th><th>Evidence / limitation</th></tr></thead><tbody>");
             foreach (JavaCallSiteInfo item in javaClass.CallSites)
                 html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{E(item.Target)}</td><td>{E(item.Evidence)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Java same-class symbolic call graph</h2><table><thead><tr><th>Caller</th><th>Target owner</th><th>Target method</th><th>Descriptor</th><th>Offset</th><th>Opcode</th><th>Resolution</th></tr></thead><tbody>");
+            foreach (JavaResolvedCallInfo item in javaClass.ResolvedCallGraph)
+                html.AppendLine($"<tr><td><code>{E(item.CallerName)}{E(item.CallerDescriptor)}</code></td><td><code>{E(item.TargetOwner)}</code></td><td><code>{E(item.TargetName)}</code></td><td><code>{E(item.TargetDescriptor)}</code></td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{E(item.Resolution)}</td></tr>");
             html.AppendLine("</tbody></table>");
 
             html.AppendLine("<h2>Java constant pool</h2><table><thead><tr><th>Index</th><th>Tag</th><th>Value</th></tr></thead><tbody>");

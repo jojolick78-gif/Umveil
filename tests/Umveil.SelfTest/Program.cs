@@ -508,7 +508,9 @@ internal static class Program
             Require(javaMetadata.MajorVersion == 61 && javaMetadata.MinorVersion == 0 &&
                     javaMetadata.SourceFile == "Sample.java" &&
                     javaMetadata.Methods.Any(method => method.Name == "<init>" &&
-                        method.CodeLength == 7 && method.InstructionCount == 5),
+                        method.CodeLength == 7 && method.InstructionCount == 5) &&
+                    javaMetadata.Methods.Any(method => method.Name == "callHelper") &&
+                    javaMetadata.Methods.Any(method => method.Name == "helper"),
                 "Java class versions, SourceFile or Code attribute instruction count were not decoded.");
             Require(javaMetadata.ConstantPoolTagCounts.Any(item => item.Tag == "Utf8" && item.Count >= 5) &&
                     javaMetadata.Attributes.Any(item => item.Name == "Code" && item.Scope == "Method") &&
@@ -522,6 +524,17 @@ internal static class Program
                     javaMetadata.ExceptionHandlers[0].HandlerOffset == 5 &&
                     javaMetadata.ExceptionHandlers[0].CatchType == "<any>",
                 "Java constant-pool tags, method bytecode listing or basic block were not enumerated.");
+
+            Require(javaMetadata.CallSites.Any(item => item.MethodName == "callHelper" &&
+                        item.Opcode == "invokestatic" &&
+                        item.Target == "Methodref example.Sample.helper()V") &&
+                    javaMetadata.ResolvedCallGraph.Count == 1 &&
+                    javaMetadata.ResolvedCallGraph[0].CallerName == "callHelper" &&
+                    javaMetadata.ResolvedCallGraph[0].TargetOwner == "example.Sample" &&
+                    javaMetadata.ResolvedCallGraph[0].TargetName == "helper" &&
+                    javaMetadata.ResolvedCallGraph[0].TargetDescriptor == "()V" &&
+                    javaMetadata.ResolvedCallGraph[0].Opcode == "invokestatic",
+                "A same-class JVM Methodref call was not linked to its declared method.");
 
             byte[] branchCode = [0x03, 0x99, 0x00, 0x07, 0x04, 0xA7, 0x00, 0x04, 0x05, 0xAC];
             JavaCodeFlowResult branchFlow = JavaBytecodeFlowAnalyzer.Inspect(
@@ -973,6 +986,8 @@ internal static class Program
             string javaHtmlReport = reportExporter.CreateHtml(javaClassResult);
             Require(javaHtmlReport.Contains("<h2>Java class metadata</h2>", StringComparison.Ordinal) &&
                     javaHtmlReport.Contains("<h2>Java methods and bytecode</h2>", StringComparison.Ordinal) &&
+                    javaHtmlReport.Contains("<h2>Java same-class symbolic call graph</h2>", StringComparison.Ordinal) &&
+                    javaHtmlReport.Contains("callHelper", StringComparison.Ordinal) &&
                     javaHtmlReport.Contains("example.Sample", StringComparison.Ordinal),
                 "HTML report did not include Java class structure and methods.");
             string elfHtmlReport = reportExporter.CreateHtml(elf64Result);
@@ -1693,7 +1708,7 @@ internal static class Program
 
         U4(0xCAFEBABE);
         U2(0); U2(61); // Java 17 class-file version
-        U2(10); // constant_pool_count
+        U2(14); // constant_pool_count
         Utf8("example/Sample");       // #1
         U1(7); U2(1);                  // #2 Class
         Utf8("java/lang/Object");     // #3
@@ -1703,11 +1718,15 @@ internal static class Program
         Utf8("Code");                 // #7
         Utf8("SourceFile");           // #8
         Utf8("Sample.java");          // #9
+        Utf8("helper");               // #10
+        U1(12); U2(10); U2(6);         // #11 NameAndType helper:()V
+        U1(10); U2(2); U2(11);         // #12 Methodref example.Sample.helper()V
+        Utf8("callHelper");           // #13
 
         U2(0x0021); U2(2); U2(4);      // public + super, this, super
         U2(0);                         // interfaces
         U2(0);                         // fields
-        U2(1);                         // methods
+        U2(3);                         // methods
         U2(0x0001); U2(5); U2(6); U2(1); // public <init>()V
         U2(7); U4(27);                 // Code attribute, 27 bytes
         U2(1); U2(1); U4(7);           // max stack/locals, seven bytecode bytes
@@ -1720,6 +1739,17 @@ internal static class Program
         U2(malformedExceptionHandler ? (ushort)0x7FFF : (ushort)5);
         U2(0);                         // catch_type 0 = catch all
         U2(0);                         // nested Code attributes
+
+        U2(0x0009); U2(13); U2(6); U2(1); // public static callHelper()V
+        U2(7); U4(16);                 // Code attribute, 16 bytes
+        U2(0); U2(0); U4(4);           // max stack/locals, four bytecode bytes
+        U1(0xB8); U1(0x00); U1(0x0C); U1(0xB1); // invokestatic #12; return
+        U2(0); U2(0);                  // no exception table or nested attributes
+
+        U2(0x0009); U2(10); U2(6); U2(1); // public static helper()V
+        U2(7); U4(13);                 // Code attribute, 13 bytes
+        U2(0); U2(0); U4(1); U1(0xB1); // return
+        U2(0); U2(0);                  // no exception table or nested attributes
         U2(1);                         // class attributes
         U2(8); U4(2); U2(9);          // SourceFile -> #9
         return bytes.ToArray();
