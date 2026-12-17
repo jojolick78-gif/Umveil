@@ -37,6 +37,7 @@ Implemented capabilities:
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
 - [ ] Full Java/Kotlin and Python source reconstruction, bytecode verification and complete native decompilation; experimental pseudocode previews are not full decompilers.
 - [x] Heuristic source review with rule IDs, line numbers, evidence excerpts and recommendations.
+- [x] Bounded local source-to-sink data-flow checks for C#, Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go and PowerShell. Selected request/interactive-input values are tracked through simple assignments and aliases into process/evaluation and SQL execution sinks; findings include a source-to-sink trace. This is not AST-based or interprocedural analysis.
 - [ ] Full AST/data-flow analysis, interprocedural taint analysis and complete call graphs.
 - [ ] Isolated disposable-VM dynamic-analysis lab.
 - [ ] Network and system-activity monitoring inside the VM.
@@ -106,7 +107,7 @@ See the [architecture overview](docs/ARCHITECTURE.md).
 - [x] Offline JSON and standalone HTML reports covering file metadata, PE structures, imports/exports, API indicators, source findings, archive entries and notes.
 - [x] English, Russian, Spanish, French and Italian UI language selection.
 
-The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 lines, uses bounded-time patterns, and does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads central-directory metadata and inspects candidate nested containers by copying bounded entry content into memory only. Java `.class` entries are passed to the existing class-file parser from per-entry memory buffers capped at 4 MiB; the combined class limit is 64 entries and 32 MiB, including nested JARs. It never writes archive entries to disk or executes them.
+The source scanner reads files up to 8 MiB and 250,000 lines. Its heuristic rules are supplemented by bounded local source-to-sink tracking for selected request and console/argument sources, simple assignments/aliases, process/evaluation sinks and SQL execution sinks. The flow pass is line-oriented, does not merge control-flow branches, resolve object properties/pointers, model sanitizers, or cross method/function boundaries; it is not a full AST or interprocedural taint engine and does not prove exploitability. Dynamic-evaluation and credential checks remain language-scoped heuristics. Source and archive enumeration support cooperative cancellation. Archive inspection reads central-directory metadata and inspects candidate nested containers by copying bounded entry content into memory only. Java `.class` entries are passed to the existing class-file parser from per-entry memory buffers capped at 4 MiB; the combined class limit is 64 entries and 32 MiB, including nested JARs. It never writes archive entries to disk or executes them.
 
 ## Remaining roadmap
 
