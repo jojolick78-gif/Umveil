@@ -313,6 +313,7 @@ public sealed record PythonCodeInspection(
     IReadOnlyList<PythonInstructionInfo> Instructions,
     IReadOnlyList<PythonBasicBlockInfo> BasicBlocks,
     IReadOnlyList<PythonCallSiteInfo> CallSites,
+    IReadOnlyList<PythonExceptionHandlerInfo> ExceptionHandlers,
     int MarshalObjectsRead,
     IReadOnlyList<string> Notes);
 
@@ -350,6 +351,14 @@ public sealed record PythonBasicBlockInfo(
     int EndOffset,
     string Terminator,
     string Successors);
+
+public sealed record PythonExceptionHandlerInfo(
+    string CodeObjectName,
+    int StartOffset,
+    int EndOffset,
+    int TargetOffset,
+    int StackDepth,
+    bool PushLastInstruction);
 
 public sealed record PythonCallSiteInfo(
     string CodeObjectName,

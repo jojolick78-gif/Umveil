@@ -722,17 +722,24 @@ internal static class Program
             var controlFlowResult = await analyzer.AnalyzeAsync(controlFlowPycPath);
             PythonCodeInspection controlFlow = controlFlowResult.PythonCode ??
                 throw new InvalidOperationException("The CPython 3.11 control-flow fixture was not decoded.");
-            Require(controlFlow.Instructions.Count == 9 &&
+            Require(controlFlow.Instructions.Count == 14 &&
                     controlFlow.Instructions[4].Opcode == "POP_JUMP_FORWARD_IF_FALSE" &&
-                    controlFlow.Instructions[4].JumpTarget == 14,
+                    controlFlow.Instructions[4].JumpTarget == 14 &&
+                    controlFlow.ExceptionHandlers.Count == 1 &&
+                    controlFlow.ExceptionHandlers[0].StartOffset == 2 &&
+                    controlFlow.ExceptionHandlers[0].EndOffset == 10 &&
+                    controlFlow.ExceptionHandlers[0].TargetOffset == 18 &&
+                    controlFlow.ExceptionHandlers[0].StackDepth == 0 &&
+                    !controlFlow.ExceptionHandlers[0].PushLastInstruction,
                 "Python 3.11 conditional branch target was not calculated correctly.");
-            PythonBasicBlockInfo entryBlock = controlFlow.BasicBlocks.Single(block => block.StartOffset == 0);
-            Require(controlFlow.BasicBlocks.Count == 4 &&
-                    entryBlock.Terminator == "POP_JUMP_FORWARD_IF_FALSE" &&
-                    entryBlock.Successors == "10, 14" &&
+            PythonBasicBlockInfo protectedBlock = controlFlow.BasicBlocks.Single(block => block.StartOffset == 2);
+            Require(controlFlow.BasicBlocks.Count == 6 &&
+                    protectedBlock.Terminator == "POP_JUMP_FORWARD_IF_FALSE" &&
+                    protectedBlock.Successors == "10, 14, EXC->18" &&
                     controlFlow.BasicBlocks.Single(block => block.StartOffset == 10).Successors == "16" &&
                     controlFlow.BasicBlocks.Single(block => block.StartOffset == 14).Successors == "16" &&
-                    controlFlow.BasicBlocks.Single(block => block.StartOffset == 16).Successors.Length == 0,
+                    controlFlow.BasicBlocks.Single(block => block.StartOffset == 16).Successors.Length == 0 &&
+                    controlFlow.BasicBlocks.Single(block => block.StartOffset == 18).Terminator == "RETURN_VALUE",
                 "Python basic-block leaders or successor edges were not constructed correctly.");
             Require(controlFlow.CallSites.Count == 1 &&
                     controlFlow.CallSites[0].Opcode == "CALL" &&
@@ -1472,7 +1479,8 @@ internal static class Program
 
         U1(0xE3); // TYPE_CODE | FLAG_REF
         I4(0); I4(0); I4(0); I4(2); I4(0);
-        MarshalBytes([151, 0, 116, 1, 166, 0, 171, 0, 114, 2, 100, 0, 110, 1, 100, 0, 83, 0]);
+        MarshalBytes([151, 0, 116, 1, 166, 0, 171, 0, 114, 2, 100, 0, 110, 1, 100, 0, 83, 0,
+            35, 0, 1, 0, 89, 0, 100, 0, 83, 0]);
         U1((byte)'('); I4(1); // co_consts
         U1((byte)'i'); I4(42);
         U1((byte)')'); U1(1); // co_names
@@ -1484,7 +1492,7 @@ internal static class Program
         ShortAscii("module");
         I4(1);
         MarshalBytes([]); // co_linetable
-        MarshalBytes([]); // co_exceptiontable
+        MarshalBytes([0x81, 0x04, 0x09, 0x00]); // protect byte offsets [2, 10), jump to handler offset 18
         return bytes.ToArray();
     }
 

@@ -22,6 +22,8 @@ public static class PythonMarshalInspector
     private const int MaximumCodeObjects = 256;
     private const int MaximumInstructions = 8192;
     private const int MaximumInstructionsPerCodeObject = 4096;
+    private const int MaximumExceptionHandlersPerCodeObject = 2048;
+    private const int MaximumExceptionHandlers = 8192;
     private const int MaximumPseudoCodeCharacters = 64 * 1024;
 
     public static PythonCodeInspection? TryInspect(Stream stream, long fileLength, ushort magicNumber)
@@ -48,14 +50,17 @@ public static class PythonMarshalInspector
             var allInstructions = new List<PythonInstructionInfo>();
             var allBasicBlocks = new List<PythonBasicBlockInfo>();
             var allCallSites = new List<PythonCallSiteInfo>();
+            var allExceptionHandlers = new List<PythonExceptionHandlerInfo>();
             var visited = new HashSet<CodeData>();
             var notes = new List<string>();
             int remainingInstructions = MaximumInstructions;
+            int remainingExceptionHandlers = MaximumExceptionHandlers;
             int remainingPseudoCodeCharacters = MaximumPseudoCodeCharacters;
 
             bool decodeKnownOpcodes = magicNumber == 3495;
-            VisitCodeObject(root.Code, string.Empty, codeObjects, allInstructions, allBasicBlocks, allCallSites, visited,
-                ref remainingInstructions, ref remainingPseudoCodeCharacters, notes, decodeKnownOpcodes);
+            VisitCodeObject(root.Code, string.Empty, codeObjects, allInstructions, allBasicBlocks, allCallSites,
+                allExceptionHandlers, visited, ref remainingInstructions, ref remainingExceptionHandlers,
+                ref remainingPseudoCodeCharacters, notes, decodeKnownOpcodes);
             if (remainingPseudoCodeCharacters == 0)
                 notes.Add($"Python-like pseudocode output reached the {MaximumPseudoCodeCharacters:N0}-character per-file limit.");
 
@@ -81,6 +86,7 @@ public static class PythonMarshalInspector
                 allInstructions,
                 allBasicBlocks,
                 allCallSites,
+                allExceptionHandlers,
                 reader.ObjectsRead,
                 notes);
         }
@@ -98,8 +104,10 @@ public static class PythonMarshalInspector
         List<PythonInstructionInfo> allInstructions,
         List<PythonBasicBlockInfo> allBasicBlocks,
         List<PythonCallSiteInfo> allCallSites,
+        List<PythonExceptionHandlerInfo> allExceptionHandlers,
         HashSet<CodeData> visited,
         ref int remainingInstructions,
+        ref int remainingExceptionHandlers,
         ref int remainingPseudoCodeCharacters,
         List<string> notes,
         bool decodeKnownOpcodes)
@@ -118,14 +126,20 @@ public static class PythonMarshalInspector
             : Array.Empty<PythonInstructionInfo>();
         remainingInstructions -= instructions.Count;
         allInstructions.AddRange(instructions);
+        IReadOnlyList<PythonExceptionHandlerInfo> exceptionHandlers = decodeKnownOpcodes
+            ? ParseExceptionTable(code.QualifiedName, code.ExceptionTable, code.CodeBytes.Length,
+                instructions, remainingExceptionHandlers, notes)
+            : Array.Empty<PythonExceptionHandlerInfo>();
+        remainingExceptionHandlers -= exceptionHandlers.Count;
         IReadOnlyList<PythonBasicBlockInfo> basicBlocks = decodeKnownOpcodes
-            ? BuildBasicBlocks(code.QualifiedName, instructions, code.CodeBytes.Length, notes)
+            ? BuildBasicBlocks(code.QualifiedName, instructions, code.CodeBytes.Length, exceptionHandlers, notes)
             : Array.Empty<PythonBasicBlockInfo>();
         IReadOnlyList<PythonCallSiteInfo> callSites = decodeKnownOpcodes
             ? BuildCallSites(code.QualifiedName, instructions)
             : Array.Empty<PythonCallSiteInfo>();
         allBasicBlocks.AddRange(basicBlocks);
         allCallSites.AddRange(callSites);
+        allExceptionHandlers.AddRange(exceptionHandlers);
 
         string? pseudoCode = null;
         if (decodeKnownOpcodes && instructions.Count > 0 && remainingPseudoCodeCharacters > 0)
@@ -168,8 +182,8 @@ public static class PythonMarshalInspector
         {
             if (value.Code is { } nested)
                 VisitCodeObject(nested, code.QualifiedName, codeObjects, allInstructions,
-                    allBasicBlocks, allCallSites, visited, ref remainingInstructions,
-                    ref remainingPseudoCodeCharacters, notes, decodeKnownOpcodes);
+                    allBasicBlocks, allCallSites, allExceptionHandlers, visited, ref remainingInstructions,
+                    ref remainingExceptionHandlers, ref remainingPseudoCodeCharacters, notes, decodeKnownOpcodes);
         }
     }
 
@@ -282,10 +296,107 @@ public static class PythonMarshalInspector
         return target is >= int.MinValue and <= int.MaxValue ? (int)target : null;
     }
 
+    private static IReadOnlyList<PythonExceptionHandlerInfo> ParseExceptionTable(
+        string codeObjectName,
+        byte[] table,
+        int codeLength,
+        IReadOnlyList<PythonInstructionInfo> instructions,
+        int remainingBudget,
+        List<string> notes)
+    {
+        if (table.Length == 0)
+            return Array.Empty<PythonExceptionHandlerInfo>();
+
+        var instructionOffsets = instructions.Select(item => item.Offset).ToHashSet();
+        bool completeDecode = instructions.Count > 0 &&
+            instructions[^1].Offset + 2 == codeLength;
+        var handlers = new List<PythonExceptionHandlerInfo>();
+        int position = 0;
+        int entryCount = 0;
+
+        while (position < table.Length)
+        {
+            if (++entryCount > MaximumExceptionHandlersPerCodeObject)
+                throw new InvalidDataException($"Python exception table for {codeObjectName} exceeds the {MaximumExceptionHandlersPerCodeObject}-entry limit.");
+
+            uint startUnits = ReadExceptionVarInt(table, ref position, isEntryStart: true);
+            uint lengthUnits = ReadExceptionVarInt(table, ref position, isEntryStart: false);
+            uint targetUnits = ReadExceptionVarInt(table, ref position, isEntryStart: false);
+            uint depthAndLasti = ReadExceptionVarInt(table, ref position, isEntryStart: false);
+
+            long startLong = checked((long)startUnits * 2);
+            long endLong = checked(startLong + checked((long)lengthUnits * 2));
+            long targetLong = checked((long)targetUnits * 2);
+            if (lengthUnits == 0 || endLong > codeLength || targetLong >= codeLength)
+                throw new InvalidDataException($"Python exception table for {codeObjectName} contains an out-of-range entry.");
+
+            int start = checked((int)startLong);
+            int end = checked((int)endLong);
+            int target = checked((int)targetLong);
+            bool boundariesResolved = instructionOffsets.Contains(start) &&
+                instructionOffsets.Contains(target) &&
+                (end == codeLength || instructionOffsets.Contains(end));
+
+            if (completeDecode && !boundariesResolved)
+                throw new InvalidDataException($"Python exception table for {codeObjectName} points to a non-instruction boundary.");
+
+            handlers.Add(new PythonExceptionHandlerInfo(
+                codeObjectName, start, end, target,
+                checked((int)(depthAndLasti >> 1)), (depthAndLasti & 1) != 0));
+        }
+
+        if (!completeDecode && handlers.Any(handler =>
+            !instructionOffsets.Contains(handler.StartOffset) ||
+            !instructionOffsets.Contains(handler.TargetOffset) ||
+            (handler.EndOffset != codeLength && !instructionOffsets.Contains(handler.EndOffset))))
+        {
+            notes.Add($"Exception-table instruction-boundary validation for {codeObjectName} is partial because its bytecode instruction display was truncated.");
+        }
+
+        if (handlers.Count > remainingBudget)
+        {
+            notes.Add($"Exception-handler display for {codeObjectName} was capped by the per-file {MaximumExceptionHandlers}-entry limit.");
+            return handlers.Take(Math.Max(0, remainingBudget)).ToArray();
+        }
+
+        return handlers;
+    }
+
+    private static uint ReadExceptionVarInt(byte[] table, ref int position, bool isEntryStart)
+    {
+        if (position >= table.Length)
+            throw new InvalidDataException("Truncated CPython exception-table varint.");
+
+        byte current = table[position++];
+        if (isEntryStart ? (current & 0x80) == 0 : (current & 0x80) != 0)
+            throw new InvalidDataException("Invalid CPython exception-table entry marker.");
+
+        ulong value = (uint)(current & 0x3F);
+        int byteCount = 1;
+        while ((current & 0x40) != 0)
+        {
+            if (position >= table.Length)
+                throw new InvalidDataException("Truncated CPython exception-table continuation.");
+            if (++byteCount > 6)
+                throw new InvalidDataException("CPython exception-table varint exceeds its encoding limit.");
+
+            current = table[position++];
+            if ((current & 0x80) != 0)
+                throw new InvalidDataException("Unexpected entry marker inside a CPython exception-table varint.");
+
+            value = (value << 6) | (uint)(current & 0x3F);
+            if (value > uint.MaxValue)
+                throw new InvalidDataException("CPython exception-table varint exceeds 32 bits.");
+        }
+
+        return (uint)value;
+    }
+
     private static IReadOnlyList<PythonBasicBlockInfo> BuildBasicBlocks(
         string codeObjectName,
         IReadOnlyList<PythonInstructionInfo> instructions,
         int codeLength,
+        IReadOnlyList<PythonExceptionHandlerInfo> exceptionHandlers,
         List<string> notes)
     {
         if (instructions.Count == 0)
@@ -294,6 +405,25 @@ public static class PythonMarshalInspector
         var instructionOffsets = instructions.Select(item => item.Offset).ToHashSet();
         var leaders = new SortedSet<int> { instructions[0].Offset };
         bool invalidTargetNoted = false;
+
+        var resolvedHandlers = new List<PythonExceptionHandlerInfo>();
+        foreach (PythonExceptionHandlerInfo handler in exceptionHandlers)
+        {
+            bool boundariesResolved = instructionOffsets.Contains(handler.StartOffset) &&
+                instructionOffsets.Contains(handler.TargetOffset) &&
+                (handler.EndOffset == codeLength || instructionOffsets.Contains(handler.EndOffset));
+            if (!boundariesResolved)
+            {
+                notes.Add($"Exception edge for {codeObjectName} at {handler.StartOffset} was omitted because its bytecode boundary is outside the decoded instruction window.");
+                continue;
+            }
+
+            resolvedHandlers.Add(handler);
+            leaders.Add(handler.StartOffset);
+            if (handler.EndOffset < codeLength)
+                leaders.Add(handler.EndOffset);
+            leaders.Add(handler.TargetOffset);
+        }
 
         for (int index = 0; index < instructions.Count; index++)
         {
@@ -341,13 +471,28 @@ public static class PythonMarshalInspector
             else if (!unconditional && !terminal && blockIndex + 1 < starts.Length)
                 successors.Add(starts[blockIndex + 1]);
 
+            int blockEnd = checked(last.Offset + 2);
+            var exceptionalTargets = new SortedSet<int>();
+            foreach (PythonExceptionHandlerInfo handler in resolvedHandlers)
+            {
+                if (start >= handler.StartOffset && blockEnd <= handler.EndOffset)
+                    exceptionalTargets.Add(handler.TargetOffset);
+            }
+
+            string successorText = string.Join(", ", successors);
+            if (exceptionalTargets.Count > 0)
+            {
+                string exceptionalText = string.Join(", ", exceptionalTargets.Select(target => $"EXC->{target}"));
+                successorText = successorText.Length == 0 ? exceptionalText : successorText + ", " + exceptionalText;
+            }
+
             blocks.Add(new PythonBasicBlockInfo(
                 codeObjectName,
                 blocks.Count,
                 start,
-                checked(last.Offset + 2),
+                blockEnd,
                 last.Opcode,
-                string.Join(", ", successors)));
+                successorText));
         }
 
         if (instructions[^1].Offset + 2 < codeLength)
