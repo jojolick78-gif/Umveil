@@ -880,6 +880,15 @@ internal static class Program
             Require(javascriptResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-002"),
                 "JavaScript eval was not inspected by the dynamic-code rule.");
 
+            string nestedArchiveBytes;
+            using (var nestedMemory = new MemoryStream())
+            {
+                using (var nestedZip = new ZipArchive(nestedMemory, ZipArchiveMode.Create, leaveOpen: true))
+                using (var writer = new StreamWriter(nestedZip.CreateEntry("inside.txt").Open()))
+                    writer.Write("nested content");
+                nestedArchiveBytes = Convert.ToBase64String(nestedMemory.ToArray());
+            }
+
             string archivePath = Path.Combine(tempDirectory, "review-sample.zip");
             using (var archiveStream = File.Create(archivePath))
             using (var zip = new ZipArchive(archiveStream, ZipArchiveMode.Create))
@@ -888,13 +897,20 @@ internal static class Program
                     writer.Write("unsafe path sample");
                 using (var writer = new StreamWriter(zip.CreateEntry("safe/module.py").Open()))
                     writer.Write("print('safe')");
+                using (var nestedWriter = zip.CreateEntry("nested/inner.zip").Open())
+                {
+                    byte[] nestedBytes = Convert.FromBase64String(nestedArchiveBytes);
+                    nestedWriter.Write(nestedBytes, 0, nestedBytes.Length);
+                }
             }
 
             var archiveResult = await analyzer.AnalyzeAsync(archivePath);
             Require(archiveResult.DetectedFormat == "ZIP archive",
                 "ZIP archive format was not identified.");
-            Require(archiveResult.ArchiveEntries.Count == 2,
-                "ZIP central-directory entries were not listed.");
+            Require(archiveResult.ArchiveEntries.Count == 4 &&
+                    archiveResult.ArchiveEntries.Any(entry => entry.Path == "nested/inner.zip!/inside.txt") &&
+                    archiveResult.Notes.Any(note => note.Contains("Inspected nested ZIP archive", StringComparison.Ordinal)),
+                "Nested ZIP central-directory entries were not listed within their bounded in-memory inspection limits.");
             Require(archiveResult.ArchiveEntries.Any(entry => entry.IsUnsafePath),
                 "Archive path traversal entry was not flagged.");
 
@@ -935,8 +951,9 @@ internal static class Program
                 "JSON report did not include archive metadata.");
             Require(htmlReport.Contains("UMVEIL / STATIC INSPECTION REPORT", StringComparison.Ordinal),
                 "HTML report header was not generated.");
-            Require(htmlReport.Contains("Unsafe path", StringComparison.Ordinal),
-                "HTML report did not include archive path warnings.");
+            Require(htmlReport.Contains("Unsafe path", StringComparison.Ordinal) &&
+                    htmlReport.Contains("nested/inner.zip!/inside.txt", StringComparison.Ordinal),
+                "HTML report did not include archive path warnings and nested entries.");
             string peHtmlReport = reportExporter.CreateHtml(nativeCodeResult);
             Require(peHtmlReport.Contains("<h2>Embedded strings</h2>", StringComparison.Ordinal),
                 "HTML report did not include extracted binary strings.");

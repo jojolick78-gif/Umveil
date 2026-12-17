@@ -5,7 +5,8 @@ using Umveil.Core.Models;
 namespace Umveil.Core.Services;
 
 /// <summary>
-/// Inspects ZIP central-directory metadata only. It never extracts or executes entries.
+/// Inspects ZIP central-directory metadata and bounded nested ZIP containers.
+/// Nested entries are buffered in memory only for metadata inspection; they are never written to disk or executed.
 /// </summary>
 public sealed class ArchiveInspector
 {
@@ -14,6 +15,23 @@ public sealed class ArchiveInspector
     private const ulong MaximumTotalUncompressedBytes = 1024UL * 1024 * 1024;
     private const long SuspiciousEntryMinimumBytes = 1024L * 1024;
     private const double SuspiciousCompressionRatio = 100.0;
+    private const int MaximumNestedDepth = 2;
+    private const int MaximumNestedArchives = 32;
+    private const long MaximumNestedArchiveBytes = 4L * 1024 * 1024;
+    private const ulong MaximumTotalNestedArchiveBytes = 32UL * 1024 * 1024;
+    private const int NestedReadBufferSize = 32 * 1024;
+
+    private sealed class InspectionBudget
+    {
+        public List<ArchiveEntryInfo> Entries { get; } = new();
+        public List<string> Notes { get; } = new();
+        public ulong TotalUncompressedBytes { get; set; }
+        public ulong NestedArchiveBytesRead { get; set; }
+        public int NestedArchivesInspected { get; set; }
+        public bool EntryLimitNoted { get; set; }
+        public bool NestedArchiveLimitNoted { get; set; }
+        public bool NestedByteLimitNoted { get; set; }
+    }
 
     public ArchiveInspection Inspect(string path, CancellationToken cancellationToken = default)
     {
@@ -26,67 +44,205 @@ public sealed class ArchiveInspector
             return new ArchiveInspection("ZIP archive", Array.Empty<ArchiveEntryInfo>(),
                 $"Archive listing skipped: file exceeds the {MaximumArchiveBytes / 1024 / 1024} MiB limit.");
 
-        var entries = new List<ArchiveEntryInfo>();
-        ulong totalUncompressed = 0;
-        string? note = null;
-
+        var budget = new InspectionBudget();
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: false);
 
-            foreach (ZipArchiveEntry entry in archive.Entries)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (entries.Count >= MaximumEntries)
-                {
-                    note = $"Entry limit reached ({MaximumEntries}); remaining entries were omitted.";
-                    break;
-                }
+            string kind = IdentifyContainer(archive.Entries.Select(entry => entry.FullName));
+            InspectEntries(archive, string.Empty, 0, budget, cancellationToken);
 
-                long uncompressed = entry.Length;
-                long compressed = entry.CompressedLength;
-                if (uncompressed < 0 || compressed < 0)
-                    continue;
+            string note = budget.Notes.Count > 0
+                ? string.Join(" ", budget.Notes)
+                : "Archive metadata listed. Candidate nested archives were read into bounded in-memory buffers for directory inspection only; no entries were written to disk or executed.";
 
-                if ((ulong)uncompressed > MaximumTotalUncompressedBytes - totalUncompressed)
-                {
-                    note = "Uncompressed size budget reached; remaining entries were omitted.";
-                    break;
-                }
-
-                totalUncompressed += (ulong)uncompressed;
-                bool isDirectory = entry.FullName.EndsWith("/", StringComparison.Ordinal) ||
-                    entry.FullName.EndsWith("\\", StringComparison.Ordinal);
-                bool unsafePath = IsUnsafePath(entry.FullName);
-                double ratio = uncompressed == 0 ? 0 : (double)uncompressed / Math.Max(1, compressed);
-                bool suspiciousRatio = uncompressed >= SuspiciousEntryMinimumBytes &&
-                    ratio >= SuspiciousCompressionRatio;
-
-                entries.Add(new ArchiveEntryInfo(
-                    entry.FullName,
-                    uncompressed,
-                    compressed,
-                    $"{ratio.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}:1",
-                    isDirectory,
-                    unsafePath,
-                    suspiciousRatio));
-            }
-
-            string kind = IdentifyContainer(entries.Select(entry => entry.Path));
-            return new ArchiveInspection(kind, entries, note ??
-                "Archive metadata listed only. No entry was extracted or executed.");
+            return new ArchiveInspection(kind, budget.Entries, note);
         }
         catch (InvalidDataException exception)
         {
-            return new ArchiveInspection("ZIP archive", entries,
+            return new ArchiveInspection("ZIP archive", budget.Entries,
                 $"Archive central directory could not be read: {exception.Message}");
         }
         catch (IOException exception)
         {
-            return new ArchiveInspection("ZIP archive", entries,
+            return new ArchiveInspection("ZIP archive", budget.Entries,
                 $"Archive could not be read: {exception.Message}");
         }
+    }
+
+    private static void InspectEntries(
+        ZipArchive archive,
+        string pathPrefix,
+        int depth,
+        InspectionBudget budget,
+        CancellationToken cancellationToken)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (budget.Entries.Count >= MaximumEntries)
+            {
+                if (!budget.EntryLimitNoted)
+                {
+                    budget.Notes.Add($"Combined archive-entry display capped at {MaximumEntries} entries.");
+                    budget.EntryLimitNoted = true;
+                }
+                return;
+            }
+
+            long uncompressed = entry.Length;
+            long compressed = entry.CompressedLength;
+            if (uncompressed < 0 || compressed < 0)
+            {
+                budget.Notes.Add($"Entry '{entry.FullName}' has invalid declared sizes and was skipped.");
+                continue;
+            }
+
+            ulong declaredUncompressed = (ulong)uncompressed;
+            if (declaredUncompressed > MaximumTotalUncompressedBytes - budget.TotalUncompressedBytes)
+            {
+                budget.Notes.Add("Combined declared uncompressed-size budget reached; remaining archive entries were omitted.");
+                return;
+            }
+
+            budget.TotalUncompressedBytes += declaredUncompressed;
+            bool isDirectory = entry.FullName.EndsWith("/", StringComparison.Ordinal) ||
+                entry.FullName.EndsWith("\\", StringComparison.Ordinal);
+            bool unsafePath = IsUnsafePath(entry.FullName);
+            double ratio = uncompressed == 0 ? 0 : (double)uncompressed / Math.Max(1, compressed);
+            bool suspiciousRatio = uncompressed >= SuspiciousEntryMinimumBytes &&
+                ratio >= SuspiciousCompressionRatio;
+
+            string displayPath = pathPrefix.Length == 0
+                ? entry.FullName
+                : $"{pathPrefix}!/{entry.FullName}";
+
+            budget.Entries.Add(new ArchiveEntryInfo(
+                displayPath,
+                uncompressed,
+                compressed,
+                $"{ratio.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}:1",
+                isDirectory,
+                unsafePath,
+                suspiciousRatio));
+
+            if (isDirectory || depth >= MaximumNestedDepth || !IsNestedArchiveCandidate(entry.FullName))
+                continue;
+
+            if (budget.NestedArchivesInspected >= MaximumNestedArchives)
+            {
+                if (!budget.NestedArchiveLimitNoted)
+                {
+                    budget.Notes.Add($"Nested archive inspection capped at {MaximumNestedArchives} containers.");
+                    budget.NestedArchiveLimitNoted = true;
+                }
+                continue;
+            }
+
+            if (uncompressed < 22 || uncompressed > MaximumNestedArchiveBytes ||
+                compressed == 0 || suspiciousRatio)
+            {
+                budget.Notes.Add($"Nested archive candidate '{displayPath}' was not opened because its declared size or compression ratio exceeds the in-memory safety limits.");
+                continue;
+            }
+
+            try
+            {
+                using MemoryStream? nestedBytes = ReadNestedArchiveEntry(entry, budget, cancellationToken);
+                if (nestedBytes is null)
+                    continue;
+
+                using var nestedArchive = new ZipArchive(nestedBytes, ZipArchiveMode.Read, leaveOpen: true);
+                string nestedKind = IdentifyContainer(nestedArchive.Entries.Select(item => item.FullName));
+                budget.NestedArchivesInspected++;
+                budget.Notes.Add($"Inspected nested {nestedKind} at '{displayPath}' (depth {depth + 1}).");
+                InspectEntries(nestedArchive, displayPath, depth + 1, budget, cancellationToken);
+            }
+            catch (InvalidDataException exception)
+            {
+                budget.Notes.Add($"Nested archive candidate '{displayPath}' has an invalid ZIP structure and was not expanded: {exception.Message}");
+            }
+            catch (IOException exception)
+            {
+                budget.Notes.Add($"Nested archive candidate '{displayPath}' could not be read: {exception.Message}");
+            }
+        }
+    }
+
+    private static MemoryStream? ReadNestedArchiveEntry(
+        ZipArchiveEntry entry,
+        InspectionBudget budget,
+        CancellationToken cancellationToken)
+    {
+        long declaredSize = entry.Length;
+        if (declaredSize < 22 || declaredSize > MaximumNestedArchiveBytes)
+            return null;
+
+        var memory = new MemoryStream((int)Math.Min(declaredSize, 64 * 1024));
+        try
+        {
+            using Stream input = entry.Open();
+            byte[] buffer = new byte[NestedReadBufferSize];
+
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int read = input.Read(buffer, 0, buffer.Length);
+                if (read == 0)
+                    break;
+
+                if (read > declaredSize - memory.Length ||
+                    (ulong)read > MaximumNestedArchiveBytes - (ulong)memory.Length)
+                {
+                    budget.Notes.Add($"Nested archive candidate '{entry.FullName}' produced more bytes than its bounded declared size.");
+                    memory.Dispose();
+                    return null;
+                }
+
+                if ((ulong)read > MaximumTotalNestedArchiveBytes - budget.NestedArchiveBytesRead)
+                {
+                    if (!budget.NestedByteLimitNoted)
+                    {
+                        budget.Notes.Add($"Total nested-archive in-memory read budget reached ({MaximumTotalNestedArchiveBytes / 1024 / 1024} MiB).");
+                        budget.NestedByteLimitNoted = true;
+                    }
+                    memory.Dispose();
+                    return null;
+                }
+
+                budget.NestedArchiveBytesRead += (ulong)read;
+                memory.Write(buffer, 0, read);
+            }
+
+            if (memory.Length != declaredSize)
+            {
+                budget.Notes.Add($"Nested archive candidate '{entry.FullName}' produced {memory.Length} bytes; its central-directory size declared {declaredSize}.");
+                memory.Dispose();
+                return null;
+            }
+
+            memory.Position = 0;
+            return memory;
+        }
+        catch
+        {
+            memory.Dispose();
+            throw;
+        }
+    }
+
+    private static bool IsNestedArchiveCandidate(string path)
+    {
+        string extension = Path.GetExtension(path);
+        return extension.Equals(".zip", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".jar", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".apk", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".war", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".ear", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".whl", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".nupkg", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".ipa", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsUnsafePath(string path)
