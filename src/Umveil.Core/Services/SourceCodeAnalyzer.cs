@@ -14,7 +14,7 @@ public sealed class SourceCodeAnalyzer
     private const int MaximumFindings = 2000;
     private const int MaximumEvidenceLength = 180;
     private const string SecretAssignmentPattern =
-        @"\b(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|secret)\b\s*[:=]\s*(?<quote>[""'])(?<value>[^""']{6,})\k<quote>";
+        @"\b(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|[A-Za-z_]*token|secret)\b\s*[:=]\s*(?<quote>[""'])(?<value>[^""']{6,})\k<quote>";
     private static readonly Regex SecretAssignmentRegex = new(
         SecretAssignmentPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
