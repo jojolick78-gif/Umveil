@@ -1115,6 +1115,34 @@ internal static class Program
                     branchFlowFinding.Description.Contains("AST flow trace", StringComparison.Ordinal),
                 "C# AST flow did not report the request-to-process path across an if/else join.");
 
+            string taintedGoCommandPath = Path.Combine(tempDirectory, "tainted-command-flow.go");
+            await File.WriteAllTextAsync(taintedGoCommandPath, """
+                package handler
+                func run(w http.ResponseWriter, r *http.Request) {
+                    command := r.FormValue("cmd")
+                    exec.Command("sh", "-c", command)
+                }
+                """);
+            var taintedGoCommandResult = new SourceCodeAnalyzer().Analyze(taintedGoCommandPath);
+            Require(taintedGoCommandResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.LineNumber == 4 &&
+                    finding.Description.Contains("FormValue", StringComparison.Ordinal)),
+                "Go request FormValue data flowing into exec.Command was not detected.");
+
+            string taintedPowerShellPath = Path.Combine(tempDirectory, "tainted-command-flow.ps1");
+            await File.WriteAllTextAsync(taintedPowerShellPath, """
+                $command = Read-Host
+                Start-Process $command
+                """);
+            var taintedPowerShellResult = new SourceCodeAnalyzer().Analyze(taintedPowerShellPath);
+            Require(taintedPowerShellResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.LineNumber == 2 &&
+                    finding.Description.Contains("Read-Host", StringComparison.OrdinalIgnoreCase) &&
+                    finding.Description.Contains("$command", StringComparison.Ordinal)),
+                "PowerShell Read-Host data flowing into Start-Process was not detected.");
+
             string safeCSharpCommandPath = Path.Combine(tempDirectory, "safe-command-flow.cs");
             await File.WriteAllTextAsync(safeCSharpCommandPath, """
                 public sealed class SafeHandler
