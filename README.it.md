@@ -2,7 +2,7 @@
 
 🌐 [Русский](README.md) · [English](README.en.md) · [Español](README.es.md) · [Français](README.fr.md) · **Italiano**
 
-**Umveil** è un ambiente desktop Windows per l'analisi statica del software. Esamina file PE/ELF/Mach-O, estrae in streaming stringhe ASCII e UTF-16LE fino a 50 GiB per file, mostra l'avanzamento e supporta l'annullamento cooperativo. I file analizzati non vengono eseguiti.
+**Umveil** è un ambiente desktop Windows per l'analisi statica del software. Esamina file PE/ELF/Mach-O, estrae in streaming stringhe ASCII e UTF-16LE fino a 50 GiB per file e calcola l'entropia di Shannon e la distribuzione dei byte. Mostra l'avanzamento, supporta l'annullamento cooperativo e non esegue i file analizzati.
 
 Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi PE/ELF, la decompilazione .NET, la revisione euristica del codice sorgente e la generazione di report. Durante la normale ispezione i file analizzati non vengono eseguiti.
 
@@ -23,6 +23,7 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 - [x] Analisi ELF32/ELF64 in sola lettura: ordine dei byte, ABI, architettura, tipo di file, punto di ingresso, sezioni e intestazioni dei programmi.
 - [x] Controlli ELF per sezioni/segmenti W+X, richieste di stack eseguibile e intervalli oltre la fine del file.
 - [x] Estrazione in streaming di stringhe ASCII e UTF-16LE stampabili dai file PE/ELF/Mach-O. Il motore Rust multithread opzionale dispone di un fallback C#; entrambi supportano l'avanzamento e l'annullamento cooperativo. Limite: 50 GiB per file (finestre Rust da 8 MiB o buffer C# fisso da 128 KiB), fino a 2.000 risultati. Al raggiungimento del limite di byte o risultati, la scansione viene indicata come incompleta.
+- [x] Profilo del contenuto binario in streaming: entropia di Shannon (bit per byte), percentuale di ASCII stampabile e percentuale di byte zero. Il profilo è incluso nei report JSON/HTML; sono indicatori di triage, non prove di compressione o comportamento dannoso.
 - [x] Fase e percentuale dell'analisi in tempo reale nella barra di stato, avanzamento separato per hash SHA-256 ed estrazione delle stringhe, e pulsante Annulla. Rust controlla l'annullamento tra le finestre di lettura; il fallback C# tra le letture del buffer.
 - [x] Rilevamento dell'intestazione CLR e decompilazione in C# degli assembly .NET gestiti tramite ILSpy.
 - [x] Revisione euristica del codice sorgente per C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL e script shell. I risultati includono ID della regola, gravità, riga, estratto di prova, livello di affidabilità e raccomandazione.
