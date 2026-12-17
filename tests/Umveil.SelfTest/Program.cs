@@ -1084,6 +1084,51 @@ internal static class Program
                     finding.Description.Contains("Request.Query", StringComparison.OrdinalIgnoreCase)),
                 "C# request-to-Process.Start data-flow was not detected.");
 
+            string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");
+            await File.WriteAllTextAsync(branchFlowPath, """
+                public sealed class BranchHandler
+                {
+                    public void Run(bool chooseUser)
+                    {
+                        var raw = HttpContext.Request.Query["cmd"];
+                        string command;
+                        if (chooseUser)
+                        {
+                            command = raw;
+                        }
+                        else
+                        {
+                            command = "fixed";
+                        }
+                        Process.Start(command);
+                    }
+                }
+                """);
+            var branchFlowResult = new SourceCodeAnalyzer().Analyze(branchFlowPath);
+            SourceFinding branchFlowFinding = branchFlowResult.Findings.SingleOrDefault(
+                finding => finding.RuleId == "UMV-SRC-009") ??
+                throw new InvalidOperationException("C# taint from one if-branch was not preserved at the control-flow join.");
+            Require(branchFlowFinding.LineNumber == 15 &&
+                    branchFlowFinding.Description.Contains("Request.Query", StringComparison.Ordinal) &&
+                    branchFlowFinding.Description.Contains("raw (line 5)", StringComparison.Ordinal) &&
+                    branchFlowFinding.Description.Contains("command (line 9)", StringComparison.Ordinal) &&
+                    branchFlowFinding.Description.Contains("AST flow trace", StringComparison.Ordinal),
+                "C# AST flow did not report the request-to-process path across an if/else join.");
+
+            string safeCSharpCommandPath = Path.Combine(tempDirectory, "safe-command-flow.cs");
+            await File.WriteAllTextAsync(safeCSharpCommandPath, """
+                public sealed class SafeHandler
+                {
+                    public void Run()
+                    {
+                        Process.Start("fixed-tool --version");
+                    }
+                }
+                """);
+            var safeCSharpCommandResult = new SourceCodeAnalyzer().Analyze(safeCSharpCommandPath);
+            Require(!safeCSharpCommandResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "A fixed C# command literal was incorrectly reported as request-tainted.");
+
             string safeCommandPath = Path.Combine(tempDirectory, "safe-command-flow.py");
             await File.WriteAllTextAsync(safeCommandPath, """
                 def run_fixed_command():
