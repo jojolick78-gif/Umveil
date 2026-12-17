@@ -705,6 +705,40 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColJavaAccess}" Binding="{Binding AccessFlags}" Width="*" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaInstructionsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="JavaInstructionsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="260" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowMethod}" Binding="{Binding MethodName}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowOffset}" Binding="{Binding Offset}" Width="75" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowOpcode}" Binding="{Binding Opcode}" Width="1.1*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowOperand}" Binding="{Binding Operand}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowTargets}" Binding="{Binding BranchTargets}" Width="1.2*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaBlocksTitle}" Style="{StaticResource CardTitle}" Margin="0,8,0,6" />
+                                        <DataGrid x:Name="JavaBasicBlocksGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowMethod}" Binding="{Binding MethodName}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowBlock}" Binding="{Binding BlockIndex}" Width="65" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowStart}" Binding="{Binding StartOffset}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowEnd}" Binding="{Binding EndOffset}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowTerminator}" Binding="{Binding Terminator}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowSuccessors}" Binding="{Binding Successors}" Width="1.2*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaCallsTitle}" Style="{StaticResource CardTitle}" Margin="0,8,0,6" />
+                                        <DataGrid x:Name="JavaCallSitesGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowMethod}" Binding="{Binding MethodName}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowOffset}" Binding="{Binding Offset}" Width="75" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowOpcode}" Binding="{Binding Opcode}" Width="1.1*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowTarget}" Binding="{Binding Target}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowEvidence}" Binding="{Binding Evidence}" Width="2*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                         <TextBlock Text="{DynamicResource JavaConstantPoolTitle}" Style="{StaticResource CardTitle}" />
                                         <DataGrid x:Name="JavaConstantPoolGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="260" Margin="0,0,0,14"
                                                   ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">

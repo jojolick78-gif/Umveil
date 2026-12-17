@@ -204,6 +204,42 @@ public sealed record JavaClassMetadata(
     IReadOnlyList<JavaConstantPoolInfo> ConstantPool,
     IReadOnlyList<JavaAttributeInfo> Attributes,
     string? SourceFile,
+    IReadOnlyList<string> Notes,
+    IReadOnlyList<JavaInstructionInfo> Instructions,
+    IReadOnlyList<JavaBasicBlockInfo> BasicBlocks,
+    IReadOnlyList<JavaCallSiteInfo> CallSites);
+
+public sealed record JavaInstructionInfo(
+    string MethodName,
+    string MethodDescriptor,
+    int Offset,
+    int Size,
+    string Opcode,
+    string Operand,
+    string BranchTargets);
+
+public sealed record JavaBasicBlockInfo(
+    string MethodName,
+    string MethodDescriptor,
+    int BlockIndex,
+    int StartOffset,
+    int EndOffset,
+    string Terminator,
+    string Successors);
+
+public sealed record JavaCallSiteInfo(
+    string MethodName,
+    string MethodDescriptor,
+    int Offset,
+    string Opcode,
+    string Target,
+    string Evidence);
+
+public sealed record JavaCodeFlowResult(
+    int InstructionCount,
+    IReadOnlyList<JavaInstructionInfo> Instructions,
+    IReadOnlyList<JavaBasicBlockInfo> BasicBlocks,
+    IReadOnlyList<JavaCallSiteInfo> CallSites,
     IReadOnlyList<string> Notes);
 
 public sealed record JavaMemberInfo(

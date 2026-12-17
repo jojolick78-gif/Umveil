@@ -77,6 +77,9 @@ public partial class MainWindow : Window
         JavaMethodsGrid.ItemsSource = Array.Empty<JavaMemberInfo>();
         JavaConstantPoolGrid.ItemsSource = Array.Empty<JavaConstantPoolInfo>();
         JavaAttributesGrid.ItemsSource = Array.Empty<JavaAttributeInfo>();
+        JavaInstructionsGrid.ItemsSource = Array.Empty<JavaInstructionInfo>();
+        JavaBasicBlocksGrid.ItemsSource = Array.Empty<JavaBasicBlockInfo>();
+        JavaCallSitesGrid.ItemsSource = Array.Empty<JavaCallSiteInfo>();
         PythonCodeObjectsGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonInstructionsGrid.ItemsSource = Array.Empty<PythonInstructionInfo>();
         PythonBasicBlocksGrid.ItemsSource = Array.Empty<PythonBasicBlockInfo>();
@@ -195,6 +198,9 @@ public partial class MainWindow : Window
         SetGridHeaders(JavaMethodsGrid, "ColJavaName", "ColJavaDescriptor", "ColJavaCodeBytes", "ColJavaInstructions", "ColJavaAccess");
         SetGridHeaders(JavaConstantPoolGrid, "ColJavaIndex", "ColJavaTag", "ColJavaValue");
         SetGridHeaders(JavaAttributesGrid, "ColJavaScope", "ColJavaAttribute", "ColJavaLength");
+        SetGridHeaders(JavaInstructionsGrid, "ColJavaFlowMethod", "ColJavaFlowOffset", "ColJavaFlowOpcode", "ColJavaFlowOperand", "ColJavaFlowTargets");
+        SetGridHeaders(JavaBasicBlocksGrid, "ColJavaFlowMethod", "ColJavaFlowBlock", "ColJavaFlowStart", "ColJavaFlowEnd", "ColJavaFlowTerminator", "ColJavaFlowSuccessors");
+        SetGridHeaders(JavaCallSitesGrid, "ColJavaFlowMethod", "ColJavaFlowOffset", "ColJavaFlowOpcode", "ColJavaFlowTarget", "ColJavaFlowEvidence");
         SetGridHeaders(PythonCodeObjectsGrid, "ColPyCodeName", "ColPyCodeFile", "ColPyCodeLine", "ColPyCodeArgs", "ColPyCodeBytes", "ColPyCodeInstructions");
         SetGridHeaders(PythonInstructionsGrid, "ColPyInstructionCode", "ColPyInstructionOffset", "ColPyInstructionOpcode", "ColPyInstructionArgument", "ColPyInstructionOperand");
         SetGridHeaders(PythonBasicBlocksGrid, "ColPyBlockCode", "ColPyBlockIndex", "ColPyBlockStart", "ColPyBlockEnd", "ColPyBlockTerminator", "ColPyBlockSuccessors");
@@ -569,6 +575,9 @@ public partial class MainWindow : Window
         JavaMethodsGrid.ItemsSource = Array.Empty<JavaMemberInfo>();
         JavaConstantPoolGrid.ItemsSource = Array.Empty<JavaConstantPoolInfo>();
         JavaAttributesGrid.ItemsSource = Array.Empty<JavaAttributeInfo>();
+        JavaInstructionsGrid.ItemsSource = Array.Empty<JavaInstructionInfo>();
+        JavaBasicBlocksGrid.ItemsSource = Array.Empty<JavaBasicBlockInfo>();
+        JavaCallSitesGrid.ItemsSource = Array.Empty<JavaCallSiteInfo>();
         JavaStatusText.Text = T("JavaEmpty");
         PythonCodeObjectsGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonInstructionsGrid.ItemsSource = Array.Empty<PythonInstructionInfo>();
@@ -661,9 +670,13 @@ public partial class MainWindow : Window
             JavaMethodsGrid.ItemsSource = result.JavaClass?.Methods ?? Array.Empty<JavaMemberInfo>();
             JavaConstantPoolGrid.ItemsSource = result.JavaClass?.ConstantPool ?? Array.Empty<JavaConstantPoolInfo>();
             JavaAttributesGrid.ItemsSource = result.JavaClass?.Attributes ?? Array.Empty<JavaAttributeInfo>();
+            JavaInstructionsGrid.ItemsSource = result.JavaClass?.Instructions ?? Array.Empty<JavaInstructionInfo>();
+            JavaBasicBlocksGrid.ItemsSource = result.JavaClass?.BasicBlocks ?? Array.Empty<JavaBasicBlockInfo>();
+            JavaCallSitesGrid.ItemsSource = result.JavaClass?.CallSites ?? Array.Empty<JavaCallSiteInfo>();
             JavaStatusText.Text = result.JavaClass is { } javaClass
                 ? string.Format(T("JavaSummary"), javaClass.ClassName, $"{javaClass.MajorVersion}.{javaClass.MinorVersion}",
-                    javaClass.Fields.Count, javaClass.Methods.Count, javaClass.ConstantPool.Count)
+                    javaClass.Fields.Count, javaClass.Methods.Count, javaClass.ConstantPool.Count,
+                    javaClass.Instructions.Count, javaClass.BasicBlocks.Count, javaClass.CallSites.Count)
                 : T("JavaEmpty");
             PythonBytecodeStatusText.Text = result.PythonBytecode is { } pythonBytecode
                 ? string.Format(T("PythonBytecodeSummary"), pythonBytecode.PythonVersion,

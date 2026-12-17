@@ -371,8 +371,67 @@ internal static class Program
                         method.CodeLength == 1 && method.InstructionCount == 1),
                 "Java class versions, SourceFile or Code attribute instruction count were not decoded.");
             Require(javaMetadata.ConstantPoolTagCounts.Any(item => item.Tag == "Utf8" && item.Count >= 5) &&
-                    javaMetadata.Attributes.Any(item => item.Name == "Code" && item.Scope == "Method"),
-                "Java constant-pool tags or method attributes were not enumerated.");
+                    javaMetadata.Attributes.Any(item => item.Name == "Code" && item.Scope == "Method") &&
+                    javaMetadata.Instructions.Any(item => item.Opcode == "return") &&
+                    javaMetadata.BasicBlocks.Count == 1,
+                "Java constant-pool tags, method bytecode listing or basic block were not enumerated.");
+
+            byte[] branchCode = [0x03, 0x99, 0x00, 0x07, 0x04, 0xA7, 0x00, 0x04, 0x05, 0xAC];
+            JavaCodeFlowResult branchFlow = JavaBytecodeFlowAnalyzer.Inspect(
+                branchCode, "choose", "()I", _ => null);
+            Require(branchFlow.InstructionCount == 6 &&
+                    branchFlow.BasicBlocks.Count == 4 &&
+                    branchFlow.Instructions.Any(item => item.Offset == 1 && item.Opcode == "ifeq" && item.BranchTargets == "8") &&
+                    branchFlow.BasicBlocks[0].Successors == "1, 2" &&
+                    branchFlow.BasicBlocks[^1].Successors.Length == 0,
+                "JVM conditional branch targets or basic-block successors were not constructed correctly.");
+
+            JavaCodeFlowResult callFlow = JavaBytecodeFlowAnalyzer.Inspect(
+                [0xB8, 0x00, 0x01, 0xB1], "call", "()V",
+                index => index == 1 ? "Methodref demo.Helper.work()V" : null);
+            Require(callFlow.CallSites.Count == 1 &&
+                    callFlow.CallSites[0].Target.Contains("demo.Helper.work", StringComparison.Ordinal) &&
+                    callFlow.Instructions[0].Opcode == "invokestatic",
+                "JVM invocation call-site hint was not resolved from the constant pool.");
+
+            bool invalidWideRejected = false;
+            try
+            {
+                _ = JavaBytecodeFlowAnalyzer.Inspect([0xC4, 0x00, 0x00, 0x00], "bad", "()V", _ => null);
+            }
+            catch (InvalidDataException)
+            {
+                invalidWideRejected = true;
+            }
+            Require(invalidWideRejected, "An invalid JVM wide-prefixed opcode was accepted.");
+
+            byte[] tableSwitchCode = [
+                0xAA, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x14,
+                0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x14,
+                0xB1
+            ];
+            JavaCodeFlowResult switchFlow = JavaBytecodeFlowAnalyzer.Inspect(
+                tableSwitchCode, "select", "()V", _ => null);
+            Require(switchFlow.InstructionCount == 2 &&
+                    switchFlow.Instructions[0].Opcode == "tableswitch" &&
+                    switchFlow.BasicBlocks[0].Successors == "1",
+                "JVM tableswitch instruction or successor edge was not decoded.");
+
+            byte[] malformedSwitchPadding = (byte[])tableSwitchCode.Clone();
+            malformedSwitchPadding[1] = 0x01;
+            bool invalidSwitchPaddingRejected = false;
+            try
+            {
+                _ = JavaBytecodeFlowAnalyzer.Inspect(malformedSwitchPadding, "badSwitch", "()V", _ => null);
+            }
+            catch (InvalidDataException)
+            {
+                invalidSwitchPaddingRejected = true;
+            }
+            Require(invalidSwitchPaddingRejected, "Non-zero JVM switch padding was accepted.");
 
             string malformedJavaPath = Path.Combine(tempDirectory, "malformed-java.class");
             byte[] malformedJava = javaClassBytes[..^3];
@@ -433,6 +492,12 @@ internal static class Program
             var invalidMarshalTagResult = await analyzer.AnalyzeAsync(invalidMarshalTagPath);
             Require(invalidMarshalTagResult.PythonBytecode is null,
                 "A non-code-object marshal root marker was accepted.");
+
+            string javaHtml = new ReportExporter().CreateHtml(javaClassResult);
+            Require(javaHtml.Contains("<h2>Java bytecode instructions</h2>", StringComparison.Ordinal) &&
+                    javaHtml.Contains("<h2>Java basic blocks</h2>", StringComparison.Ordinal) &&
+                    javaHtml.Contains("<h2>Java call-site hints</h2>", StringComparison.Ordinal),
+                "HTML report did not include JVM instruction, CFG and call-site information.");
 
             string pythonHtml = new ReportExporter().CreateHtml(pycResult);
             Require(pythonHtml.Contains("<h2>Python bytecode header</h2>", StringComparison.Ordinal) &&

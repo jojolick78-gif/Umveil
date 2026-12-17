@@ -28,7 +28,7 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 - [x] Analisi limitata di CPython `.pyc` secondo PEP 552 (Python 3.7+): convalida magic/flag e metadati della cache basati su timestamp/dimensione o hash. Un lettore marshal dedicato decodifica i metadati degli oggetti code per CPython 3.11–3.13; CPython 3.11 offre anche una vista wordcode limitata con risoluzione di costanti/nomi e oggetti code annidati. Il contenuto non viene mai passato a un runtime Python o al lettore marshal standard e non viene mai eseguito. Non è una decompilazione del sorgente né una verifica del bytecode. La vista CPython 3.11 costruisce anche blocchi di base limitati e archi successori e registra suggerimenti di nome a bassa affidabilità per le chiamate; non sono collegamenti di chiamata risolti né un grafo completo.
 - [x] Profilo del contenuto binario in streaming: entropia di Shannon (bit per byte), percentuale di ASCII stampabile e percentuale di byte zero. Il profilo è incluso nei report JSON/HTML; sono indicatori di triage, non prove di compressione o comportamento dannoso.
 - [x] Fase e percentuale dell'analisi in tempo reale nella barra di stato, avanzamento separato per hash SHA-256 ed estrazione delle stringhe, e pulsante Annulla. Rust controlla l'annullamento tra le finestre di lettura; il fallback C# tra le letture del buffer.
-- [x] Analisi strutturale dei file Java .class: convalida del constant pool e dei riferimenti, versione JVM, classe, superclasse, interfacce, campi, metodi, attributi e SourceFile; conteggio delle istruzioni Code senza eseguire il bytecode. Gli elenchi sono limitati e le strutture danneggiate vengono rifiutate.
+- [x] Analisi strutturale dei file Java .class e del flusso di controllo JVM: convalida del constant pool, versione, classe, superclasse, interfacce, campi, metodi, attributi e SourceFile; decodifica limitata delle istruzioni, destinazioni dei salti, blocchi di base e suggerimenti di chiamata basati sul constant pool. Il bytecode non viene eseguito.
 - [x] Rilevamento dell'intestazione CLR e decompilazione in C# degli assembly .NET gestiti tramite ILSpy.
 - [x] Revisione euristica del codice sorgente per C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL e script shell. I risultati includono ID della regola, gravità, riga, estratto di prova, livello di affidabilità e raccomandazione.
 - [x] Elenco delle voci ZIP/JAR/APK senza estrazione, con avvisi per path traversal e rapporti di compressione insoliti.
@@ -53,7 +53,7 @@ Lavori pianificati:
 - [ ] Raccolta facoltativa di telemetria di rete ed eventi di sistema all'interno della VM.
 - [ ] Assistente IA che fonda le spiegazioni sulle prove dell'analisi.
 
-I file Java .class vengono analizzati strutturalmente, ma la ricostruzione Java/Kotlin resta da realizzare. I file Python `.pyc` supportano ora l'analisi limitata degli oggetti code per CPython 3.11–3.13 e una vista wordcode per CPython 3.11; ricostruzione del sorgente, CFG e verifica approfondita restano da implementare.
+I file Java .class includono analisi strutturale, istruzioni, blocchi di base e suggerimenti di chiamata, ma non ricostruzione Java/Kotlin, verifica del bytecode o un grafo interprocedurale completo. I file Python `.pyc` supportano l'analisi limitata degli oggetti code per CPython 3.11–3.13 e una vista wordcode/CFG per CPython 3.11; ricostruzione del sorgente e verifica approfondita restano da implementare.
 
 ## Tecnologie
 

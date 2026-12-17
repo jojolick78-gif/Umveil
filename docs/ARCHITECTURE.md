@@ -56,9 +56,9 @@ The parser validates the declared command area before applying limits (8,192 com
 
 `JavaClassInspector` parses JVM class files as untrusted byte streams without defining or executing a class. It validates the magic, version fields, all supported constant-pool tags (including two-slot Long/Double entries), constant-pool references, class/superclass/interface indexes, member names and descriptors, and attribute bounds. Modified UTF-8 strings are decoded according to the class-file encoding rather than treated as ordinary UTF-8.
 
-The parser reports class access flags, superclass, interfaces, bounded field and method lists, constant-pool tag counts and a bounded constant-pool view. It reads method `Code` attributes, validates code and exception-table ranges, walks instruction boundaries (including `tableswitch`, `lookupswitch` and `wide`) and reports instruction counts, code lengths, max stack and max locals. Class attributes such as `SourceFile` and `BootstrapMethods` are summarized. Display lists are capped; the parser still validates the complete constant pool and declared member structures. Class files larger than 128 MiB are not parsed.
+The parser reports class access flags, superclass, interfaces, bounded field and method lists, constant-pool tag counts and a bounded constant-pool view. It reads method `Code` attributes, validates code and exception-table ranges, and decodes instruction boundaries (including `tableswitch`, `lookupswitch` and `wide`). For methods within the 16 KiB flow-analysis limit, it emits bounded instruction listings, branch targets, basic blocks and successor edges. Invoke instructions are linked to validated constant-pool method references as call-site hints; `invokedynamic` remains a bootstrap-linked hint, not a resolved runtime target. Class attributes such as `SourceFile` and `BootstrapMethods` are summarized. Display lists are capped; the parser still validates the complete constant pool and declared member structures. Class files larger than 128 MiB are not parsed.
 
-This is a structural JVM parser, not a Java decompiler or verifier. It does not reconstruct Java/Kotlin source, resolve invokedynamic bootstrap semantics, verify stack-map frames or prove bytecode validity. Malformed or truncated structures are reported as a damaged class-file candidate. JSON/HTML reports and the WPF structure panel expose the parsed metadata.
+This is structural inspection and partial per-method control-flow recovery, not a Java decompiler, verifier or complete call graph. It does not reconstruct Java/Kotlin source, resolve `invokedynamic` bootstrap semantics, verify stack-map frames, resolve virtual dispatch or prove bytecode validity. Legacy `jsr/ret` subroutine edges are not fully reconstructed. Malformed or truncated structures are reported as a damaged class-file candidate. JSON/HTML reports and the WPF structure panel expose the parsed metadata, instruction listing, blocks and call-site hints.
 
 ### CPython .pyc header and code-object inspection
 
@@ -118,6 +118,7 @@ C#/.NET остаётся основой настольного приложен�
 - **Network monitor** — DNS, соединения, адреса и доступные метаданные сетевого трафика.
 - **AI assistant** — объяснение результатов с привязкой к конкретным доказательствам.
 - **Call graph** — полноценный interprocedural граф для .NET и native кода; сейчас есть ограниченная карта call-ссылок из декодированных native-диапазонов.
+- **Bytecode CFG** — JVM per-method basic blocks and call-site hints are available; Python CFG currently targets CPython 3.11. Cross-method call resolution and data-flow are still future work.
 
 ## Поток первичного анализа
 

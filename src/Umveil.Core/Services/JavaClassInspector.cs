@@ -99,8 +99,11 @@ public static class JavaClassInspector
 
             var notes = new List<string>();
             var attributes = new List<JavaAttributeInfo>();
-            var fields = ReadMembers(reader, pool, "Field", false, attributes, notes);
-            var methods = ReadMembers(reader, pool, "Method", true, attributes, notes);
+            var instructions = new List<JavaInstructionInfo>();
+            var basicBlocks = new List<JavaBasicBlockInfo>();
+            var callSites = new List<JavaCallSiteInfo>();
+            var fields = ReadMembers(reader, pool, "Field", false, attributes, notes, instructions, basicBlocks, callSites);
+            var methods = ReadMembers(reader, pool, "Method", true, attributes, notes, instructions, basicBlocks, callSites);
             string? sourceFile = ReadClassAttributes(reader, pool, attributes, notes);
             if (reader.Position != fileSize)
                 notes.Add($"The class file has {fileSize - reader.Position:N0} trailing byte(s) after the declared class structure.");
@@ -134,13 +137,13 @@ public static class JavaClassInspector
                 notes.Add($"Attribute display is capped at {MaximumDisplayedAttributes} entries.");
 
             notes.Add("Class metadata and bytecode were inspected as data only; no JVM class was loaded or executed.");
-            notes.Add("Bytecode instruction counts are structural counts. No verifier, control-flow analysis or Java source reconstruction is performed.");
+            notes.Add("Bytecode listings and basic blocks are bounded static interpretations. No JVM verifier, full call graph or Java/Kotlin source reconstruction is performed.");
 
             return new JavaClassMetadata(
                 minor, major, FormatClassAccess(accessFlags), className, superName,
                 interfaces, fields, methods,
                 tagCounts.Select(pair => new JavaConstantPoolTagCount(pair.Key, pair.Value)).ToArray(),
-                displayedPool, attributes, sourceFile, notes);
+                displayedPool, attributes, sourceFile, notes, instructions, basicBlocks, callSites);
         }
         catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException or OverflowException or DecoderFallbackException or ArgumentOutOfRangeException)
         {
@@ -150,7 +153,10 @@ public static class JavaClassInspector
 
     private static List<JavaMemberInfo> ReadMembers(
         ClassReader reader, CpEntry[] pool, string scope, bool isMethod,
-        List<JavaAttributeInfo> attributes, List<string> notes)
+        List<JavaAttributeInfo> attributes, List<string> notes,
+        List<JavaInstructionInfo> instructions,
+        List<JavaBasicBlockInfo> basicBlocks,
+        List<JavaCallSiteInfo> callSites)
     {
         ushort count = reader.ReadU2();
         var members = new List<JavaMemberInfo>(Math.Min(count, (ushort)MaximumDisplayedMembers));
@@ -179,8 +185,33 @@ public static class JavaClassInspector
                     byte[] code = reader.ReadBytes((int)rawCodeLength);
                     codeLength = (int)rawCodeLength;
                     instructionCount = CountInstructions(code);
+                    if (isMethod && code.Length <= JavaBytecodeFlowAnalyzer.MaximumMethodBytes &&
+                        (instructions.Count < 16384 || basicBlocks.Count < 4096 || callSites.Count < 2048))
+                    {
+                        JavaCodeFlowResult flow = JavaBytecodeFlowAnalyzer.Inspect(
+                            code, name, descriptor, index => ResolveInvocation(pool, index));
+                        if (flow.InstructionCount != instructionCount)
+                            throw new InvalidDataException("JVM bytecode instruction walker disagrees with structural count.");
+                        int instructionBudget = Math.Max(0, 16384 - instructions.Count);
+                        int blockBudget = Math.Max(0, 4096 - basicBlocks.Count);
+                        int callBudget = Math.Max(0, 2048 - callSites.Count);
+                        instructions.AddRange(flow.Instructions.Take(instructionBudget));
+                        basicBlocks.AddRange(flow.BasicBlocks.Take(blockBudget));
+                        callSites.AddRange(flow.CallSites.Take(callBudget));
+                        notes.AddRange(flow.Notes);
+                        if (flow.Instructions.Count > instructionBudget ||
+                            flow.BasicBlocks.Count > blockBudget ||
+                            flow.CallSites.Count > callBudget)
+                            notes.Add("Java bytecode flow display reached a global per-class record limit.");
+                    }
+                    else
+                    {
+                        notes.Add($"Method {name}: bytecode flow detail omitted because the method or class display limit was reached.");
+                    }
                     ushort exceptionCount = reader.ReadU2();
                     reader.Skip(checked((long)exceptionCount * 8));
+                    if (exceptionCount > 0)
+                        notes.Add($"Method {name}: {exceptionCount} exception handler(s) were bounds-checked but are not yet represented as CFG edges.");
                     ushort nestedCount = reader.ReadU2();
                     if (nestedCount > 4096)
                         throw new InvalidDataException("Too many nested Code attributes.");
@@ -312,6 +343,32 @@ public static class JavaClassInspector
         return pool[index].Text ?? string.Empty;
     }
 
+    private static string? ResolveInvocation(CpEntry[] pool, ushort index)
+    {
+        if (index == 0 || index >= pool.Length)
+            return null;
+
+        CpEntry reference = pool[index];
+        if (reference.Tag is 10 or 11)
+        {
+            string className = ResolveClass(pool, reference.A);
+            RequireTag(pool, reference.B, 12);
+            CpEntry nameAndType = pool[reference.B];
+            string kind = reference.Tag == 10 ? "Methodref" : "InterfaceMethodref";
+            return $"{kind} {className}.{ResolveUtf8(pool, nameAndType.A)}{ResolveUtf8(pool, nameAndType.B)}";
+        }
+
+        if (reference.Tag == 18)
+        {
+            RequireTag(pool, reference.B, 12);
+            CpEntry nameAndType = pool[reference.B];
+            return $"invokedynamic {ResolveUtf8(pool, nameAndType.A)}{ResolveUtf8(pool, nameAndType.B)}";
+        }
+
+        throw new InvalidDataException($"Invalid constant-pool entry #{index} for a JVM invocation.");
+
+    }
+
     private static string DecodeModifiedUtf8(byte[] bytes)
     {
         var chars = new StringBuilder(bytes.Length);
@@ -372,12 +429,17 @@ public static class JavaClassInspector
             if (op == 0xAA) // tableswitch
             {
                 int padding = (4 - (offset & 3)) & 3;
-                offset = checked(offset + padding);
+                for (int pad = 0; pad < padding; pad++)
+                {
+                    EnsureCode(code, offset, 1);
+                    if (code[offset++] != 0)
+                        throw new InvalidDataException("JVM switch padding bytes must be zero.");
+                }
                 EnsureCode(code, offset, 12);
                 int low = ReadI4(code, offset + 4);
                 int high = ReadI4(code, offset + 8);
                 long entries = (long)high - low + 1;
-                if (entries < 0 || entries > 16384) throw new InvalidDataException("Invalid tableswitch bounds.");
+                if (entries < 1 || entries > 16384) throw new InvalidDataException("Invalid tableswitch bounds.");
                 offset = checked(offset + 12 + (int)entries * 4);
                 EnsureCode(code, offset, 0);
                 continue;
@@ -397,6 +459,9 @@ public static class JavaClassInspector
             {
                 EnsureCode(code, offset, 1);
                 byte modified = code[offset];
+                if (!((modified >= 0x15 && modified <= 0x19) ||
+                      (modified >= 0x36 && modified <= 0x3A) || modified == 0x84 || modified == 0xA9))
+                    throw new InvalidDataException("Invalid opcode after JVM wide prefix.");
                 fixedOperands = modified == 0x84 ? 5 : 3;
             }
             else if (op > 0xC9 || op == 0xCA)

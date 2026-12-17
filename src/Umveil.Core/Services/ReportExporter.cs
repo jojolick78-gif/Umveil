@@ -172,6 +172,21 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td><code>{E(item.Name)}</code></td><td><code>{E(item.Descriptor)}</code></td><td>{E(item.AccessFlags)}</td><td>{item.CodeLength?.ToString() ?? "—"}</td><td>{item.MaxStack?.ToString() ?? "—"}</td><td>{item.MaxLocals?.ToString() ?? "—"}</td><td>{item.InstructionCount?.ToString() ?? "—"}</td><td>{item.AttributeCount}</td></tr>");
             html.AppendLine("</tbody></table>");
 
+            html.AppendLine("<h2>Java bytecode instructions</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Offset</th><th>Size</th><th>Opcode</th><th>Operand</th><th>Branch targets</th></tr></thead><tbody>");
+            foreach (JavaInstructionInfo item in javaClass.Instructions)
+                html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.Offset}</td><td>{item.Size}</td><td><code>{E(item.Opcode)}</code></td><td><code>{E(item.Operand)}</code></td><td>{E(item.BranchTargets)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Java basic blocks</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Block</th><th>Start</th><th>End (exclusive)</th><th>Terminator</th><th>Successors</th></tr></thead><tbody>");
+            foreach (JavaBasicBlockInfo item in javaClass.BasicBlocks)
+                html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.BlockIndex}</td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td><code>{E(item.Terminator)}</code></td><td>{E(item.Successors)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Java call-site hints</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Offset</th><th>Opcode</th><th>Target</th><th>Evidence / limitation</th></tr></thead><tbody>");
+            foreach (JavaCallSiteInfo item in javaClass.CallSites)
+                html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{E(item.Target)}</td><td>{E(item.Evidence)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
             html.AppendLine("<h2>Java constant pool</h2><table><thead><tr><th>Index</th><th>Tag</th><th>Value</th></tr></thead><tbody>");
             foreach (JavaConstantPoolInfo item in javaClass.ConstantPool)
                 html.AppendLine($"<tr><td>{item.Index}</td><td>{E(item.Tag)}</td><td><code>{E(item.Value)}</code></td></tr>");
