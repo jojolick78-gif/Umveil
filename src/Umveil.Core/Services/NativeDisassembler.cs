@@ -15,7 +15,8 @@ public sealed class NativeDisassembler
 {
     private const long MaximumInputBytes = 128L * 1024 * 1024;
     private const int MaximumSections = 96;
-    private const int MaximumTargets = 12;
+    private const int MaximumTargets = 64;
+    private const int MaximumRuntimeFunctionRecords = 16_384;
     private const int MaximumBytesPerTarget = 0x800;
     private const int MaximumInstructionsPerTarget = 512;
     private const int MaximumCallReferences = 2048;
@@ -31,9 +32,11 @@ public sealed class NativeDisassembler
         int Bitness,
         ulong ImageBase,
         uint EntryPointRva,
+        uint ExceptionDirectoryRva,
+        uint ExceptionDirectorySize,
         IReadOnlyList<Section> Sections);
 
-    private sealed record Target(string Name, uint Rva);
+    private sealed record Target(string Name, uint Rva, uint? EndRva = null);
 
     public Task<string> DisassembleAsync(
         string path,
@@ -132,6 +135,20 @@ public sealed class NativeDisassembler
             ? ReadUInt64(image, optionalStart + 24)
             : ReadUInt32(image, optionalStart + 28);
 
+        uint exceptionDirectoryRva = 0;
+        uint exceptionDirectorySize = 0;
+        int numberOfDirectoriesOffset = bitness == 64 ? 108 : 92;
+        int dataDirectoryOffset = bitness == 64 ? 112 : 96;
+        if (optionalSize >= numberOfDirectoriesOffset + 4)
+        {
+            uint directoryCount = ReadUInt32(image, optionalStart + numberOfDirectoriesOffset);
+            if (directoryCount > 3 && optionalSize >= dataDirectoryOffset + 4 * 8)
+            {
+                exceptionDirectoryRva = ReadUInt32(image, optionalStart + dataDirectoryOffset + 3 * 8);
+                exceptionDirectorySize = ReadUInt32(image, optionalStart + dataDirectoryOffset + 3 * 8 + 4);
+            }
+        }
+
         int sectionTable = optionalStart + optionalSize;
         var sections = new List<Section>(sectionCount);
         for (int index = 0; index < sectionCount; index++)
@@ -148,7 +165,8 @@ public sealed class NativeDisassembler
                 ReadUInt32(image, offset + 36)));
         }
 
-        return new PeImage(bitness, imageBase, entryPointRva, sections);
+        return new PeImage(bitness, imageBase, entryPointRva,
+            exceptionDirectoryRva, exceptionDirectorySize, sections);
     }
 
     private static string BuildDisassembly(
@@ -159,9 +177,15 @@ public sealed class NativeDisassembler
     {
         var targets = new List<Target>();
         var seenRvas = new HashSet<uint>();
+        var builder = new StringBuilder();
 
         if (pe.EntryPointRva != 0)
             AddTarget(targets, seenRvas, new Target("PE entry point", pe.EntryPointRva));
+
+        int runtimeFunctionsAdded = AddX64RuntimeFunctionTargets(
+            image, pe, targets, seenRvas, builder, cancellationToken);
+        if (runtimeFunctionsAdded > 0)
+            builder.AppendLine($"x64 exception directory: {runtimeFunctionsAdded} bounded RUNTIME_FUNCTION entry point(s) added.");
 
         foreach (PeExportInfo export in analysis.Exports
                      .Where(item => item.AddressRva != 0 && string.IsNullOrWhiteSpace(item.Forwarder))
@@ -177,7 +201,6 @@ public sealed class NativeDisassembler
             throw new InvalidDataException(
                 "The PE contains no entry point or exported functions to disassemble.");
 
-        var builder = new StringBuilder();
         builder.AppendLine("UMVEIL / NATIVE DISASSEMBLY");
         builder.AppendLine($"Architecture: x{pe.Bitness}");
         builder.AppendLine($"Image base: 0x{pe.ImageBase:X}");
@@ -196,7 +219,7 @@ public sealed class NativeDisassembler
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!TryGetExecutableBytes(image, pe, target.Rva, out byte[] code))
+            if (!TryGetExecutableBytes(image, pe, target, out byte[] code))
             {
                 builder.AppendLine($"[{target.Name}] RVA 0x{target.Rva:X8}: no file-backed executable section; skipped.");
                 builder.AppendLine();
@@ -216,6 +239,8 @@ public sealed class NativeDisassembler
 
             builder.AppendLine($"[{target.Name}]");
             builder.AppendLine($"RVA 0x{target.Rva:X8}  |  VA 0x{ip:X}");
+            if (target.EndRva is uint functionEnd)
+                builder.AppendLine($"Function range: [0x{target.Rva:X8}, 0x{functionEnd:X8}) (bounded by x64 unwind metadata)");
             builder.AppendLine("ADDRESS           BYTES                 INSTRUCTION");
 
             var decodedInstructions = new List<DecodedNativeInstruction>(MaximumInstructionsPerTarget);
@@ -487,17 +512,138 @@ public sealed class NativeDisassembler
 
     private static void AddTarget(List<Target> targets, HashSet<uint> seen, Target target)
     {
+        int existingIndex = targets.FindIndex(item => item.Rva == target.Rva);
+        if (existingIndex >= 0)
+        {
+            Target existing = targets[existingIndex];
+            if (target.EndRva is uint endRva && existing.EndRva is null && endRva > existing.Rva)
+            {
+                string combinedName = target.Name == existing.Name
+                    ? existing.Name
+                    : $"{target.Name} ({existing.Name})";
+                targets[existingIndex] = existing with { Name = combinedName, EndRva = endRva };
+            }
+            return;
+        }
+
         if (targets.Count < MaximumTargets && seen.Add(target.Rva))
             targets.Add(target);
+    }
+
+    private static int AddX64RuntimeFunctionTargets(
+        byte[] image,
+        PeImage pe,
+        List<Target> targets,
+        HashSet<uint> seenRvas,
+        StringBuilder output,
+        CancellationToken cancellationToken)
+    {
+        if (pe.Bitness != 64 || pe.ExceptionDirectoryRva == 0 || pe.ExceptionDirectorySize < 12)
+            return 0;
+
+        if (pe.ExceptionDirectorySize % 12 != 0)
+            output.AppendLine("WARNING: x64 exception-directory size is not a multiple of the 12-byte RUNTIME_FUNCTION record size.");
+
+        if (!TryMapRvaRange(image, pe, pe.ExceptionDirectoryRva, pe.ExceptionDirectorySize, out int tableOffset))
+        {
+            output.AppendLine("WARNING: x64 exception directory does not map to a complete file-backed PE section; runtime function discovery was skipped.");
+            return 0;
+        }
+
+        ulong declaredCount = pe.ExceptionDirectorySize / 12;
+        int scanCount = (int)Math.Min(declaredCount, (ulong)MaximumRuntimeFunctionRecords);
+        if ((ulong)scanCount < declaredCount)
+            output.AppendLine($"WARNING: x64 runtime function scan capped at {scanCount} of {declaredCount} directory entries.");
+
+        int added = 0;
+        for (int index = 0; index < scanCount && targets.Count < MaximumTargets; index++)
+        {
+            if ((index & 0xFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+
+            int recordOffset = checked(tableOffset + index * 12);
+            uint beginRva = ReadUInt32(image, recordOffset);
+            uint endRva = ReadUInt32(image, recordOffset + 4);
+            uint unwindInfoRva = ReadUInt32(image, recordOffset + 8);
+
+            if (beginRva == 0 || endRva <= beginRva || unwindInfoRva == 0 ||
+                (unwindInfoRva & 3) != 0 ||
+                !IsExecutableFunctionRange(pe, beginRva, endRva) ||
+                !TryMapRvaRange(image, pe, unwindInfoRva, 4, out _))
+            {
+                continue;
+            }
+
+            int before = targets.Count;
+            AddTarget(targets, seenRvas,
+                new Target($"x64 runtime function RVA 0x{beginRva:X8}", beginRva, endRva));
+            if (targets.Count > before)
+                added++;
+        }
+
+        if (targets.Count >= MaximumTargets && declaredCount > (ulong)added)
+            output.AppendLine($"NOTE: native analysis reached the {MaximumTargets}-target cap while discovering x64 runtime functions and exports.");
+
+        return added;
+    }
+
+    private static bool IsExecutableFunctionRange(PeImage pe, uint beginRva, uint endRva)
+    {
+        foreach (Section section in pe.Sections)
+        {
+            if ((section.Characteristics & ImageScnMemExecute) == 0 ||
+                beginRva < section.VirtualAddress)
+                continue;
+
+            ulong delta = (ulong)beginRva - section.VirtualAddress;
+            ulong virtualLength = section.RawSize == 0
+                ? 0
+                : (section.VirtualAddress == 0 ? section.RawSize : section.RawSize);
+            // Prefer the declared virtual extent when available; the raw extent must also
+            // contain all bytes before the disassembler can read the function.
+            if (delta >= virtualLength || endRva <= beginRva)
+                continue;
+
+            ulong functionLength = (ulong)endRva - beginRva;
+            if (functionLength <= virtualLength - delta &&
+                functionLength <= (ulong)section.RawSize - delta)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool TryMapRvaRange(
+        byte[] image, PeImage pe, uint rva, uint size, out int fileOffset)
+    {
+        fileOffset = 0;
+        foreach (Section section in pe.Sections)
+        {
+            if (rva < section.VirtualAddress)
+                continue;
+
+            ulong delta = (ulong)rva - section.VirtualAddress;
+            if (delta > section.RawSize || size > (ulong)section.RawSize - delta)
+                continue;
+
+            ulong offset = (ulong)section.RawPointer + delta;
+            if (offset > (ulong)image.Length || size > (ulong)image.Length - offset)
+                return false;
+
+            fileOffset = checked((int)offset);
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryGetExecutableBytes(
         byte[] image,
         PeImage pe,
-        uint rva,
+        Target target,
         out byte[] code)
     {
         code = Array.Empty<byte>();
+        uint rva = target.Rva;
 
         foreach (Section section in pe.Sections)
         {
@@ -517,9 +663,15 @@ public sealed class NativeDisassembler
 
             ulong availableInSection = section.RawSize - delta;
             ulong availableInFile = (ulong)image.Length - fileOffset;
+            ulong availableInFunction = target.EndRva is uint functionEnd && functionEnd > rva
+                ? (ulong)functionEnd - rva
+                : ulong.MaxValue;
+            if (target.EndRva is uint invalidEnd && invalidEnd <= rva)
+                return false;
+
             int length = (int)Math.Min(
                 (ulong)MaximumBytesPerTarget,
-                Math.Min(availableInSection, availableInFile));
+                Math.Min(availableInFunction, Math.Min(availableInSection, availableInFile)));
 
             if (length <= 0)
                 return false;

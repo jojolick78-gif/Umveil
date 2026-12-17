@@ -199,6 +199,18 @@ internal static class Program
                     nativeListing.Contains("return; // return-value register is not inferred", StringComparison.Ordinal),
                 "Native C-like pseudocode did not render the expected x64 operations, branch, call and return.");
 
+            string runtimeFunctionPath = Path.Combine(tempDirectory, "runtime-functions.exe");
+            byte[] runtimeFunctionImage = BuildNativePeRuntimeFunctionSample();
+            await File.WriteAllBytesAsync(runtimeFunctionPath, runtimeFunctionImage);
+            var runtimeFunctionResult = await analyzer.AnalyzeAsync(runtimeFunctionPath);
+            string runtimeFunctionListing = await new NativeDisassembler().DisassembleAsync(
+                runtimeFunctionPath, runtimeFunctionResult);
+            Require(runtimeFunctionListing.Contains("x64 exception directory: 2 bounded RUNTIME_FUNCTION", StringComparison.Ordinal) &&
+                    runtimeFunctionListing.Contains("Function range: [0x00001040, 0x00001046)", StringComparison.Ordinal) &&
+                    runtimeFunctionListing.Contains("Function range: [0x00001080, 0x00001083)", StringComparison.Ordinal) &&
+                    runtimeFunctionListing.Contains("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]", StringComparison.Ordinal),
+                "x64 .pdata runtime function discovery or per-function byte-range bounds were not applied.");
+
             string rwxPath = Path.Combine(tempDirectory, "rwx-section.exe");
             byte[] rwxImage = BuildNativePeCodeSample();
             WriteUInt32(rwxImage, 0x188 + 36, 0xE0000020);
@@ -1423,6 +1435,43 @@ internal static class Program
         bytes[0x211] = 0xC3;
         bytes[0x214] = 0xC3;
         bytes[0x220] = 0xC3;
+        return bytes;
+    }
+
+    private static byte[] BuildNativePeRuntimeFunctionSample()
+    {
+        byte[] bytes = BuildNativePeCodeSample();
+        Array.Resize(ref bytes, 0x500);
+        WriteUInt16(bytes, 0x86, 2);
+
+        // IMAGE_DIRECTORY_ENTRY_EXCEPTION (index 3) -> .pdata / RVA 0x2000.
+        WriteUInt32(bytes, 0x98 + 112 + 3 * 8, 0x2000);
+        WriteUInt32(bytes, 0x98 + 112 + 3 * 8 + 4, 24);
+
+        const int pdata = 0x188 + 40;
+        WriteAscii(bytes, pdata, ".pdata");
+        WriteUInt32(bytes, pdata + 8, 0x100);
+        WriteUInt32(bytes, pdata + 12, 0x2000);
+        WriteUInt32(bytes, pdata + 16, 0x100);
+        WriteUInt32(bytes, pdata + 20, 0x300);
+        WriteUInt32(bytes, pdata + 36, 0x40000040);
+
+        // Two bounded x64 RUNTIME_FUNCTION records: BeginAddress, EndAddress, UnwindInfoAddress.
+        WriteUInt32(bytes, 0x300, 0x1040);
+        WriteUInt32(bytes, 0x304, 0x1046);
+        WriteUInt32(bytes, 0x308, 0x2020);
+        WriteUInt32(bytes, 0x30C, 0x1080);
+        WriteUInt32(bytes, 0x310, 0x1083);
+        WriteUInt32(bytes, 0x314, 0x2028);
+
+        // Small UNWIND_INFO headers (version 1, no unwind codes).
+        bytes[0x320] = 1;
+        bytes[0x328] = 1;
+
+        // Private functions which are not exported: mov eax, 42; ret / xor eax, eax; ret.
+        bytes[0x240] = 0xB8; bytes[0x241] = 0x2A;
+        bytes[0x242] = 0; bytes[0x243] = 0; bytes[0x244] = 0; bytes[0x245] = 0xC3;
+        bytes[0x280] = 0x31; bytes[0x281] = 0xC0; bytes[0x282] = 0xC3;
         return bytes;
     }
 
