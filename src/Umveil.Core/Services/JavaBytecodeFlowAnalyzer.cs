@@ -77,7 +77,11 @@ public static class JavaBytecodeFlowAnalyzer
             if (opcode == 0xAA || opcode == 0xAB)
             {
                 while ((position & 3) != 0)
-                    Require(code, position++, 0);
+                {
+                    Require(code, position, 1);
+                    if (code[position++] != 0)
+                        throw new InvalidDataException("JVM switch padding bytes must be zero.");
+                }
 
                 int defaultOffset = ReadI4(code, position);
                 position += 4;
@@ -89,7 +93,7 @@ public static class JavaBytecodeFlowAnalyzer
                     int high = ReadI4(code, position + 4);
                     position += 8;
                     long count = (long)high - low + 1;
-                    if (count < 0 || count > MaximumSwitchEntries)
+                    if (count < 1 || count > MaximumSwitchEntries)
                         throw new InvalidDataException("JVM tableswitch has invalid or excessive case bounds.");
                     var cases = new List<string>((int)count);
                     for (int item = 0; item < count; item++)
