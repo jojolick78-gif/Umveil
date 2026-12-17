@@ -1,0 +1,471 @@
+using System.Security.Cryptography;
+using System.Text;
+using Iced.Intel;
+using Umveil.Core.Models;
+
+namespace Umveil.Core.Services;
+
+/// <summary>
+/// Bounded entry-point disassembly for little-endian x86/x64 ELF and thin Mach-O images.
+/// This is a linear instruction preview, not a complete native decompiler or CFG recovery.
+/// The input is never loaded as an executable.
+/// </summary>
+public sealed class PortableNativeDisassembler
+{
+    private const long MaximumInputBytes = 128L * 1024 * 1024;
+    private const int MaximumProgramHeaders = 1024;
+    private const int MaximumLoadCommands = 4096;
+    private const int MaximumLoadCommandBytes = 16 * 1024 * 1024;
+    private const int MaximumSingleCommandBytes = 1024 * 1024;
+    private const int MaximumBytes = 4096;
+    private const int MaximumInstructions = 512;
+    private const uint PtLoad = 1;
+    private const uint PfExecute = 1;
+    private const uint LcSegment = 1;
+    private const uint LcSegment64 = 0x19;
+    private const uint LcMain = 0x80000028;
+    private const uint VmProtExecute = 4;
+
+    private sealed record ExecutableRange(ulong VirtualAddress, ulong FileOffset, ulong FileSize);
+
+    public static bool CanDisassemble(AnalysisResult analysis)
+    {
+        ArgumentNullException.ThrowIfNull(analysis);
+
+        if (analysis.Elf is { } elf)
+        {
+            return elf.Architecture is "x86 (32-bit)" or "x64 (64-bit)" &&
+                   IsHexAddress(elf.EntryPoint);
+        }
+
+        if (analysis.MachO is { IsUniversal: false } machO)
+        {
+            return machO.Architecture is "x86" or "x86_64" &&
+                   IsHexAddress(machO.EntryPoint);
+        }
+
+        return false;
+    }
+
+    public Task<string> DisassembleAsync(
+        string path,
+        AnalysisResult analysis,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(analysis);
+        if (!CanDisassemble(analysis))
+            throw new InvalidOperationException(
+                "Entry-point disassembly is available only for supported x86/x64 ELF and thin Mach-O images.");
+
+        if (string.IsNullOrWhiteSpace(path))
+            throw new ArgumentException("File path was not specified.", nameof(path));
+
+        string fullPath = Path.GetFullPath(path);
+        var info = new FileInfo(fullPath);
+        if (!info.Exists)
+            throw new FileNotFoundException("File was not found.", fullPath);
+        if (info.Length == 0 || info.Length > MaximumInputBytes)
+            throw new InvalidDataException(
+                $"File size must be between 1 byte and {MaximumInputBytes / 1024 / 1024} MiB.");
+
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] image = File.ReadAllBytes(fullPath);
+            VerifyHash(image, analysis.Sha256);
+
+            (int bitness, bool bigEndian, ulong entryPoint, ExecutableRange range, string format) =
+                analysis.Elf is not null
+                    ? ResolveElfEntry(image)
+                    : ResolveMachOEntry(image);
+
+            if (bigEndian)
+                throw new InvalidDataException("Big-endian x86/x64 executable images are not supported by the instruction decoder.");
+
+            if (!TryGetEntryCode(image, range, entryPoint, out byte[] code, out ulong fileOffset))
+                throw new InvalidDataException("The entry point does not map to bounded file-backed executable bytes.");
+
+            return Decode(code, bitness, entryPoint, fileOffset, format, cancellationToken);
+        }, cancellationToken);
+    }
+
+    private static (int Bitness, bool BigEndian, ulong EntryPoint, ExecutableRange Range, string Format)
+        ResolveElfEntry(byte[] image)
+    {
+        if (image.Length < 64 || image[0] != 0x7F || image[1] != (byte)'E' ||
+            image[2] != (byte)'L' || image[3] != (byte)'F')
+            throw new InvalidDataException("A valid ELF header is missing.");
+
+        int elfClass = image[4];
+        int data = image[5];
+        bool is64 = elfClass == 2;
+        bool bigEndian = data == 2;
+        if (elfClass is not (1 or 2) || data is not (1 or 2) || image[6] != 1)
+            throw new InvalidDataException("The ELF class, byte order or version is invalid.");
+
+        bool littleEndian = !bigEndian;
+        ushort machine = ReadU16(image, 18, littleEndian);
+        int bitness = machine switch
+        {
+            3 when !is64 => 32,
+            62 when is64 => 64,
+            _ => throw new InvalidDataException("The ELF machine type is not a supported x86/x64 target.")
+        };
+
+        ulong entryPoint = is64
+            ? ReadU64(image, 24, littleEndian)
+            : ReadU32(image, 24, littleEndian);
+        ulong tableOffset = is64
+            ? ReadU64(image, 32, littleEndian)
+            : ReadU32(image, 28, littleEndian);
+        ushort entrySize = ReadU16(image, is64 ? 54 : 42, littleEndian);
+        ushort count = ReadU16(image, is64 ? 56 : 44, littleEndian);
+        int minimumEntrySize = is64 ? 56 : 32;
+
+        if (entryPoint == 0 || count == 0 || count > MaximumProgramHeaders ||
+            entrySize < minimumEntrySize ||
+            !RangeInside(tableOffset, (ulong)entrySize * count, (ulong)image.Length))
+            throw new InvalidDataException("The ELF entry point or program-header table is unavailable or exceeds parser limits.");
+
+        ExecutableRange? match = null;
+        for (int index = 0; index < count; index++)
+        {
+            int offset = checked((int)(tableOffset + (ulong)index * entrySize));
+            uint type = ReadU32(image, offset, littleEndian);
+            uint flags;
+            ulong fileOffset;
+            ulong virtualAddress;
+            ulong fileSize;
+
+            if (is64)
+            {
+                flags = ReadU32(image, offset + 4, littleEndian);
+                fileOffset = ReadU64(image, offset + 8, littleEndian);
+                virtualAddress = ReadU64(image, offset + 16, littleEndian);
+                fileSize = ReadU64(image, offset + 32, littleEndian);
+            }
+            else
+            {
+                fileOffset = ReadU32(image, offset + 4, littleEndian);
+                virtualAddress = ReadU32(image, offset + 8, littleEndian);
+                fileSize = ReadU32(image, offset + 16, littleEndian);
+                flags = ReadU32(image, offset + 24, littleEndian);
+            }
+
+            if (type != PtLoad || (flags & PfExecute) == 0 ||
+                fileSize == 0 || !RangeInside(fileOffset, fileSize, (ulong)image.Length) ||
+                entryPoint < virtualAddress)
+                continue;
+
+            ulong delta = entryPoint - virtualAddress;
+            if (delta >= fileSize || fileOffset > ulong.MaxValue - delta)
+                continue;
+
+            if (match is not null)
+                throw new InvalidDataException("The ELF entry point maps to more than one executable load segment.");
+
+            match = new ExecutableRange(virtualAddress, fileOffset, fileSize);
+        }
+
+        return (bitness, bigEndian, entryPoint,
+            match ?? throw new InvalidDataException("The ELF entry point is not inside a file-backed executable PT_LOAD segment."),
+            "ELF");
+    }
+
+    private static (int Bitness, bool BigEndian, ulong EntryPoint, ExecutableRange Range, string Format)
+        ResolveMachOEntry(byte[] image)
+    {
+        if (image.Length < 32)
+            throw new InvalidDataException("The Mach-O header is truncated.");
+
+        bool is64;
+        bool bigEndian;
+        if (image.AsSpan(0, 4).SequenceEqual([0xCF, 0xFA, 0xED, 0xFE]))
+        {
+            is64 = true;
+            bigEndian = false;
+        }
+        else if (image.AsSpan(0, 4).SequenceEqual([0xCE, 0xFA, 0xED, 0xFE]))
+        {
+            is64 = false;
+            bigEndian = false;
+        }
+        else if (image.AsSpan(0, 4).SequenceEqual([0xFE, 0xED, 0xFA, 0xCF]))
+        {
+            is64 = true;
+            bigEndian = true;
+        }
+        else if (image.AsSpan(0, 4).SequenceEqual([0xFE, 0xED, 0xFA, 0xCE]))
+        {
+            is64 = false;
+            bigEndian = true;
+        }
+        else
+        {
+            throw new InvalidDataException("A thin Mach-O header is required; fat/universal images are not yet disassembled.");
+        }
+
+        bool littleEndian = !bigEndian;
+        uint cpuType = ReadU32(image, 4, littleEndian);
+        int bitness = cpuType switch
+        {
+            7 when !is64 => 32,
+            0x01000007 when is64 => 64,
+            _ => throw new InvalidDataException("The Mach-O CPU type is not a supported x86/x64 target.")
+        };
+
+        int headerSize = is64 ? 32 : 28;
+        uint commandCount = ReadU32(image, 16, littleEndian);
+        uint commandBytes = ReadU32(image, 20, littleEndian);
+        if (commandCount > MaximumLoadCommands || commandBytes > MaximumLoadCommandBytes ||
+            !RangeInside((ulong)headerSize, commandBytes, (ulong)image.Length))
+            throw new InvalidDataException("The Mach-O load-command area exceeds its bounds or configured limits.");
+
+        var executableSegments = new List<ExecutableRange>();
+        ulong? entryFileOffset = null;
+        ulong cursor = (ulong)headerSize;
+        ulong remaining = commandBytes;
+
+        for (uint index = 0; index < commandCount; index++)
+        {
+            if (remaining < 8)
+                throw new InvalidDataException("A Mach-O load command is truncated.");
+
+            int offset = checked((int)cursor);
+            uint command = ReadU32(image, offset, littleEndian);
+            uint size = ReadU32(image, offset + 4, littleEndian);
+            if (size < 8 || (size & 3) != 0 || size > remaining ||
+                size > MaximumSingleCommandBytes)
+                throw new InvalidDataException($"Mach-O load command {index} has an invalid size.");
+
+            if (command == (is64 ? LcSegment64 : LcSegment))
+            {
+                int minimum = is64 ? 72 : 56;
+                if (size < minimum)
+                    throw new InvalidDataException("A Mach-O segment command is shorter than its required structure.");
+
+                uint initialProtection;
+                ulong virtualAddress;
+                ulong fileOffset;
+                ulong fileSize;
+                if (is64)
+                {
+                    virtualAddress = ReadU64(image, offset + 24, littleEndian);
+                    fileOffset = ReadU64(image, offset + 40, littleEndian);
+                    fileSize = ReadU64(image, offset + 48, littleEndian);
+                    initialProtection = ReadU32(image, offset + 60, littleEndian);
+                }
+                else
+                {
+                    virtualAddress = ReadU32(image, offset + 24, littleEndian);
+                    fileOffset = ReadU32(image, offset + 32, littleEndian);
+                    fileSize = ReadU32(image, offset + 36, littleEndian);
+                    initialProtection = ReadU32(image, offset + 44, littleEndian);
+                }
+
+                if ((initialProtection & VmProtExecute) != 0 &&
+                    fileSize > 0 && RangeInside(fileOffset, fileSize, (ulong)image.Length))
+                    executableSegments.Add(new ExecutableRange(virtualAddress, fileOffset, fileSize));
+            }
+            else if (command == LcMain)
+            {
+                if (size < 24)
+                    throw new InvalidDataException("LC_MAIN is shorter than its required 24-byte structure.");
+                if (entryFileOffset is not null)
+                    throw new InvalidDataException("The Mach-O image contains multiple LC_MAIN commands.");
+                entryFileOffset = ReadU64(image, offset + 8, littleEndian);
+            }
+
+            cursor += size;
+            remaining -= size;
+        }
+
+        if (entryFileOffset is not ulong mainOffset)
+            throw new InvalidDataException("The thin Mach-O image does not contain a usable LC_MAIN entry point.");
+
+        ExecutableRange? matched = null;
+        ulong entryPoint = 0;
+        foreach (ExecutableRange segment in executableSegments)
+        {
+            if (mainOffset < segment.FileOffset)
+                continue;
+            ulong delta = mainOffset - segment.FileOffset;
+            if (delta >= segment.FileSize || segment.VirtualAddress > ulong.MaxValue - delta)
+                continue;
+            if (matched is not null)
+                throw new InvalidDataException("The Mach-O entry point maps to more than one executable segment.");
+            matched = segment;
+            entryPoint = segment.VirtualAddress + delta;
+        }
+
+        return (bitness, bigEndian, entryPoint,
+            matched ?? throw new InvalidDataException("LC_MAIN does not map to file-backed executable segment bytes."),
+            "Mach-O");
+    }
+
+    private static bool TryGetEntryCode(
+        byte[] image,
+        ExecutableRange range,
+        ulong entryPoint,
+        out byte[] code,
+        out ulong fileOffset)
+    {
+        code = Array.Empty<byte>();
+        fileOffset = 0;
+        if (entryPoint < range.VirtualAddress)
+            return false;
+
+        ulong delta = entryPoint - range.VirtualAddress;
+        if (delta >= range.FileSize || range.FileOffset > ulong.MaxValue - delta)
+            return false;
+
+        fileOffset = range.FileOffset + delta;
+        if (!RangeInside(fileOffset, 1, (ulong)image.Length))
+            return false;
+
+        ulong availableSegment = range.FileSize - delta;
+        ulong availableFile = (ulong)image.Length - fileOffset;
+        int length = (int)Math.Min((ulong)MaximumBytes, Math.Min(availableSegment, availableFile));
+        if (length <= 0 || fileOffset > int.MaxValue)
+            return false;
+
+        code = image.AsSpan((int)fileOffset, length).ToArray();
+        return true;
+    }
+
+    private static string Decode(
+        byte[] code,
+        int bitness,
+        ulong entryPoint,
+        ulong fileOffset,
+        string format,
+        CancellationToken cancellationToken)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("UMVEIL / PORTABLE NATIVE DISASSEMBLY");
+        builder.AppendLine($"Format: {format}");
+        builder.AppendLine($"Architecture: x{bitness}");
+        builder.AppendLine($"Entry point: 0x{entryPoint:X}");
+        builder.AppendLine($"File offset: 0x{fileOffset:X}");
+        builder.AppendLine("Mode: bounded linear instruction preview; the file was read only and never executed.");
+        builder.AppendLine("NOTE: This is not source reconstruction. Linear decoding may include embedded data or unreachable bytes.");
+        builder.AppendLine();
+        builder.AppendLine("ADDRESS           FILE OFFSET     BYTES                 INSTRUCTION");
+
+        var formatter = new MasmFormatter();
+        formatter.Options.FirstOperandCharIndex = 10;
+        var output = new StringOutput();
+        var decoder = Iced.Intel.Decoder.Create(bitness, new ByteArrayCodeReader(code));
+        decoder.IP = entryPoint;
+
+        int count = 0;
+        var references = new List<string>();
+        ulong endAddress;
+        try
+        {
+            endAddress = checked(entryPoint + (uint)code.Length);
+        }
+        catch (OverflowException)
+        {
+            throw new InvalidDataException("The decoded virtual-address range overflows.");
+        }
+
+        while (decoder.IP < endAddress && count < MaximumInstructions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Instruction instruction = decoder.Decode();
+            if (instruction.Length <= 0 || instruction.IP < entryPoint)
+                break;
+
+            ulong relative = instruction.IP - entryPoint;
+            if (relative > (ulong)code.Length ||
+                relative + (uint)instruction.Length > (ulong)code.Length)
+                break;
+
+            int byteOffset = (int)relative;
+            string bytes = Convert.ToHexString(code.AsSpan(byteOffset, instruction.Length));
+            formatter.Format(instruction, output);
+            string rendered = output.ToStringAndReset();
+
+            builder.Append(instruction.IP.ToString("X16"));
+            builder.Append("  ");
+            builder.Append((fileOffset + (ulong)byteOffset).ToString("X12"));
+            builder.Append("  ");
+            builder.Append(bytes.PadRight(20));
+            builder.Append("  ");
+            builder.AppendLine(rendered);
+
+            bool directRelative =
+                instruction.Op0Kind is OpKind.NearBranch16 or OpKind.NearBranch32 or OpKind.NearBranch64;
+            bool isCall = instruction.FlowControl is FlowControl.Call or FlowControl.IndirectCall;
+            bool isBranch = instruction.FlowControl is FlowControl.ConditionalBranch or
+                FlowControl.UnconditionalBranch or FlowControl.IndirectBranch;
+
+            if ((isCall || isBranch) && references.Count < 512)
+            {
+                string kind = isCall ? "CALL" : "BRANCH";
+                references.Add(directRelative
+                    ? $"{kind} 0x{instruction.IP:X} -> 0x{instruction.NearBranchTarget:X} ({instruction.FlowControl})"
+                    : $"{kind} 0x{instruction.IP:X} -> indirect target ({instruction.FlowControl})");
+            }
+
+            count++;
+        }
+
+        builder.AppendLine();
+        builder.AppendLine($"Decoded instructions: {count} (limit {MaximumInstructions}); byte window: {code.Length} (limit {MaximumBytes}).");
+        builder.AppendLine("Direct calls and branch references:");
+        if (references.Count == 0)
+            builder.AppendLine("  (none observed in the bounded entry-point window)");
+        else
+            foreach (string reference in references)
+                builder.AppendLine("  " + reference);
+
+        if (count == MaximumInstructions || code.Length == MaximumBytes)
+            builder.AppendLine("NOTE: The instruction or byte-window limit was reached; the remaining executable range was not decoded.");
+
+        return builder.ToString();
+    }
+
+    private static void VerifyHash(byte[] image, string expectedHex)
+    {
+        byte[] expected;
+        try
+        {
+            expected = Convert.FromHexString(expectedHex);
+        }
+        catch (FormatException exception)
+        {
+            throw new InvalidDataException("The SHA-256 value from the analysis result has an invalid format.", exception);
+        }
+
+        byte[] actual = SHA256.HashData(image);
+        if (expected.Length != actual.Length ||
+            !CryptographicOperations.FixedTimeEquals(expected, actual))
+            throw new InvalidDataException("The file changed after initial analysis. Import it again.");
+    }
+
+    private static bool IsHexAddress(string value) =>
+        value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
+        ulong.TryParse(value.AsSpan(2), System.Globalization.NumberStyles.HexNumber,
+            System.Globalization.CultureInfo.InvariantCulture, out ulong address) &&
+        address != 0;
+
+    private static ushort ReadU16(byte[] data, int offset, bool littleEndian) =>
+        littleEndian
+            ? System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset, 2))
+            : System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(offset, 2));
+
+    private static uint ReadU32(byte[] data, int offset, bool littleEndian) =>
+        littleEndian
+            ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset, 4))
+            : System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset, 4));
+
+    private static ulong ReadU64(byte[] data, int offset, bool littleEndian) =>
+        littleEndian
+            ? System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(offset, 8))
+            : System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(offset, 8));
+
+    private static bool RangeInside(ulong offset, ulong size, ulong total) =>
+        offset <= total && size <= total - offset;
+}
