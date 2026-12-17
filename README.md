@@ -1,6 +1,6 @@
 # Umveil
 
-🌐 **Русский** · [English](README.en.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
+🌐 [English](README.en.md) · **Русский** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
 **Umveil** — настольная среда статического анализа программ для Windows. Она исследует PE/ELF/Mach-O, потоково извлекает печатные ASCII-строки и символы ASCII-диапазона, записанные в UTF‑16LE до 50 ГиБ на файл и рассчитывает энтропию Шеннона и распределение байтов. Показывает ход анализа и поддерживает отмену; исследуемые файлы не запускаются.
 
