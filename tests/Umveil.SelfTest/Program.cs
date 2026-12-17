@@ -512,12 +512,16 @@ internal static class Program
                     javaMetadata.Methods.Any(method => method.Name == "callHelper") &&
                     javaMetadata.Methods.Any(method => method.Name == "helper"),
                 "Java class versions, SourceFile or Code attribute instruction count were not decoded.");
+            JavaBasicBlockInfo[] constructorBlocks = javaMetadata.BasicBlocks
+                .Where(block => block.MethodName == "<init>")
+                .OrderBy(block => block.BlockIndex)
+                .ToArray();
             Require(javaMetadata.ConstantPoolTagCounts.Any(item => item.Tag == "Utf8" && item.Count >= 5) &&
                     javaMetadata.Attributes.Any(item => item.Name == "Code" && item.Scope == "Method") &&
                     javaMetadata.Instructions.Any(item => item.Opcode == "return") &&
-                    javaMetadata.BasicBlocks.Count == 3 &&
-                    javaMetadata.BasicBlocks[0].Successors == "1, EXC->2" &&
-                    javaMetadata.BasicBlocks[2].StartOffset == 5 &&
+                    constructorBlocks.Length == 3 &&
+                    constructorBlocks[0].Successors == "1, EXC->2" &&
+                    constructorBlocks[2].StartOffset == 5 &&
                     javaMetadata.ExceptionHandlers.Count == 1 &&
                     javaMetadata.ExceptionHandlers[0].StartOffset == 0 &&
                     javaMetadata.ExceptionHandlers[0].EndOffset == 4 &&
