@@ -182,22 +182,22 @@ public sealed class PortableNativeDisassembler
 
         bool is64;
         bool bigEndian;
-        if (image.AsSpan(0, 4).SequenceEqual([0xCF, 0xFA, 0xED, 0xFE]))
+        if (image.AsSpan(0, 4).SequenceEqual(new byte[] { 0xCF, 0xFA, 0xED, 0xFE }))
         {
             is64 = true;
             bigEndian = false;
         }
-        else if (image.AsSpan(0, 4).SequenceEqual([0xCE, 0xFA, 0xED, 0xFE]))
+        else if (image.AsSpan(0, 4).SequenceEqual(new byte[] { 0xCE, 0xFA, 0xED, 0xFE }))
         {
             is64 = false;
             bigEndian = false;
         }
-        else if (image.AsSpan(0, 4).SequenceEqual([0xFE, 0xED, 0xFA, 0xCF]))
+        else if (image.AsSpan(0, 4).SequenceEqual(new byte[] { 0xFE, 0xED, 0xFA, 0xCF }))
         {
             is64 = true;
             bigEndian = true;
         }
-        else if (image.AsSpan(0, 4).SequenceEqual([0xFE, 0xED, 0xFA, 0xCE]))
+        else if (image.AsSpan(0, 4).SequenceEqual(new byte[] { 0xFE, 0xED, 0xFA, 0xCE }))
         {
             is64 = false;
             bigEndian = true;
