@@ -642,9 +642,9 @@ internal static class Program
                     controlFlow.CallSites[0].TargetHint.Contains("print", StringComparison.Ordinal) &&
                     controlFlow.CallSites[0].Evidence.Contains("not a resolved call edge", StringComparison.Ordinal),
                 "Python call-site name hints were not produced with an explicit uncertainty label.");
-            Require(controlFlow.CodeObjects[0].PseudoCode is { } pythonPseudo &&
-                    pythonPseudo.Contains("goto L14", StringComparison.Ordinal) &&
-                    pythonPseudo.Contains("stack state at this control-flow boundary", StringComparison.Ordinal),
+            Require(controlFlow.CodeObjects[0].PseudoCode is { } flowPythonPseudo &&
+                    flowPythonPseudo.Contains("goto L14", StringComparison.Ordinal) &&
+                    flowPythonPseudo.Contains("stack state at this control-flow boundary", StringComparison.Ordinal),
                 "Python-like pseudocode did not show branch targets and explicitly mark unknown stack state at block boundaries.");
 
             string flowHtml = new ReportExporter().CreateHtml(controlFlowResult);
