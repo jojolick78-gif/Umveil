@@ -151,6 +151,7 @@ public sealed record MachOMetadata(
     IReadOnlyList<MachOLoadCommandInfo> LoadCommands,
     IReadOnlyList<MachOSegmentInfo> Segments,
     IReadOnlyList<MachOSectionInfo> Sections,
+    IReadOnlyList<MachOSymbolInfo> Symbols,
     IReadOnlyList<string> Notes);
 
 public sealed record MachOSliceInfo(
@@ -189,6 +190,14 @@ public sealed record MachOSectionInfo(
     string Size,
     string FileOffset,
     uint Flags);
+
+public sealed record MachOSymbolInfo(
+    string Name,
+    string Type,
+    string Binding,
+    string Section,
+    string Description,
+    string Value);
 
 
 public sealed record JavaClassMetadata(

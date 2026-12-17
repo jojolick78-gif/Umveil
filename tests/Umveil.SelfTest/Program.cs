@@ -336,13 +336,23 @@ internal static class Program
                     command.Summary.Contains("/usr/lib/libSystem.B.dylib", StringComparison.Ordinal)),
                 "Mach-O dylib load-command name was not decoded.");
 
+            Require(machO64.LoadCommands.Any(command => command.Command == "LC_SYMTAB" &&
+                    command.Summary.Contains("1 symbol", StringComparison.Ordinal)) &&
+                    machO64.Symbols.Any(symbol => symbol.Name == "_main" &&
+                        symbol.Type == "Section" && symbol.Binding == "External" &&
+                        symbol.Section == "Section #1" && symbol.Value == "0x0000000100000200"),
+                "Mach-O LC_SYMTAB nlist64 entry or string-table symbol name was not decoded.");
+
             string machO32Path = Path.Combine(tempDirectory, "sample-macho32-big-endian");
             await File.WriteAllBytesAsync(machO32Path, BuildMachO32BigEndianSample());
             var machO32Result = await analyzer.AnalyzeAsync(machO32Path);
             MachOMetadata? machO32 = machO32Result.MachO;
             Require(machO32 is { Class: "Mach-O32", Endianness: "Big-endian", Architecture: "x86" } &&
-                    machO32.Sections.Any(section => section.Name == "__text"),
-                "Mach-O32 big-endian header or section was not decoded.");
+                    machO32.Sections.Any(section => section.Name == "__text") &&
+                    machO32.Symbols.Any(symbol => symbol.Name == "_main32" &&
+                        symbol.Type == "Section" && symbol.Binding == "External" &&
+                        symbol.Value == "0x00001100"),
+                "Mach-O32 big-endian nlist32 symbol metadata was not decoded.");
 
             string fatMachOPath = Path.Combine(tempDirectory, "sample-fat-macho");
             await File.WriteAllBytesAsync(fatMachOPath, BuildFatMachOSample());
@@ -370,6 +380,15 @@ internal static class Program
             var malformedMachOResult = await analyzer.AnalyzeAsync(malformedMachOPath);
             Require(malformedMachOResult.MachO?.Notes.Any(note => note.Contains("invalid cmdsize", StringComparison.Ordinal)) == true,
                 "A Mach-O load command with an invalid cmdsize was not rejected safely.");
+
+            string malformedMachOSymbolPath = Path.Combine(tempDirectory, "malformed-macho-symbols");
+            byte[] malformedMachOSymbols = BuildMachO64Sample(0x01000007);
+            WriteUInt32(malformedMachOSymbols, 0x20 + 152 + 24 + 56 + 8, 0x2F8);
+            await File.WriteAllBytesAsync(malformedMachOSymbolPath, malformedMachOSymbols);
+            var malformedMachOSymbolResult = await analyzer.AnalyzeAsync(malformedMachOSymbolPath);
+            Require(malformedMachOSymbolResult.MachO?.Notes.Any(note =>
+                    note.Contains("symbol-table entries extend beyond", StringComparison.Ordinal)) == true,
+                "An out-of-slice Mach-O symbol table was not rejected safely.");
 
             string javaClassPath = Path.Combine(tempDirectory, "sample-java.class");
             byte[] javaClassBytes = BuildJavaClassSample();
@@ -646,7 +665,12 @@ internal static class Program
             Console.WriteLine("PASS: CPython 3.11 basic blocks, branch successors and low-confidence call-site hints.");
             Console.WriteLine("PASS: Bounded Python-like pseudocode for supported CPython 3.11 wordcode patterns.");
             Console.WriteLine("PASS: Malformed marshal payloads are rejected without losing valid PEP 552 header data.");
-            Console.WriteLine("PASS: Mach-O malformed load-command bounds and HTML report export.");
+            string machOHtml = new ReportExporter().CreateHtml(machO64Result);
+            Require(machOHtml.Contains("<h2>Mach-O symbols (LC_SYMTAB)</h2>", StringComparison.Ordinal) &&
+                    machOHtml.Contains("_main", StringComparison.Ordinal),
+                "HTML report did not include Mach-O nlist symbols.");
+
+            Console.WriteLine("PASS: Mach-O malformed load-command bounds, nlist symbol parsing and HTML report export.");
 
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
             Console.WriteLine("PASS: ELF extended numbering, full table bounds and bounded parsing limits.");
@@ -1357,8 +1381,8 @@ internal static class Program
         WriteUInt32(bytes, 4, cpuType);
         WriteUInt32(bytes, 8, 3);
         WriteUInt32(bytes, 12, 2); // MH_EXECUTE
-        WriteUInt32(bytes, 16, 3);
-        WriteUInt32(bytes, 20, 152 + 24 + 56);
+        WriteUInt32(bytes, 16, 4);
+        WriteUInt32(bytes, 20, 152 + 24 + 56 + 24);
         WriteUInt32(bytes, 24, 0x200085);
         WriteUInt32(bytes, 28, 0);
 
@@ -1397,6 +1421,21 @@ internal static class Program
         WriteUInt32(bytes, dylibCommand + 16, 0x10000);
         WriteUInt32(bytes, dylibCommand + 20, 0x10000);
         WriteAscii(bytes, dylibCommand + 24, "/usr/lib/libSystem.B.dylib");
+
+        const symbolCommand = dylibCommand + 56;
+        WriteUInt32(bytes, symbolCommand, 0x2); // LC_SYMTAB
+        WriteUInt32(bytes, symbolCommand + 4, 24);
+        WriteUInt32(bytes, symbolCommand + 8, 0x240); // symoff
+        WriteUInt32(bytes, symbolCommand + 12, 1); // nsyms
+        WriteUInt32(bytes, symbolCommand + 16, 0x250); // stroff
+        WriteUInt32(bytes, symbolCommand + 20, 7); // strsize
+
+        WriteUInt32(bytes, 0x240, 1); // n_strx -> "_main"
+        bytes[0x244] = 0x0F; // N_SECT | N_EXT
+        bytes[0x245] = 1; // __text section ordinal
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x246, 2), 0);
+        WriteUInt64(bytes, 0x248, 0x0000000100000200UL);
+        WriteAscii(bytes, 0x251, "_main");
         return bytes;
     }
 
@@ -1407,8 +1446,8 @@ internal static class Program
         WriteUInt32BigEndian(bytes, 4, 7);
         WriteUInt32BigEndian(bytes, 8, 3);
         WriteUInt32BigEndian(bytes, 12, 1); // MH_OBJECT
-        WriteUInt32BigEndian(bytes, 16, 1);
-        WriteUInt32BigEndian(bytes, 20, 124);
+        WriteUInt32BigEndian(bytes, 16, 2);
+        WriteUInt32BigEndian(bytes, 20, 124 + 24);
         WriteUInt32BigEndian(bytes, 24, 0);
 
         const int segment = 28;
@@ -1431,6 +1470,21 @@ internal static class Program
         WriteUInt32BigEndian(bytes, section + 40, 0x100);
         WriteUInt32BigEndian(bytes, section + 44, 2);
         WriteUInt32BigEndian(bytes, section + 56, 0);
+
+        const symbolCommand = segment + 124;
+        WriteUInt32BigEndian(bytes, symbolCommand, 0x2); // LC_SYMTAB
+        WriteUInt32BigEndian(bytes, symbolCommand + 4, 24);
+        WriteUInt32BigEndian(bytes, symbolCommand + 8, 0x140); // symoff
+        WriteUInt32BigEndian(bytes, symbolCommand + 12, 1); // nsyms
+        WriteUInt32BigEndian(bytes, symbolCommand + 16, 0x150); // stroff
+        WriteUInt32BigEndian(bytes, symbolCommand + 20, 8); // strsize
+
+        WriteUInt32BigEndian(bytes, 0x140, 1); // n_strx -> "_main32"
+        bytes[0x144] = 0x0F; // N_SECT | N_EXT
+        bytes[0x145] = 1;
+        WriteUInt16BigEndian(bytes, 0x146, 0);
+        WriteUInt32BigEndian(bytes, 0x148, 0x1100);
+        WriteAscii(bytes, 0x151, "_main32");
         return bytes;
     }
 

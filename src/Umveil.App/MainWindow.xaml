@@ -670,6 +670,18 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColMachOFlags}" Binding="{Binding Flags}" Width="100" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource MachOSymbolsTitle}" Style="{StaticResource CardTitle}" Margin="0,14,0,6" />
+                                        <DataGrid x:Name="MachOSymbolsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="260"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSymbolName}" Binding="{Binding Name}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSymbolType}" Binding="{Binding Type}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSymbolBinding}" Binding="{Binding Binding}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSymbolSection}" Binding="{Binding Section}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSymbolDescription}" Binding="{Binding Description}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSymbolValue}" Binding="{Binding Value}" Width="1.4*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="JavaClassPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">

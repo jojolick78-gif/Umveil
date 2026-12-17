@@ -16,7 +16,11 @@ internal static class MachOInspector
     private const int MaximumSingleCommandBytes = 1024 * 1024;
     private const int MaximumSegments = 1024;
     private const int MaximumSections = 8192;
+    private const int MaximumSymbols = 8192;
+    private const int MaximumSymbolStringBytes = 16 * 1024 * 1024;
+    private const int MaximumSymbolNameBytes = 4096;
 
+    private const uint LcSymtab = 0x2;
     private const uint LcSegment = 0x1;
     private const uint LcLoadDylib = 0xC;
     private const uint LcIdDylib = 0xD;
@@ -45,6 +49,7 @@ internal static class MachOInspector
         IReadOnlyList<MachOLoadCommandInfo> LoadCommands,
         IReadOnlyList<MachOSegmentInfo> Segments,
         IReadOnlyList<MachOSectionInfo> Sections,
+        IReadOnlyList<MachOSymbolInfo> Symbols,
         IReadOnlyList<string> Notes);
     private sealed record EntrySegment(ulong VirtualAddress, ulong FileOffset, ulong FileSize);
 
@@ -104,6 +109,7 @@ internal static class MachOInspector
                 parsed.LoadCommands,
                 parsed.Segments,
                 parsed.Sections,
+                parsed.Symbols,
                 parsed.Notes);
         }
 
@@ -223,6 +229,7 @@ internal static class MachOInspector
             primary.LoadCommands,
             primary.Segments,
             primary.Sections,
+            primary.Symbols,
             notes);
     }
 
@@ -256,7 +263,9 @@ internal static class MachOInspector
         var loadCommands = new List<MachOLoadCommandInfo>();
         var segments = new List<MachOSegmentInfo>();
         var sections = new List<MachOSectionInfo>();
+        var symbols = new List<MachOSymbolInfo>();
         var entrySegments = new List<EntrySegment>();
+        bool symbolTableSeen = false;
 
         string fileType = GetFileType(fileTypeValue);
         string architecture = GetArchitecture(cpuType);
@@ -272,7 +281,7 @@ internal static class MachOInspector
             notes.Add("Mach-O declared load-command area extends beyond its slice.");
             return new SliceParseResult(
                 CreateSliceInfo(cpuType, cpuSubtype, format, fileType, sliceSize, commandCount, 0, 0, "Unavailable"),
-                loadCommands, segments, sections, notes);
+                loadCommands, segments, sections, symbols, notes);
         }
 
         if (commandBytes > MaximumLoadCommandBytes)
@@ -286,7 +295,7 @@ internal static class MachOInspector
             notes.Add("Mach-O load-command area extends beyond its slice.");
             return new SliceParseResult(
                 CreateSliceInfo(cpuType, cpuSubtype, format, fileType, sliceSize, commandCount, 0, 0, "Unavailable"),
-                loadCommands, segments, sections, notes);
+                loadCommands, segments, sections, symbols, notes);
         }
 
         if (commandCount > 0 && commandBytes < (ulong)commandCount * (ulong)commandHeaderSize)
@@ -360,6 +369,21 @@ internal static class MachOInspector
                 }
                 summary = GetSegmentCommandSummary(commandData, segmentIs64Bit, bigEndian);
             }
+            else if (command == LcSymtab)
+            {
+                if (symbolTableSeen)
+                {
+                    notes.Add("Mach-O contains more than one LC_SYMTAB command; only the first symbol table is inspected.");
+                    summary = "Additional symbol table ignored.";
+                }
+                else
+                {
+                    symbolTableSeen = true;
+                    summary = ParseSymbolTable(
+                        stream, sliceOffset, sliceSize, commandData, is64Bit, bigEndian,
+                        symbols, notes, collectDetails);
+                }
+            }
             else if (command == LcMain)
             {
                 if (commandSize >= 24)
@@ -426,7 +450,147 @@ internal static class MachOInspector
             cpuType, cpuSubtype, format, fileType, sliceSize,
             commandCount, segmentCount, sectionCountTotal, entryPoint);
 
-        return new SliceParseResult(info, loadCommands, segments, sections, notes);
+        return new SliceParseResult(info, loadCommands, segments, sections, symbols, notes);
+    }
+
+    private static string ParseSymbolTable(
+        Stream stream,
+        ulong sliceOffset,
+        ulong sliceSize,
+        byte[] commandData,
+        bool is64Bit,
+        bool bigEndian,
+        List<MachOSymbolInfo> symbols,
+        List<string> notes,
+        bool collectDetails)
+    {
+        if (commandData.Length < 24)
+        {
+            notes.Add("LC_SYMTAB is shorter than its required 24-byte structure.");
+            return "Invalid LC_SYMTAB size.";
+        }
+
+        uint symbolOffset = U32(commandData, 8, bigEndian);
+        uint symbolCount = U32(commandData, 12, bigEndian);
+        uint stringOffset = U32(commandData, 16, bigEndian);
+        uint stringSize = U32(commandData, 20, bigEndian);
+        ulong entrySize = is64Bit ? 16UL : 12UL;
+        ulong symbolTableBytes = (ulong)symbolCount * entrySize;
+
+        if (!RangeInsideFile(symbolOffset, symbolTableBytes, sliceSize))
+        {
+            notes.Add("Mach-O symbol-table entries extend beyond their slice.");
+            return $"Invalid symbol table range (offset 0x{symbolOffset:X}, {symbolCount} entries).";
+        }
+        if (!RangeInsideFile(stringOffset, stringSize, sliceSize))
+        {
+            notes.Add("Mach-O symbol string table extends beyond its slice.");
+            return $"Invalid string-table range (offset 0x{stringOffset:X}, {stringSize} bytes).";
+        }
+
+        if (!collectDetails)
+            return $"{symbolCount} symbol(s); nlist{(is64Bit ? "_64" : "")} entries at 0x{symbolOffset:X}; strings at 0x{stringOffset:X} ({stringSize} bytes).";
+
+        if (symbolCount > MaximumSymbols)
+            notes.Add($"Mach-O symbol display capped at {MaximumSymbols} of {symbolCount} entries.");
+        if (stringSize > MaximumSymbolStringBytes)
+            notes.Add($"Mach-O symbol string table exceeds the {MaximumSymbolStringBytes / (1024 * 1024)} MiB display limit; names outside the prefix cannot be resolved.");
+
+        int displayCount = (int)Math.Min(symbolCount, (uint)MaximumSymbols);
+        int stringBytesToRead = (int)Math.Min(stringSize, (uint)MaximumSymbolStringBytes);
+        if (displayCount == 0)
+            return $"0 symbols; string table {stringSize} bytes.";
+
+        ulong displayedTableBytes = (ulong)displayCount * entrySize;
+        if (displayedTableBytes > int.MaxValue ||
+            !TryReadSliceAt(stream, sliceOffset, sliceSize, symbolOffset, (int)displayedTableBytes, out byte[] table))
+        {
+            notes.Add("Mach-O symbol-table entries could not be read completely.");
+            return "Symbol-table read failed.";
+        }
+
+        byte[] stringTable = Array.Empty<byte>();
+        if (stringBytesToRead > 0 &&
+            !TryReadSliceAt(stream, sliceOffset, sliceSize, stringOffset, stringBytesToRead, out stringTable))
+        {
+            notes.Add("Mach-O symbol string table could not be read completely.");
+            return "String-table read failed.";
+        }
+
+        bool invalidStringIndexNoted = false;
+        bool unterminatedStringNoted = false;
+        for (int index = 0; index < displayCount; index++)
+        {
+            int entry = checked(index * (int)entrySize);
+            uint stringIndex = U32(table, entry, bigEndian);
+            byte typeFlags = table[entry + 4];
+            byte sectionOrdinal = table[entry + 5];
+            ushort description = U16(table, entry + 6, bigEndian);
+            ulong value = is64Bit
+                ? U64(table, entry + 8, bigEndian)
+                : U32(table, entry + 8, bigEndian);
+
+            string name = ResolveSymbolName(
+                stringTable, stringIndex, stringSize,
+                ref invalidStringIndexNoted, ref unterminatedStringNoted, notes);
+            byte symbolType = (byte)(typeFlags & 0x0E);
+            bool isDebugSymbol = (typeFlags & 0xE0) != 0;
+            string type = isDebugSymbol ? $"STAB/debug (0x{typeFlags & 0xE0:X2})" : symbolType switch
+            {
+                0x0 => "Undefined",
+                0x2 => "Absolute",
+                0xA => "Indirect",
+                0xC => "Prebound undefined",
+                0xE => "Section",
+                _ => $"Unknown (0x{symbolType:X2})"
+            };
+            string binding = (typeFlags & 0x01) == 0
+                ? "Local"
+                : (typeFlags & 0x10) != 0 ? "Private external" : "External";
+            string section = sectionOrdinal == 0 ? "—" : $"Section #{sectionOrdinal}";
+            string desc = $"n_type=0x{typeFlags:X2}; n_desc=0x{description:X4}; n_sect={sectionOrdinal}";
+            symbols.Add(new MachOSymbolInfo(
+                name, type, binding, section, desc, FormatAddress(value, is64Bit)));
+        }
+
+        return $"{symbolCount} symbol(s); displayed {displayCount}; nlist{(is64Bit ? "_64" : "")} at 0x{symbolOffset:X}, strings at 0x{stringOffset:X}.";
+    }
+
+    private static string ResolveSymbolName(
+        byte[] stringTable,
+        uint stringIndex,
+        uint declaredStringSize,
+        ref bool invalidIndexNoted,
+        ref bool unterminatedNoted,
+        List<string> notes)
+    {
+        if (stringIndex == 0)
+            return string.Empty;
+
+        if (stringIndex >= declaredStringSize || stringIndex >= (uint)stringTable.Length)
+        {
+            if (!invalidIndexNoted)
+            {
+                notes.Add("At least one Mach-O nlist entry has a string index outside the available string-table prefix.");
+                invalidIndexNoted = true;
+            }
+            return $"<invalid string index 0x{stringIndex:X}>";
+        }
+
+        int start = checked((int)stringIndex);
+        int available = Math.Min(MaximumSymbolNameBytes, stringTable.Length - start);
+        int terminator = Array.IndexOf(stringTable, (byte)0, start, available);
+        if (terminator < 0)
+        {
+            if (!unterminatedNoted)
+            {
+                notes.Add("At least one Mach-O symbol name is not NUL-terminated within the bounded name length.");
+                unterminatedNoted = true;
+            }
+            return "<unterminated symbol name>";
+        }
+
+        return Encoding.UTF8.GetString(stringTable, start, terminator - start);
     }
 
     private static bool ParseSegmentCommand(
@@ -653,6 +817,7 @@ internal static class MachOInspector
 
     private static string GetLoadCommandName(uint command) => command switch
     {
+        LcSymtab => "LC_SYMTAB",
         LcSegment => "LC_SEGMENT",
         LcSegment64 => "LC_SEGMENT_64",
         LcLoadDylib => "LC_LOAD_DYLIB",
@@ -674,7 +839,6 @@ internal static class MachOInspector
         LcLazyLoadDylib => "LC_LAZY_LOAD_DYLIB",
         4 => "LC_THREAD",
         5 => "LC_UNIXTHREAD",
-        0x2 => "LC_SYMTAB",
         0xB => "LC_DYSYMTAB",
         0x22 => "LC_DYLD_INFO",
         0x80000022 => "LC_DYLD_INFO_ONLY",

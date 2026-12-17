@@ -72,6 +72,7 @@ public partial class MainWindow : Window
         MachOLoadCommandsGrid.ItemsSource = Array.Empty<MachOLoadCommandInfo>();
         MachOSegmentsGrid.ItemsSource = Array.Empty<MachOSegmentInfo>();
         MachOSectionsGrid.ItemsSource = Array.Empty<MachOSectionInfo>();
+        MachOSymbolsGrid.ItemsSource = Array.Empty<MachOSymbolInfo>();
         JavaInterfacesGrid.ItemsSource = Array.Empty<string>();
         JavaFieldsGrid.ItemsSource = Array.Empty<JavaMemberInfo>();
         JavaMethodsGrid.ItemsSource = Array.Empty<JavaMemberInfo>();
@@ -195,6 +196,7 @@ public partial class MainWindow : Window
         SetGridHeaders(MachOLoadCommandsGrid, "ColMachOCommand", "ColMachOCommandSize", "ColMachOSummary");
         SetGridHeaders(MachOSegmentsGrid, "ColMachOSegment", "ColMachOVmAddress", "ColMachOVmSize", "ColMachOFileOffset", "ColMachOFileSize", "ColMachOMaxProtection", "ColMachOProtection", "ColMachOSectionCount");
         SetGridHeaders(MachOSectionsGrid, "ColMachOSection", "ColMachOSegment", "ColMachOAddress", "ColMachOSize", "ColMachOFileOffset", "ColMachOFlags");
+        SetGridHeaders(MachOSymbolsGrid, "ColMachOSymbolName", "ColMachOSymbolType", "ColMachOSymbolBinding", "ColMachOSymbolSection", "ColMachOSymbolDescription", "ColMachOSymbolValue");
         SetGridHeaders(JavaInterfacesGrid, "ColJavaInterface");
         SetGridHeaders(JavaFieldsGrid, "ColJavaName", "ColJavaDescriptor", "ColJavaAccess", "ColJavaAttributes");
         SetGridHeaders(JavaMethodsGrid, "ColJavaName", "ColJavaDescriptor", "ColJavaCodeBytes", "ColJavaInstructions", "ColJavaAccess");
@@ -574,6 +576,7 @@ public partial class MainWindow : Window
         MachOLoadCommandsGrid.ItemsSource = Array.Empty<MachOLoadCommandInfo>();
         MachOSegmentsGrid.ItemsSource = Array.Empty<MachOSegmentInfo>();
         MachOSectionsGrid.ItemsSource = Array.Empty<MachOSectionInfo>();
+        MachOSymbolsGrid.ItemsSource = Array.Empty<MachOSymbolInfo>();
         JavaInterfacesGrid.ItemsSource = Array.Empty<string>();
         JavaFieldsGrid.ItemsSource = Array.Empty<JavaMemberInfo>();
         JavaMethodsGrid.ItemsSource = Array.Empty<JavaMemberInfo>();
@@ -671,6 +674,7 @@ public partial class MainWindow : Window
             MachOLoadCommandsGrid.ItemsSource = result.MachO?.LoadCommands ?? Array.Empty<MachOLoadCommandInfo>();
             MachOSegmentsGrid.ItemsSource = result.MachO?.Segments ?? Array.Empty<MachOSegmentInfo>();
             MachOSectionsGrid.ItemsSource = result.MachO?.Sections ?? Array.Empty<MachOSectionInfo>();
+            MachOSymbolsGrid.ItemsSource = result.MachO?.Symbols ?? Array.Empty<MachOSymbolInfo>();
             JavaInterfacesGrid.ItemsSource = result.JavaClass?.Interfaces ?? Array.Empty<string>();
             JavaFieldsGrid.ItemsSource = result.JavaClass?.Fields ?? Array.Empty<JavaMemberInfo>();
             JavaMethodsGrid.ItemsSource = result.JavaClass?.Methods ?? Array.Empty<JavaMemberInfo>();
@@ -715,7 +719,7 @@ public partial class MainWindow : Window
                 : T("ElfSecurityEmpty");
             MachOStatusText.Text = result.MachO is { } machO
                 ? string.Format(T("MachOSummary"), machO.Class, machO.FileType, machO.Slices.Count,
-                    machO.LoadCommands.Count, machO.Segments.Count, machO.Sections.Count)
+                    machO.LoadCommands.Count, machO.Segments.Count, machO.Sections.Count, machO.Symbols.Count)
                 : T("MachOEmpty");
             BinaryStringsGrid.ItemsSource = result.BinaryStrings?.Strings ?? Array.Empty<BinaryStringInfo>();
             BinaryStringsStatusText.Text = result.BinaryStrings is { } binaryStrings

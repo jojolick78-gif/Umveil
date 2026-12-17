@@ -101,6 +101,12 @@ public sealed class ReportExporter
             foreach (MachOSectionInfo item in machO.Sections)
                 html.AppendLine($"<tr><td>{E(item.Name)}</td><td>{E(item.Segment)}</td><td><code>{E(item.Address)}</code></td><td><code>{E(item.Size)}</code></td><td><code>{E(item.FileOffset)}</code></td><td>0x{item.Flags:X8}</td></tr>");
             html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Mach-O symbols (LC_SYMTAB)</h2><table><thead><tr><th>Name</th><th>Type</th><th>Binding</th><th>Section</th><th>Description</th><th>Value</th></tr></thead><tbody>");
+            foreach (MachOSymbolInfo item in machO.Symbols)
+                html.AppendLine($"<tr><td><code>{E(item.Name)}</code></td><td>{E(item.Type)}</td><td>{E(item.Binding)}</td><td>{E(item.Section)}</td><td><code>{E(item.Description)}</code></td><td><code>{E(item.Value)}</code></td></tr>");
+            html.AppendLine("</tbody></table>");
+
             html.AppendLine("<h2>Mach-O notes</h2><ul>");
             foreach (string note in machO.Notes)
                 html.AppendLine($"<li>{E(note)}</li>");
