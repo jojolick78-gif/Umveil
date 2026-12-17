@@ -23,6 +23,8 @@ internal static class SourceFlowAnalyzer
         @"|\bHttpContext\s*\.\s*Current\s*\.\s*Request\b" +
         @"|\bConsole\s*\.\s*ReadLine\s*\(" +
         @"|\b(?:input|readline)\s*\(" +
+        @"|\bRead-Host\b|\$args\b" +
+        @"|\b[A-Za-z_]\w*\s*\.\s*(?:FormValue|PostForm)\b" +
         @"|\bsys\s*\.\s*argv\b|\bprocess\s*\.\s*argv\b|\bos\s*\.\s*Args\b" +
         @"|\$_(?:GET|POST|REQUEST|COOKIE)\b");
 
@@ -32,6 +34,7 @@ internal static class SourceFlowAnalyzer
         @"|\bsubprocess\s*\.\s*(?:run|Popen|call|check_output)" +
         @"|\bos\s*\.\s*system" +
         @"|\bchild_process\s*\.\s*(?:exec|execSync)" +
+        @"|\bexec\s*\.\s*Command" +
         @"|\b(?:eval|exec|system|Invoke-Expression|iex))\s*\(");
 
     private static readonly Regex SqlSinkPattern = CreateRegex(
