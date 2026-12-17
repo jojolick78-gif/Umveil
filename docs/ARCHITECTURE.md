@@ -33,6 +33,7 @@ The Settings page persists the selected language, theme (`aero`, `dark`, `classi
 - Определяет несколько форматов по сигнатурам.
 - Для Windows PE извлекает архитектуру, подсистему, точку входа, таблицу секций, импорты и экспорты.
 - Для ELF32/ELF64 извлекает ABI, архитектуру, тип файла, точку входа, секции, program headers, DT_NEEDED-зависимости и динамические символы, поддерживает little-endian и big-endian.
+- Для Mach-O32/64 разбирает thin и fat/universal-контейнеры, CPU-архитектуры срезов, load commands, сегменты, секции и точку входа `LC_MAIN`.
 - По именам импортов формирует объясняемые API-сигналы: запуск процессов, работа с памятью других процессов, сеть, реестр, службы и anti-debug.
 - Определяет наличие CLR Directory как признак управляемой .NET-сборки.
 
@@ -43,6 +44,13 @@ The Settings page persists the selected language, theme (`aero`, `dark`, `classi
 ELF structural review reports writable/executable load segments or sections, executable-stack requests, segment file-size inconsistencies, out-of-file ranges, malformed header tables and entry points outside parsed executable load segments. These are triage findings, not a malware verdict or proof of exploitability. Extended ELF section counts, program-header counts and section-name-table indexes are resolved through section header zero; parsing remains bounded to 4,096 sections and 1,024 program headers.
 
 The ELF dynamic inspector reads DT_NEEDED dependencies and dynamic symbols. It maps virtual addresses only through file-backed PT_LOAD ranges, validates dynamic string-table bounds, prefers a validated SHT_DYNSYM section when available, and can fall back to DT_SYMTAB with symbol counts derived from DT_HASH or bounded DT_GNU_HASH traversal. Dynamic entries, strings, hash traversal and displayed symbols all have explicit limits. Missing or stripped section headers do not prevent dependency parsing when PT_DYNAMIC is intact.
+### Mach-O inspection
+
+`MachOInspector` reads thin Mach-O32/Mach-O64 images in little-endian and big-endian byte order and fat32/fat64 universal containers. It validates the complete fat architecture table, slice ranges and overlap, then inspects up to 32 listed slices. The summary includes CPU type/subtype, architecture, class, endianness, file type, file offset/size and load-command, segment and section counts.
+
+For the first valid slice, the parser reads bounded load commands, `LC_SEGMENT` / `LC_SEGMENT_64` and their section records, `LC_LOAD_DYLIB` family names, `LC_RPATH`, `LC_UUID`, build-version commands and code-signature data location metadata. `LC_MAIN` file offsets are mapped to virtual addresses through file-backed segments. For universal binaries, the detailed command/segment/section grids currently describe the first valid slice; the slice table lists all successfully parsed slices.
+
+The parser validates the declared command area before applying limits (8,192 commands, 16 MiB command area, 1 MiB per command, 1,024 displayed segments and 8,192 displayed sections). Segment and section file ranges are checked against their slice, and virtual-address overflow is reported in notes. This is structural inspection only: `LC_UNIXTHREAD` register state, full `nlist` symbol tables, dyld export tries, chained fixups and Objective-C/Swift metadata are not decoded, and code-signature blobs are not cryptographically verified. The `CAFEBABE` overlap with Java class files is disambiguated by validating the fat-architecture table and known CPU types.
 
 ### .NET Decompiler
 
@@ -104,7 +112,7 @@ C#/.NET остаётся основой настольного приложен�
 
 ## Границы определения форматов
 
-Для PE и ELF выполняется структурный разбор. Для Mach-O и Java class пока доступно только распознавание сигнатуры; полноценные таблицы, секции и метаданные этих форматов ещё не разбираются. Для Mach-O дополнительно доступно ограниченное извлечение строк. Поэтому распознанная сигнатура не означает, что соответствующий формат поддержан полноценным парсером.
+Для PE, ELF и Mach-O выполняется ограниченный структурный разбор. Для Java class пока доступно только распознавание сигнатуры; байткод, constant pool и методы класса ещё не анализируются. Для Mach-O доступны заголовки и метаданные загрузчика, но не полноценное восстановление символов, dyld export trie или проверка криптографической подписи.
 
 ## Точность определения языка
 

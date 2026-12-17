@@ -612,6 +612,66 @@
                                         </DataGrid>
                                     </StackPanel>
                                 </Border>
+                                <Border x:Name="MachOStructurePanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource MachOTitle}" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="{DynamicResource MachODescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                        <TextBlock x:Name="MachOStatusText" Text="{DynamicResource MachOEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
+                                        <TextBlock Text="{DynamicResource MachOSlicesTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="MachOSlicesGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="170" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOArchitecture}" Binding="{Binding Architecture}" Width="100" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOCpuType}" Binding="{Binding CpuType}" Width="105" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOCpuSubtype}" Binding="{Binding CpuSubtype}" Width="110" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOClass}" Binding="{Binding Class}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOEndianness}" Binding="{Binding Endianness}" Width="110" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOFileType}" Binding="{Binding FileType}" Width="140" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOOffset}" Binding="{Binding FileOffset}" Width="120" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSize}" Binding="{Binding FileSize}" Width="120" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOCommands}" Binding="{Binding LoadCommandCount}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSegmentCount}" Binding="{Binding SegmentCount}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSectionCount}" Binding="{Binding SectionCount}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOEntryPoint}" Binding="{Binding EntryPoint}" Width="170" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource MachOLoadCommandsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="MachOLoadCommandsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="230" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOCommand}" Binding="{Binding Command}" Width="190" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOCommandSize}" Binding="{Binding Size}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSummary}" Binding="{Binding Summary}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource MachOSegmentsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="MachOSegmentsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="210" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSegment}" Binding="{Binding Name}" Width="120" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOVmAddress}" Binding="{Binding VirtualAddress}" Width="150" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOVmSize}" Binding="{Binding VirtualSize}" Width="120" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOFileOffset}" Binding="{Binding FileOffset}" Width="120" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOFileSize}" Binding="{Binding FileSize}" Width="120" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOMaxProtection}" Binding="{Binding MaximumProtection}" Width="80" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOProtection}" Binding="{Binding InitialProtection}" Width="80" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSectionCount}" Binding="{Binding SectionCount}" Width="85" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource MachOSectionsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="MachOSectionsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="240"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSection}" Binding="{Binding Name}" Width="120" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSegment}" Binding="{Binding Segment}" Width="110" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOAddress}" Binding="{Binding Address}" Width="150" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOSize}" Binding="{Binding Size}" Width="120" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOFileOffset}" Binding="{Binding FileOffset}" Width="120" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColMachOFlags}" Binding="{Binding Flags}" Width="100" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="BinaryStringsPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource BinaryStringsTitle}" Style="{StaticResource CardTitle}" />

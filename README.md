@@ -2,7 +2,7 @@
 
 🌐 **English** · [Русский](README.ru.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
-**Umveil** is a Windows desktop environment for static software analysis. It structurally inspects PE and ELF files, recognizes additional signatures such as Mach-O, and streams printable ASCII strings and ASCII-range text stored as UTF-16LE up to 50 GiB per file, and calculates Shannon entropy and byte distribution. It reports progress, supports cooperative cancellation, and never executes analyzed files.
+**Umveil** is a Windows desktop environment for static software analysis. It structurally inspects PE, ELF, and Mach-O binaries, including thin and fat/universal Mach-O files, and streams printable ASCII strings and ASCII-range text stored as UTF-16LE up to 50 GiB per file, and calculates Shannon entropy and byte distribution. It reports progress, supports cooperative cancellation, and never executes analyzed files.
 
 The goal is to bring safe file inspection, format identification, decompilation, static security analysis, and controlled dynamic analysis together in one application.
 
@@ -21,6 +21,7 @@ Implemented capabilities:
 - [x] Initial parsing of Windows PE headers.
 - [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers. Extended section counts, program-header counts and section-name-table indexes are resolved through section header zero. Full declared table ranges are validated; parsing is capped at 4,096 sections and 1,024 program headers. The section-name string table can be read even when its header is beyond the displayed-section cap.
 - [x] ELF dynamic metadata: `DT_NEEDED` shared-library dependencies and bounded dynamic-symbol decoding through validated `SHT_DYNSYM` or `PT_DYNAMIC` / `DT_SYMTAB`, with symbol counts discovered through `DT_HASH` or bounded `DT_GNU_HASH` traversal.
+- [x] Read-only Mach-O32/64 inspection in both byte orders, including thin and fat/universal binaries, CPU architecture slices, load commands, segments, sections and `LC_MAIN` entry-point mapping. Universal files list up to 32 slices; detailed command/segment/section tables show the first valid slice. Full `nlist` symbol tables, dyld export tries and code-signature verification are not implemented yet.
 - [x] ELF structural signals for writable/executable load segments or sections, executable-stack requests, file-backed ranges outside the file, malformed table layouts, load-segment size inconsistencies and entry points outside executable load segments.
 - [x] Streaming extraction of printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
 - [x] Streaming binary-content profile: Shannon entropy (bits per byte), printable-ASCII ratio, and zero-byte ratio. The profile is included in JSON and HTML reports; these are triage indicators, not proof of packing or maliciousness.
@@ -103,6 +104,8 @@ See the [architecture overview](docs/ARCHITECTURE.md).
 The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 lines, uses bounded-time patterns, and does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads metadata only and never extracts or executes entries.
 
 ## Remaining roadmap
+
+Mach-O load-command, segment, and section tables are currently detailed for the first valid slice of a universal file. Entry-point mapping uses `LC_MAIN`; saved CPU state in `LC_UNIXTHREAD` is not decoded. Full `nlist` symbol tables and dyld export tries are not decoded, and code-signature blobs are not cryptographically verified.
 
 - [ ] Full parsers, control-flow/data-flow analysis and interprocedural call graphs.
 - [ ] Java/Kotlin and Python bytecode decompilers.

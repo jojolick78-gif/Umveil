@@ -80,8 +80,25 @@ public sealed class FileAnalyzer
             }
         }
 
+        MachOMetadata? machO = null;
+        if (format.StartsWith("Mach-O", StringComparison.Ordinal))
+        {
+            stream.Position = 0;
+            machO = MachOInspector.TryInspect(stream, size);
+            if (machO is null)
+            {
+                format = "Mach-O candidate (unsupported, incomplete or damaged header)";
+                confidence = "Medium";
+            }
+            else
+            {
+                format = machO.IsUniversal ? "Mach-O Universal Binary" : $"Mach-O {machO.FileType}";
+            }
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
-        BinaryStringScanInfo? binaryStrings = pe is not null || elf is not null || format.StartsWith("Mach-O", StringComparison.Ordinal)
+        BinaryStringScanInfo? binaryStrings = pe is not null || elf is not null || machO is not null ||
+            format.StartsWith("Mach-O", StringComparison.Ordinal)
             ? BinaryStringExtractor.Extract(fullPath, cancellationToken, progress)
             : null;
 
@@ -129,6 +146,9 @@ public sealed class FileAnalyzer
         if (elf is not null)
             notes.AddRange(elf.Notes);
 
+        if (machO is not null)
+            notes.AddRange(machO.Notes);
+
         if (binaryStrings is not null)
         {
             notes.Add($"Embedded printable strings extracted: {binaryStrings.Strings.Count} using {binaryStrings.Engine}.");
@@ -161,22 +181,23 @@ public sealed class FileAnalyzer
             notes.Add("The format could not be identified from the initial byte signature.");
 
         string? runtimeOrLanguage = pe?.RuntimeOrLanguage ??
-            (elf is not null ? $"{elf.Class} · {elf.Endianness} · {elf.OsAbi}" : sourceScan.Language);
+            (elf is not null ? $"{elf.Class} · {elf.Endianness} · {elf.OsAbi}" :
+                (machO is not null ? $"{machO.Class} · {machO.Endianness}" : sourceScan.Language));
         if (runtimeOrLanguage is null && format.StartsWith("Text", StringComparison.Ordinal))
             runtimeOrLanguage = GuessContainerLanguage(extension);
 
         string? entryPointDisplay = pe is not null
             ? $"0x{pe.EntryPointRva:X8}"
-            : elf?.EntryPoint;
+            : elf?.EntryPoint ?? machO?.EntryPoint;
 
         progress?.Report(new AnalysisProgress("ProgressFinalizing", size, size));
         cancellationToken.ThrowIfCancellationRequested();
 
         return new AnalysisResult(
             Path.GetFileName(fullPath), fullPath, size, lastWriteUtc, sha256, format, confidence,
-            pe?.Architecture ?? elf?.Architecture,
+            pe?.Architecture ?? elf?.Architecture ?? machO?.Architecture,
             runtimeOrLanguage,
-            pe?.Subsystem ?? elf?.FileType,
+            pe?.Subsystem ?? elf?.FileType ?? machO?.FileType,
             pe?.IsManaged,
             pe?.EntryPointRva,
             notes,
@@ -189,7 +210,8 @@ public sealed class FileAnalyzer
             peSecurityFindings,
             entryPointDisplay,
             elf,
-            binaryStrings);
+            binaryStrings,
+            machO);
     }
 
     private static async Task<string> ComputeSha256WithProgressAsync(
@@ -225,14 +247,10 @@ public sealed class FileAnalyzer
         if (header.Length >= 4 && header[0] == 0x7F && header[1] == (byte)'E' &&
             header[2] == (byte)'L' && header[3] == (byte)'F')
             return "ELF executable / shared object";
+        if (MachOInspector.LooksLikeMachO(header))
+            return "Mach-O / Universal binary";
         if (header.Length >= 4 && header[..4].SequenceEqual(new byte[] { 0xCA, 0xFE, 0xBA, 0xBE }))
             return "Java class bytecode";
-        if (header.Length >= 4)
-        {
-            uint magic = BitConverter.ToUInt32(header[..4]);
-            if (magic is 0xFEEDFACE or 0xCEFAEDFE or 0xFEEDFACF or 0xCFFAEDFE)
-                return "Mach-O / Universal binary";
-        }
         if (header.Length >= 4 && header[0] == (byte)'P' && header[1] == (byte)'K' &&
             (header[2] == 0x03 || header[2] == 0x05 || header[2] == 0x07))
             return "ZIP container";

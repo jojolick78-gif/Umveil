@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md)
 
-**Umveil** est un environnement de bureau Windows pour l'analyse statique des logiciels. Il analyse structurellement les fichiers PE et ELF, reconnaît d'autres signatures comme Mach-O et extrait en flux les chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE jusqu'à 50 Gio par fichier et calcule l'entropie de Shannon et la distribution des octets. Il affiche la progression, permet l'annulation coopérative et n'exécute pas les fichiers analysés.
+**Umveil** est un environnement de bureau Windows pour l'analyse statique des logiciels. Il analyse structurellement les fichiers PE, ELF et Mach-O, y compris les binaires thin et fat/universels, et extrait en flux les chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE jusqu'à 50 Gio par fichier et calcule l'entropie de Shannon et la distribution des octets. Il affiche la progression, permet l'annulation coopérative et n'exécute pas les fichiers analysés.
 
 Il réunit l'inspection sûre des fichiers, l'identification des formats, l'analyse PE/ELF, la décompilation .NET, l'examen heuristique du code source et la génération de rapports. Les fichiers analysés ne sont pas exécutés lors d'une inspection normale.
 
@@ -22,6 +22,7 @@ Il réunit l'inspection sûre des fichiers, l'identification des formats, l'anal
 - [x] Désassemblage natif limité x86/x64 des fichiers Windows PE pour le point d'entrée et les fonctions exportées, avec des indices de références d'appels. Ce n'est pas un graphe de flot de contrôle complet.
 - [x] Analyse ELF32/ELF64 en lecture seule : ordre des octets, ABI, architecture, type de fichier, point d'entrée, sections et en-têtes de programme. Les nombres étendus de sections et d'en-têtes de programme, ainsi que l'index de la table des noms de sections, sont résolus via l'en-tête de section zéro. La taille complète déclarée des tables est vérifiée ; l'analyse est limitée à 4 096 sections et 1 024 en-têtes de programme. La table des noms de sections peut être lue même si son en-tête se trouve au-delà de la limite des sections affichées.
 - [x] Métadonnées dynamiques ELF : dépendances via `DT_NEEDED` et analyse bornée des symboles via `SHT_DYNSYM` validée ou `PT_DYNAMIC` / `DT_SYMTAB` ; le nombre de symboles est déterminé par `DT_HASH` ou un parcours limité de `DT_GNU_HASH`.
+- [x] Analyse en lecture seule de Mach-O32/64 dans les deux ordres d'octets : fichiers thin et fat/universels, tranches d'architecture, commandes de chargement, segments, sections et résolution du point d'entrée `LC_MAIN`. Les fichiers universels listent jusqu'à 32 tranches ; les tableaux détaillés affichent la première tranche valide. Les tables de symboles `nlist`, les dyld export tries et la vérification cryptographique des signatures de code ne sont pas encore implémentés.
 - [x] Vérifications structurelles ELF des segments ou sections W+X, demandes de pile exécutable, plages adossées au fichier qui le dépassent, tables mal formées, incohérences de taille des segments LOAD et points d'entrée hors des segments LOAD exécutables.
 - [x] Extraction en flux de chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE imprimables depuis les fichiers PE/ELF/Mach-O. Le moteur Rust multithread facultatif dispose d'un repli C# ; les deux prennent en charge la progression et l'annulation coopérative. Limite : 50 Gio par fichier (fenêtres Rust de 8 Mio ou tampon C# fixe de 128 Kio), jusqu'à 2 000 résultats. Lorsque la limite d'octets ou de résultats est atteinte, l'analyse est signalée comme incomplète.
 - [x] Profil binaire en flux : entropie de Shannon (bits par octet), proportion d'ASCII imprimable et proportion d'octets nuls. Le profil figure dans les rapports JSON/HTML ; ces mesures sont des indices de tri, pas une preuve de compression ou de comportement malveillant.
@@ -33,6 +34,8 @@ Il réunit l'inspection sûre des fichiers, l'identification des formats, l'anal
 - [x] Interface en russe, anglais, espagnol, français et italien.
 
 ## Limites et feuille de route
+
+Dans un binaire universel, les tableaux détaillés des commandes de chargement, segments et sections concernent la première tranche valide. Le point d'entrée est résolu via `LC_MAIN` ; l'état des registres sauvegardé dans `LC_UNIXTHREAD` n'est pas décodé. Les tables complètes de symboles `nlist` et les dyld export tries ne sont pas encore analysés, et la signature du code n'est pas vérifiée cryptographiquement.
 
 L'analyseur de code source ne construit pas d'AST complets, n'effectue pas d'analyse taint interprocédurale et ne prouve pas qu'un problème est exploitable. Une correspondance avec une règle constitue une piste à vérifier manuellement, et non une vulnérabilité confirmée.
 

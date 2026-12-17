@@ -301,6 +301,81 @@ internal static class Program
             Require(malformedElfResult.Elf?.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-002") == true,
                 "An ELF program-header table outside the file was not flagged.");
 
+            string machO64Path = Path.Combine(tempDirectory, "sample-macho64");
+            await File.WriteAllBytesAsync(machO64Path, BuildMachO64Sample(0x01000007));
+            var machO64Result = await analyzer.AnalyzeAsync(machO64Path);
+            var machO64 = machO64Result.MachO ??
+                throw new InvalidOperationException("A valid thin Mach-O64 image was not inspected.");
+            Require(machO64Result.DetectedFormat == "Mach-O Executable" &&
+                    machO64.Class == "Mach-O64" &&
+                    machO64.Endianness == "Little-endian" &&
+                    machO64.Architecture == "x86_64",
+                "Mach-O64 signature, endianness, file type or CPU architecture was not reported.");
+            Require(machO64.EntryPoint == "0x0000000100000200" &&
+                    machO64.Segments.Any(segment => segment.Name == "__TEXT") &&
+                    machO64.Sections.Any(section => section.Name == "__text" && section.Segment == "__TEXT"),
+                "Mach-O segment, section or LC_MAIN entry-point metadata was not decoded.");
+            Require(machO64.LoadCommands.Any(command => command.Command == "LC_LOAD_DYLIB" &&
+                    command.Summary.Contains("/usr/lib/libSystem.B.dylib", StringComparison.Ordinal)),
+                "Mach-O dylib load-command name was not decoded.");
+
+            string machO32Path = Path.Combine(tempDirectory, "sample-macho32-big-endian");
+            await File.WriteAllBytesAsync(machO32Path, BuildMachO32BigEndianSample());
+            var machO32Result = await analyzer.AnalyzeAsync(machO32Path);
+            MachOMetadata? machO32 = machO32Result.MachO;
+            Require(machO32 is { Class: "Mach-O32", Endianness: "Big-endian", Architecture: "x86" } &&
+                    machO32.Sections.Any(section => section.Name == "__text"),
+                "Mach-O32 big-endian header or section was not decoded.");
+
+            string fatMachOPath = Path.Combine(tempDirectory, "sample-fat-macho");
+            await File.WriteAllBytesAsync(fatMachOPath, BuildFatMachOSample());
+            var fatMachOResult = await analyzer.AnalyzeAsync(fatMachOPath);
+            MachOMetadata? fatMachO = fatMachOResult.MachO;
+            Require(fatMachOResult.DetectedFormat == "Mach-O Universal Binary" &&
+                    fatMachO is { IsUniversal: true, Class: "Fat32" } &&
+                    fatMachO.Slices.Count == 2 &&
+                    fatMachO.Architecture.Contains("x86_64", StringComparison.Ordinal) &&
+                    fatMachO.Architecture.Contains("ARM64", StringComparison.Ordinal),
+                "Fat/universal Mach-O architecture slices were not identified.");
+
+            string fatMachO64Path = Path.Combine(tempDirectory, "sample-fat64-macho");
+            await File.WriteAllBytesAsync(fatMachO64Path, BuildFatMachO64Sample());
+            var fatMachO64Result = await analyzer.AnalyzeAsync(fatMachO64Path);
+            MachOMetadata? fatMachO64 = fatMachO64Result.MachO;
+            Require(fatMachO64 is { IsUniversal: true, Class: "Fat64" } &&
+                    fatMachO64.Slices.Count == 2,
+                "Fat64/universal Mach-O architecture records were not decoded.");
+
+            string malformedMachOPath = Path.Combine(tempDirectory, "malformed-macho");
+            byte[] malformedMachO = BuildMachO64Sample(0x01000007);
+            WriteUInt32(malformedMachO, 0x20 + 4, 0);
+            await File.WriteAllBytesAsync(malformedMachOPath, malformedMachO);
+            var malformedMachOResult = await analyzer.AnalyzeAsync(malformedMachOPath);
+            Require(malformedMachOResult.MachO?.Notes.Any(note => note.Contains("invalid cmdsize", StringComparison.Ordinal)) == true,
+                "A Mach-O load command with an invalid cmdsize was not rejected safely.");
+
+            string javaClassPath = Path.Combine(tempDirectory, "sample-java.class");
+            byte[] javaClass = new byte[16];
+            javaClass[0] = 0xCA; javaClass[1] = 0xFE; javaClass[2] = 0xBA; javaClass[3] = 0xBE;
+            WriteUInt16BigEndian(javaClass, 4, 0);
+            WriteUInt16BigEndian(javaClass, 6, 61);
+            WriteUInt16BigEndian(javaClass, 8, 5);
+            await File.WriteAllBytesAsync(javaClassPath, javaClass);
+            var javaClassResult = await analyzer.AnalyzeAsync(javaClassPath);
+            Require(javaClassResult.DetectedFormat == "Java class bytecode" && javaClassResult.MachO is null,
+                "The shared CAFEBABE signature caused a Java class file to be misidentified as a universal Mach-O binary.");
+
+            string machOHtmlReport = reportExporter.CreateHtml(machO64Result);
+            Require(machOHtmlReport.Contains("<h2>Mach-O metadata</h2>", StringComparison.Ordinal) &&
+                    machOHtmlReport.Contains("libSystem.B.dylib", StringComparison.Ordinal) &&
+                    machOHtmlReport.Contains("__TEXT", StringComparison.Ordinal) &&
+                    machOHtmlReport.Contains("__text", StringComparison.Ordinal),
+                "HTML report did not include Mach-O slices, load commands, segments and sections.");
+
+            Console.WriteLine("PASS: Mach-O32/64 thin images, endianness, segments, sections and LC_MAIN entry point.");
+            Console.WriteLine("PASS: Fat/universal Mach-O slices and Java CAFEBABE signature disambiguation.");
+            Console.WriteLine("PASS: Mach-O malformed load-command bounds and HTML report export.");
+
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
             Console.WriteLine("PASS: ELF extended numbering, full table bounds and bounded parsing limits.");
             Console.WriteLine("PASS: ELF PT_DYNAMIC dependencies and dynamic symbols with hash-bounded enumeration.");
@@ -825,6 +900,148 @@ internal static class Program
         return bytes;
     }
 
+    private static byte[] BuildMachO64Sample(uint cpuType)
+    {
+        byte[] bytes = new byte[0x300];
+        bytes[0] = 0xCF; bytes[1] = 0xFA; bytes[2] = 0xED; bytes[3] = 0xFE;
+        WriteUInt32(bytes, 4, cpuType);
+        WriteUInt32(bytes, 8, 3);
+        WriteUInt32(bytes, 12, 2); // MH_EXECUTE
+        WriteUInt32(bytes, 16, 3);
+        WriteUInt32(bytes, 20, 152 + 24 + 56);
+        WriteUInt32(bytes, 24, 0x200085);
+        WriteUInt32(bytes, 28, 0);
+
+        const int segment = 0x20;
+        WriteUInt32(bytes, segment, 0x19); // LC_SEGMENT_64
+        WriteUInt32(bytes, segment + 4, 152);
+        WriteAscii(bytes, segment + 8, "__TEXT");
+        WriteUInt64(bytes, segment + 24, 0x0000000100000000UL);
+        WriteUInt64(bytes, segment + 32, 0x1000);
+        WriteUInt64(bytes, segment + 40, 0);
+        WriteUInt64(bytes, segment + 48, 0x300);
+        WriteUInt32(bytes, segment + 56, 7);
+        WriteUInt32(bytes, segment + 60, 5);
+        WriteUInt32(bytes, segment + 64, 1);
+
+        const int section = segment + 72;
+        WriteAscii(bytes, section, "__text");
+        WriteAscii(bytes, section + 16, "__TEXT");
+        WriteUInt64(bytes, section + 32, 0x0000000100000200UL);
+        WriteUInt64(bytes, section + 40, 0x10);
+        WriteUInt32(bytes, section + 48, 0x200);
+        WriteUInt32(bytes, section + 52, 4);
+        WriteUInt32(bytes, section + 64, 0);
+
+        const int mainCommand = segment + 152;
+        WriteUInt32(bytes, mainCommand, 0x80000028); // LC_MAIN
+        WriteUInt32(bytes, mainCommand + 4, 24);
+        WriteUInt64(bytes, mainCommand + 8, 0x200);
+        WriteUInt64(bytes, mainCommand + 16, 0);
+
+        const int dylibCommand = mainCommand + 24;
+        WriteUInt32(bytes, dylibCommand, 0xC); // LC_LOAD_DYLIB
+        WriteUInt32(bytes, dylibCommand + 4, 56);
+        WriteUInt32(bytes, dylibCommand + 8, 24);
+        WriteUInt32(bytes, dylibCommand + 12, 0);
+        WriteUInt32(bytes, dylibCommand + 16, 0x10000);
+        WriteUInt32(bytes, dylibCommand + 20, 0x10000);
+        WriteAscii(bytes, dylibCommand + 24, "/usr/lib/libSystem.B.dylib");
+        return bytes;
+    }
+
+    private static byte[] BuildMachO32BigEndianSample()
+    {
+        byte[] bytes = new byte[0x180];
+        bytes[0] = 0xFE; bytes[1] = 0xED; bytes[2] = 0xFA; bytes[3] = 0xCE;
+        WriteUInt32BigEndian(bytes, 4, 7);
+        WriteUInt32BigEndian(bytes, 8, 3);
+        WriteUInt32BigEndian(bytes, 12, 1); // MH_OBJECT
+        WriteUInt32BigEndian(bytes, 16, 1);
+        WriteUInt32BigEndian(bytes, 20, 124);
+        WriteUInt32BigEndian(bytes, 24, 0);
+
+        const int segment = 28;
+        WriteUInt32BigEndian(bytes, segment, 1); // LC_SEGMENT
+        WriteUInt32BigEndian(bytes, segment + 4, 124);
+        WriteAscii(bytes, segment + 8, "__TEXT");
+        WriteUInt32BigEndian(bytes, segment + 24, 0x1000);
+        WriteUInt32BigEndian(bytes, segment + 28, 0x1000);
+        WriteUInt32BigEndian(bytes, segment + 32, 0);
+        WriteUInt32BigEndian(bytes, segment + 36, 0x180);
+        WriteUInt32BigEndian(bytes, segment + 40, 7);
+        WriteUInt32BigEndian(bytes, segment + 44, 5);
+        WriteUInt32BigEndian(bytes, segment + 48, 1);
+
+        const int section = segment + 56;
+        WriteAscii(bytes, section, "__text");
+        WriteAscii(bytes, section + 16, "__TEXT");
+        WriteUInt32BigEndian(bytes, section + 32, 0x1100);
+        WriteUInt32BigEndian(bytes, section + 36, 0x20);
+        WriteUInt32BigEndian(bytes, section + 40, 0x100);
+        WriteUInt32BigEndian(bytes, section + 44, 2);
+        WriteUInt32BigEndian(bytes, section + 56, 0);
+        return bytes;
+    }
+
+    private static byte[] BuildFatMachOSample()
+    {
+        byte[] x64 = BuildMachO64Sample(0x01000007);
+        byte[] arm64 = BuildMachO64Sample(0x0100000C);
+        const int firstSliceOffset = 0x100;
+        const int secondSliceOffset = 0x400;
+        byte[] bytes = new byte[secondSliceOffset + arm64.Length];
+
+        bytes[0] = 0xCA; bytes[1] = 0xFE; bytes[2] = 0xBA; bytes[3] = 0xBE; // FAT_MAGIC
+        WriteUInt32BigEndian(bytes, 4, 2);
+
+        WriteUInt32BigEndian(bytes, 8, 0x01000007);
+        WriteUInt32BigEndian(bytes, 12, 3);
+        WriteUInt32BigEndian(bytes, 16, firstSliceOffset);
+        WriteUInt32BigEndian(bytes, 20, x64.Length);
+        WriteUInt32BigEndian(bytes, 24, 8);
+
+        WriteUInt32BigEndian(bytes, 28, 0x0100000C);
+        WriteUInt32BigEndian(bytes, 32, 0);
+        WriteUInt32BigEndian(bytes, 36, secondSliceOffset);
+        WriteUInt32BigEndian(bytes, 40, arm64.Length);
+        WriteUInt32BigEndian(bytes, 44, 8);
+
+        x64.CopyTo(bytes, firstSliceOffset);
+        arm64.CopyTo(bytes, secondSliceOffset);
+        return bytes;
+    }
+
+    private static byte[] BuildFatMachO64Sample()
+    {
+        byte[] x64 = BuildMachO64Sample(0x01000007);
+        byte[] arm64 = BuildMachO64Sample(0x0100000C);
+        const int firstSliceOffset = 0x100;
+        const int secondSliceOffset = 0x400;
+        byte[] bytes = new byte[secondSliceOffset + arm64.Length];
+
+        bytes[0] = 0xCA; bytes[1] = 0xFE; bytes[2] = 0xBA; bytes[3] = 0xBF; // FAT_MAGIC_64
+        WriteUInt32BigEndian(bytes, 4, 2);
+
+        WriteUInt32BigEndian(bytes, 8, 0x01000007);
+        WriteUInt32BigEndian(bytes, 12, 3);
+        WriteUInt64BigEndian(bytes, 16, firstSliceOffset);
+        WriteUInt64BigEndian(bytes, 24, (ulong)x64.Length);
+        WriteUInt32BigEndian(bytes, 32, 8);
+        WriteUInt32BigEndian(bytes, 36, 0);
+
+        WriteUInt32BigEndian(bytes, 40, 0x0100000C);
+        WriteUInt32BigEndian(bytes, 44, 0);
+        WriteUInt64BigEndian(bytes, 48, secondSliceOffset);
+        WriteUInt64BigEndian(bytes, 56, (ulong)arm64.Length);
+        WriteUInt32BigEndian(bytes, 64, 8);
+        WriteUInt32BigEndian(bytes, 68, 0);
+
+        x64.CopyTo(bytes, firstSliceOffset);
+        arm64.CopyTo(bytes, secondSliceOffset);
+        return bytes;
+    }
+
     private static void Require(bool condition, string message)
     {
         if (!condition)
@@ -845,6 +1062,9 @@ internal static class Program
 
     private static void WriteUInt64(byte[] target, int offset, ulong value) =>
         BinaryPrimitives.WriteUInt64LittleEndian(target.AsSpan(offset, 8), value);
+
+    private static void WriteUInt64BigEndian(byte[] target, int offset, ulong value) =>
+        BinaryPrimitives.WriteUInt64BigEndian(target.AsSpan(offset, 8), value);
 
     private static void WriteAscii(byte[] target, int offset, string value) =>
         System.Text.Encoding.ASCII.GetBytes(value).CopyTo(target, offset);

@@ -23,7 +23,8 @@ public sealed record AnalysisResult(
     IReadOnlyList<PeSecurityFinding> PeSecurityFindings,
     string? EntryPointDisplay = null,
     ElfMetadata? Elf = null,
-    BinaryStringScanInfo? BinaryStrings = null);
+    BinaryStringScanInfo? BinaryStrings = null,
+    MachOMetadata? MachO = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -133,3 +134,55 @@ public sealed record AnalysisProgress(string Stage, long CompletedBytes, long To
     public double Percentage => TotalBytes <= 0 ? 0 :
         Math.Clamp(CompletedBytes * 100d / TotalBytes, 0d, 100d);
 }
+
+
+public sealed record MachOMetadata(
+    bool IsUniversal,
+    string Class,
+    string Endianness,
+    string FileType,
+    string Architecture,
+    string EntryPoint,
+    uint Flags,
+    IReadOnlyList<MachOSliceInfo> Slices,
+    IReadOnlyList<MachOLoadCommandInfo> LoadCommands,
+    IReadOnlyList<MachOSegmentInfo> Segments,
+    IReadOnlyList<MachOSectionInfo> Sections,
+    IReadOnlyList<string> Notes);
+
+public sealed record MachOSliceInfo(
+    string Architecture,
+    string CpuType,
+    string CpuSubtype,
+    string Class,
+    string Endianness,
+    string FileType,
+    ulong FileOffset,
+    ulong FileSize,
+    uint LoadCommandCount,
+    int SegmentCount,
+    int SectionCount,
+    string EntryPoint);
+
+public sealed record MachOLoadCommandInfo(
+    string Command,
+    uint Size,
+    string Summary);
+
+public sealed record MachOSegmentInfo(
+    string Name,
+    string VirtualAddress,
+    string VirtualSize,
+    string FileOffset,
+    string FileSize,
+    string MaximumProtection,
+    string InitialProtection,
+    uint SectionCount);
+
+public sealed record MachOSectionInfo(
+    string Segment,
+    string Name,
+    string Address,
+    string Size,
+    string FileOffset,
+    uint Flags);

@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Français](README.fr.md) · **Italiano**
 
-**Umveil** è un ambiente desktop Windows per l'analisi statica del software. Analizza strutturalmente i file PE ed ELF, riconosce altre firme come Mach-O ed estrae in streaming stringhe ASCII e testo dell'intervallo ASCII codificato in UTF-16LE fino a 50 GiB per file e calcola l'entropia di Shannon e la distribuzione dei byte. Mostra l'avanzamento, supporta l'annullamento cooperativo e non esegue i file analizzati.
+**Umveil** è un ambiente desktop Windows per l'analisi statica del software. Analizza strutturalmente i file PE, ELF e Mach-O, inclusi i binari thin e fat/universal, ed estrae in streaming stringhe ASCII e testo dell'intervallo ASCII codificato in UTF-16LE fino a 50 GiB per file e calcola l'entropia di Shannon e la distribuzione dei byte. Mostra l'avanzamento, supporta l'annullamento cooperativo e non esegue i file analizzati.
 
 Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi PE/ELF, la decompilazione .NET, la revisione euristica del codice sorgente e la generazione di report. Durante la normale ispezione i file analizzati non vengono eseguiti.
 
@@ -22,6 +22,7 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 - [x] Disassemblaggio nativo limitato x86/x64 dei file Windows PE per il punto di ingresso e le funzioni esportate, con indizi sui riferimenti alle chiamate. Non è un grafo completo del flusso di controllo.
 - [x] Analisi ELF32/ELF64 in sola lettura: ordine dei byte, ABI, architettura, tipo di file, punto di ingresso, sezioni e intestazioni dei programmi. I conteggi estesi di sezioni e intestazioni dei programmi, insieme all'indice della tabella dei nomi delle sezioni, vengono risolti tramite l'intestazione della sezione zero. Viene verificata la dimensione completa dichiarata delle tabelle; l'analisi è limitata a 4.096 sezioni e 1.024 intestazioni dei programmi. La tabella dei nomi delle sezioni può essere letta anche quando la sua intestazione si trova oltre il limite delle sezioni visualizzate.
 - [x] Metadati dinamici ELF: dipendenze tramite `DT_NEEDED` e analisi limitata dei simboli tramite `SHT_DYNSYM` convalidata o `PT_DYNAMIC` / `DT_SYMTAB`; il numero di simboli viene ricavato da `DT_HASH` o da una scansione limitata di `DT_GNU_HASH`.
+- [x] Analisi in sola lettura di Mach-O32/64 in entrambi gli ordini dei byte: file thin e fat/universal, slice architetturali, load command, segmenti, sezioni e risoluzione del punto di ingresso `LC_MAIN`. I file universal elencano fino a 32 slice; le tabelle dettagliate mostrano il primo slice valido. Le tabelle complete dei simboli `nlist`, i dyld export trie e la verifica crittografica della firma del codice non sono ancora implementati.
 - [x] Controlli strutturali ELF per segmenti o sezioni W+X, richieste di stack eseguibile, intervalli basati su dati del file che superano la fine del file, tabelle malformate, dimensioni incoerenti dei segmenti LOAD e punti di ingresso esterni ai segmenti LOAD eseguibili.
 - [x] Estrazione in streaming di stringhe ASCII e testo dell'intervallo ASCII codificato in UTF-16LE stampabili dai file PE/ELF/Mach-O. Il motore Rust multithread opzionale dispone di un fallback C#; entrambi supportano l'avanzamento e l'annullamento cooperativo. Limite: 50 GiB per file (finestre Rust da 8 MiB o buffer C# fisso da 128 KiB), fino a 2.000 risultati. Al raggiungimento del limite di byte o risultati, la scansione viene indicata come incompleta.
 - [x] Profilo del contenuto binario in streaming: entropia di Shannon (bit per byte), percentuale di ASCII stampabile e percentuale di byte zero. Il profilo è incluso nei report JSON/HTML; sono indicatori di triage, non prove di compressione o comportamento dannoso.
@@ -33,6 +34,8 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 - [x] Interfaccia in russo, inglese, spagnolo, francese e italiano.
 
 ## Limiti e roadmap
+
+In un binario universal, le tabelle dettagliate di load command, segmenti e sezioni si riferiscono al primo slice valido. Il punto di ingresso viene risolto tramite `LC_MAIN`; lo stato dei registri salvato in `LC_UNIXTHREAD` non viene decodificato. Le tabelle complete dei simboli `nlist` e i dyld export trie non vengono ancora analizzati e la firma del codice non viene verificata crittograficamente.
 
 L'analizzatore del codice sorgente non costruisce AST completi, non esegue taint analysis interprocedurale e non dimostra che un problema sia sfruttabile. Una corrispondenza con una regola è un'indicazione da verificare manualmente, non una vulnerabilità confermata.
 

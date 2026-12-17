@@ -68,6 +68,10 @@ public partial class MainWindow : Window
         ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
         ElfDependenciesGrid.ItemsSource = Array.Empty<string>();
         ElfDynamicSymbolsGrid.ItemsSource = Array.Empty<ElfDynamicSymbolInfo>();
+        MachOSlicesGrid.ItemsSource = Array.Empty<MachOSliceInfo>();
+        MachOLoadCommandsGrid.ItemsSource = Array.Empty<MachOLoadCommandInfo>();
+        MachOSegmentsGrid.ItemsSource = Array.Empty<MachOSegmentInfo>();
+        MachOSectionsGrid.ItemsSource = Array.Empty<MachOSectionInfo>();
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
@@ -173,6 +177,10 @@ public partial class MainWindow : Window
         SetGridHeaders(ElfSectionsGrid, "ColElfSection", "ColElfType", "ColElfAddress", "ColElfOffset", "ColElfSize", "ColElfFlags");
         SetGridHeaders(ElfProgramHeadersGrid, "ColElfSegment", "ColElfOffset", "ColElfAddress", "ColElfFileSize", "ColElfMemorySize", "ColElfPermissions");
         SetGridHeaders(ElfSecurityFindingsGrid, "ColElfRule", "ColElfSeverity", "ColElfFinding", "ColElfEvidence", "ColElfConfidence");
+        SetGridHeaders(MachOSlicesGrid, "ColMachOArchitecture", "ColMachOCpuType", "ColMachOCpuSubtype", "ColMachOClass", "ColMachOEndianness", "ColMachOFileType", "ColMachOOffset", "ColMachOSize", "ColMachOCommands", "ColMachOSegmentCount", "ColMachOSectionCount", "ColMachOEntryPoint");
+        SetGridHeaders(MachOLoadCommandsGrid, "ColMachOCommand", "ColMachOCommandSize", "ColMachOSummary");
+        SetGridHeaders(MachOSegmentsGrid, "ColMachOSegment", "ColMachOVmAddress", "ColMachOVmSize", "ColMachOFileOffset", "ColMachOFileSize", "ColMachOMaxProtection", "ColMachOProtection", "ColMachOSectionCount");
+        SetGridHeaders(MachOSectionsGrid, "ColMachOSection", "ColMachOSegment", "ColMachOAddress", "ColMachOSize", "ColMachOFileOffset", "ColMachOFlags");
         SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
         SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");
     }
@@ -416,6 +424,7 @@ public partial class MainWindow : Window
             (string.Equals(result.DetectedFormat, "Windows Portable Executable (PE)", StringComparison.Ordinal) ||
              result.DetectedFormat.StartsWith("Windows PE candidate", StringComparison.Ordinal));
         bool isElf = result?.Elf is not null;
+        bool isMachO = result?.MachO is not null;
 
         PeSectionsPanel.Visibility = isPe ? Visibility.Visible : Visibility.Collapsed;
         PeDependenciesPanel.Visibility = isPe ? Visibility.Visible : Visibility.Collapsed;
@@ -425,6 +434,7 @@ public partial class MainWindow : Window
             : Visibility.Collapsed;
         ElfStructurePanel.Visibility = isElf ? Visibility.Visible : Visibility.Collapsed;
         ElfSecurityPanel.Visibility = isElf ? Visibility.Visible : Visibility.Collapsed;
+        MachOStructurePanel.Visibility = isMachO ? Visibility.Visible : Visibility.Collapsed;
         BinaryStringsPanel.Visibility = result?.BinaryStrings is not null
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -528,12 +538,17 @@ public partial class MainWindow : Window
         ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
         ElfDependenciesGrid.ItemsSource = Array.Empty<string>();
         ElfDynamicSymbolsGrid.ItemsSource = Array.Empty<ElfDynamicSymbolInfo>();
+        MachOSlicesGrid.ItemsSource = Array.Empty<MachOSliceInfo>();
+        MachOLoadCommandsGrid.ItemsSource = Array.Empty<MachOLoadCommandInfo>();
+        MachOSegmentsGrid.ItemsSource = Array.Empty<MachOSegmentInfo>();
+        MachOSectionsGrid.ItemsSource = Array.Empty<MachOSectionInfo>();
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         BinaryStringsStatusText.Text = T("BinaryStringsEmpty");
         BinaryContentStatusText.Text = T("BinaryContentEmpty");
         ElfStatusText.Text = T("ElfEmpty");
         ElfSecurityStatusText.Text = T("ElfSecurityEmpty");
+        MachOStatusText.Text = T("MachOEmpty");
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
         ExportJsonReportButton.IsEnabled = false;
@@ -602,6 +617,10 @@ public partial class MainWindow : Window
             ElfProgramHeadersGrid.ItemsSource = result.Elf?.ProgramHeaders ?? Array.Empty<ElfProgramHeaderInfo>();
             ElfDependenciesGrid.ItemsSource = result.Elf?.Dependencies ?? Array.Empty<string>();
             ElfDynamicSymbolsGrid.ItemsSource = result.Elf?.DynamicSymbols ?? Array.Empty<ElfDynamicSymbolInfo>();
+            MachOSlicesGrid.ItemsSource = result.MachO?.Slices ?? Array.Empty<MachOSliceInfo>();
+            MachOLoadCommandsGrid.ItemsSource = result.MachO?.LoadCommands ?? Array.Empty<MachOLoadCommandInfo>();
+            MachOSegmentsGrid.ItemsSource = result.MachO?.Segments ?? Array.Empty<MachOSegmentInfo>();
+            MachOSectionsGrid.ItemsSource = result.MachO?.Sections ?? Array.Empty<MachOSectionInfo>();
             ElfSecurityFindingsGrid.ItemsSource = result.Elf?.SecurityFindings ?? Array.Empty<ElfSecurityFinding>();
             ElfStatusText.Text = result.Elf is { } elf
                 ? string.Format(T("ElfSummary"), elf.Sections.Count, elf.ProgramHeaders.Count)
@@ -609,6 +628,10 @@ public partial class MainWindow : Window
             ElfSecurityStatusText.Text = result.Elf is { } elfSecurity
                 ? string.Format(T("ElfSecurityCount"), elfSecurity.SecurityFindings.Count)
                 : T("ElfSecurityEmpty");
+            MachOStatusText.Text = result.MachO is { } machO
+                ? string.Format(T("MachOSummary"), machO.Class, machO.FileType, machO.Slices.Count,
+                    machO.LoadCommands.Count, machO.Segments.Count, machO.Sections.Count)
+                : T("MachOEmpty");
             BinaryStringsGrid.ItemsSource = result.BinaryStrings?.Strings ?? Array.Empty<BinaryStringInfo>();
             BinaryStringsStatusText.Text = result.BinaryStrings is { } binaryStrings
                 ? string.Format(T("BinaryStringsSummary"), binaryStrings.Strings.Count, binaryStrings.Engine,

@@ -70,6 +70,43 @@ public sealed class ReportExporter
             html.AppendLine($"<tr><td>{E(item.RuleId)}</td><td>{E(item.Severity)}</td><td><strong>{E(item.Title)}</strong><br>{E(item.Description)}<br><small>{E(item.Recommendation)}</small></td><td><code>{E(item.Evidence)}</code></td><td>{E(item.Confidence)}</td></tr>");
         html.AppendLine("</tbody></table>");
 
+        if (result.MachO is { } machO)
+        {
+            html.AppendLine("<h2>Mach-O metadata</h2><table>");
+            html.Append(Row("Container", machO.IsUniversal ? "Universal / fat" : "Thin"));
+            html.Append(Row("Class", machO.Class));
+            html.Append(Row("Endianness", machO.Endianness));
+            html.Append(Row("File type", machO.FileType));
+            html.Append(Row("Architecture", machO.Architecture));
+            html.Append(Row("Entry point", machO.EntryPoint));
+            html.Append(Row("Flags", $"0x{machO.Flags:X8}"));
+            html.AppendLine("</table>");
+
+            html.AppendLine("<h2>Mach-O slices</h2><table><thead><tr><th>Architecture</th><th>CPU type</th><th>CPU subtype</th><th>Class</th><th>File type</th><th>File offset</th><th>File size</th><th>Commands</th><th>Segments</th><th>Sections</th><th>Entry point</th></tr></thead><tbody>");
+            foreach (MachOSliceInfo item in machO.Slices)
+                html.AppendLine($"<tr><td>{E(item.Architecture)}</td><td>{E(item.CpuType)}</td><td>{E(item.CpuSubtype)}</td><td>{E(item.Class)}</td><td>{E(item.FileType)}</td><td><code>{E(item.FileOffset.ToString(System.Globalization.CultureInfo.InvariantCulture))}</code></td><td><code>{E(item.FileSize.ToString(System.Globalization.CultureInfo.InvariantCulture))}</code></td><td>{item.LoadCommandCount}</td><td>{item.SegmentCount}</td><td>{item.SectionCount}</td><td><code>{E(item.EntryPoint)}</code></td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Mach-O load commands</h2><table><thead><tr><th>Command</th><th>Size</th><th>Summary</th></tr></thead><tbody>");
+            foreach (MachOLoadCommandInfo item in machO.LoadCommands)
+                html.AppendLine($"<tr><td>{E(item.Command)}</td><td>{item.Size}</td><td>{E(item.Summary)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Mach-O segments</h2><table><thead><tr><th>Segment</th><th>VM address</th><th>VM size</th><th>File offset</th><th>File size</th><th>Maximum protection</th><th>Initial protection</th><th>Sections</th></tr></thead><tbody>");
+            foreach (MachOSegmentInfo item in machO.Segments)
+                html.AppendLine($"<tr><td>{E(item.Name)}</td><td><code>{E(item.VirtualAddress)}</code></td><td><code>{E(item.VirtualSize)}</code></td><td><code>{E(item.FileOffset)}</code></td><td><code>{E(item.FileSize)}</code></td><td>{E(item.MaximumProtection)}</td><td>{E(item.InitialProtection)}</td><td>{item.SectionCount}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Mach-O sections</h2><table><thead><tr><th>Section</th><th>Segment</th><th>Address</th><th>Size</th><th>File offset</th><th>Flags</th></tr></thead><tbody>");
+            foreach (MachOSectionInfo item in machO.Sections)
+                html.AppendLine($"<tr><td>{E(item.Name)}</td><td>{E(item.Segment)}</td><td><code>{E(item.Address)}</code></td><td><code>{E(item.Size)}</code></td><td><code>{E(item.FileOffset)}</code></td><td>0x{item.Flags:X8}</td></tr>");
+            html.AppendLine("</tbody></table>");
+            html.AppendLine("<h2>Mach-O notes</h2><ul>");
+            foreach (string note in machO.Notes)
+                html.AppendLine($"<li>{E(note)}</li>");
+            html.AppendLine("</ul>");
+        }
+
         if (result.Elf is { } elf)
         {
             html.AppendLine("<h2>ELF metadata</h2><table>");
