@@ -183,7 +183,7 @@ The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with k
 
 ## ZIP/JAR/APK archive inspection
 
-`ArchiveInspector` reads the ZIP central directory only. It does not extract, load or execute entries. It limits the compressed archive to 128 MiB, lists at most 10,000 entries, budgets total declared uncompressed size to 1 GiB, and flags rooted/traversal paths and unusually high compression ratios. These are triage signals; compressed content and nested archives are not unpacked. Cancellation is checked while enumerating archive entries.
+`ArchiveInspector` reads the ZIP central directory and can recursively inspect candidate nested ZIP/JAR/APK-like entries to a depth of two. Nested entries are decompressed only into bounded in-memory buffers: at most 32 nested containers, 4 MiB per nested archive and 32 MiB total nested bytes. The outer archive is limited to 128 MiB, combined display to 10,000 entries, and declared uncompressed metadata to 1 GiB. Nested paths are displayed with `!/` separators. Rooted/traversal paths and unusually high compression ratios are flagged. No entry is written to disk or executed; cancellation is checked while enumerating and reading nested candidates.
 
 ## Report generation
 

@@ -42,7 +42,7 @@ Implemented capabilities:
 - [ ] Network and system-activity monitoring inside the VM.
 - [x] JSON and standalone HTML report export.
 - [ ] Evidence-grounded AI assistant.
-- [x] ZIP/JAR/APK metadata listing with traversal and high-compression warnings; no extraction.
+- [x] ZIP/JAR/APK metadata listing with path-traversal and high-compression warnings, plus bounded in-memory inspection of nested ZIP/JAR/APK-like containers (depth 2, 32 containers, 4 MiB per nested archive, 32 MiB total nested bytes); no entries are written to disk or executed.
 
 ## Supported application languages
 
@@ -102,11 +102,11 @@ See the [architecture overview](docs/ARCHITECTURE.md).
 ## Implemented analysis workflows
 
 - [x] Heuristic source-code review for C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL and shell scripts. Findings carry a rule ID, severity, line, evidence excerpt, confidence and recommendation.
-- [x] ZIP/JAR/APK central-directory listing without extraction, including path-traversal and extreme-compression warnings.
+- [x] ZIP/JAR/APK central-directory listing with path-traversal and extreme-compression warnings; candidate nested ZIP/JAR/APK-like archives are inspected in bounded in-memory buffers (depth 2, max 4 MiB per nested archive and 32 MiB total).
 - [x] Offline JSON and standalone HTML reports covering file metadata, PE structures, imports/exports, API indicators, source findings, archive entries and notes.
 - [x] English, Russian, Spanish, French and Italian UI language selection.
 
-The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 lines, uses bounded-time patterns, and does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads metadata only and never extracts or executes entries.
+The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 lines, uses bounded-time patterns, and does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads central-directory metadata and inspects candidate nested containers by copying bounded entry content into memory only. It never writes archive entries to disk or executes them.
 
 ## Remaining roadmap
 
