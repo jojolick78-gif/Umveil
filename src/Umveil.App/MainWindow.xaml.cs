@@ -98,6 +98,7 @@ public partial class MainWindow : Window
         UpdateNavigationState(0);
         AppendTerminal(T("TerminalWelcome"));
         SetStatus("StatusReady");
+        Closed += (_, _) => _analysisCancellation?.Cancel();
     }
 
     private string T(string key) =>
@@ -493,8 +494,16 @@ public partial class MainWindow : Window
         _analysisCancellation?.Cancel();
         _analysisCancellation = analysisCancellation;
         SetBusy(true);
+        AnalysisProgressBar.Value = 0;
+        AnalysisProgressBar.Visibility = Visibility.Visible;
+        AnalysisProgressText.Text = "0%";
+        AnalysisProgressText.Visibility = Visibility.Visible;
+        CancelAnalysisButton.Visibility = Visibility.Visible;
+        CancelAnalysisButton.IsEnabled = true;
         SetStatus("StatusAnalyzing");
         AppendTerminal($"[{DateTime.Now:HH:mm:ss}] {T("StatusAnalyzing")} {path}");
+        var progress = new Progress<AnalysisProgress>(
+            value => UpdateAnalysisProgress(selectionVersion, value));
 
         FileNameText.Text = T("StatusAnalyzing");
         FilePathText.Text = path;
@@ -551,7 +560,7 @@ public partial class MainWindow : Window
             // Run parsing and native scanning away from the WPF dispatcher. Large files
             // can take a while to hash and inspect; the window must remain responsive.
             AnalysisResult result = await Task.Run(
-                () => _analyzer.AnalyzeAsync(path, analysisCancellation.Token),
+                () => _analyzer.AnalyzeAsync(path, analysisCancellation.Token, progress),
                 analysisCancellation.Token);
             if (selectionVersion != _fileSelectionVersion)
                 return;
@@ -623,7 +632,11 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) when (analysisCancellation.IsCancellationRequested)
         {
-            // A newer file selection superseded this analysis.
+            if (selectionVersion == _fileSelectionVersion)
+            {
+                SetStatus("StatusAnalysisCancelled");
+                AppendTerminal($"[{DateTime.Now:HH:mm:ss}] {T("StatusAnalysisCancelled")}");
+            }
         }
         catch (UnauthorizedAccessException)
         {
@@ -651,6 +664,10 @@ public partial class MainWindow : Window
                 if (ReferenceEquals(_analysisCancellation, analysisCancellation))
                     _analysisCancellation = null;
                 SetBusy(false);
+                AnalysisProgressBar.Visibility = Visibility.Collapsed;
+                AnalysisProgressText.Visibility = Visibility.Collapsed;
+                CancelAnalysisButton.Visibility = Visibility.Collapsed;
+                AnalysisProgressBar.Value = 0;
             }
 
             analysisCancellation.Dispose();
@@ -1086,6 +1103,33 @@ public partial class MainWindow : Window
     }
 
     private void SetStatus(string key) => StatusText.Text = T(key);
+
+    private void UpdateAnalysisProgress(int selectionVersion, AnalysisProgress progress)
+    {
+        if (selectionVersion != _fileSelectionVersion || _analysisCancellation is null)
+            return;
+
+        double percentage = progress.Percentage;
+        AnalysisProgressBar.Value = percentage;
+        AnalysisProgressText.Text = $"{percentage:0}%";
+        StatusText.Text = string.Format(
+            CultureInfo.CurrentCulture,
+            T("ProgressStatus"),
+            T(progress.Stage),
+            percentage,
+            FormatSize(progress.CompletedBytes),
+            FormatSize(progress.TotalBytes));
+    }
+
+    private void CancelAnalysisButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_analysisCancellation is null)
+            return;
+
+        CancelAnalysisButton.IsEnabled = false;
+        SetStatus("StatusCancelling");
+        _analysisCancellation.Cancel();
+    }
 
     private void SetBusy(bool isBusy)
     {
