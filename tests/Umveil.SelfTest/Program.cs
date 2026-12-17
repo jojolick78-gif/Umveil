@@ -254,6 +254,19 @@ internal static class Program
                     symbol.Binding == "GLOBAL" && symbol.Type == "FUNC" &&
                     symbol.Section == "1" && symbol.Value == "0x0000000000400040"),
                 "ELF dynamic symbol metadata was not decoded from PT_DYNAMIC.");
+            
+            string dynamicRelocationPath = Path.Combine(tempDirectory, "sample-elf64-dynamic-relocations");
+            await File.WriteAllBytesAsync(dynamicRelocationPath, BuildElf64SectionlessDynamicRelocationSample());
+            var dynamicRelocationResult = await analyzer.AnalyzeAsync(dynamicRelocationPath);
+            Require(dynamicRelocationResult.Elf?.Relocations.Any(relocation =>
+                    relocation.RelocationSection == "DT_RELA" &&
+                    relocation.TargetSection == "—" &&
+                    relocation.Format == "RELA" &&
+                    relocation.Offset == "0x0000000000400060" &&
+                    relocation.Type == "R_X86_64_PC32" &&
+                    relocation.Symbol == "sample_entry" &&
+                    relocation.Addend == "-8") == true,
+                "Sectionless ELF PT_DYNAMIC DT_RELA entries or dynamic symbol resolution were not decoded.");
 
             string elfRelocationPath = Path.Combine(tempDirectory, "sample-elf64-relocations");
             await File.WriteAllBytesAsync(elfRelocationPath, BuildElf64RelocationSample());
@@ -978,6 +991,50 @@ internal static class Program
         WriteUInt64(bytes, 0x218, 0x160);
         WriteUInt64(bytes, 0x220, 17);
         WriteUInt64(bytes, 0x230, 1);
+        return bytes;
+    }
+
+    private static byte[] BuildElf64SectionlessDynamicRelocationSample()
+    {
+        byte[] bytes = BuildElf64Sample();
+
+        // Remove section headers: dynamic relocations must remain discoverable via PT_DYNAMIC.
+        WriteUInt64(bytes, 40, 0);
+        WriteUInt16(bytes, 58, 0);
+        WriteUInt16(bytes, 60, 0);
+        WriteUInt16(bytes, 62, 0);
+
+        // Expand PT_DYNAMIC from 7 to 10 entries.
+        WriteUInt64(bytes, 208, 10 * 16);
+        WriteUInt64(bytes, 216, 10 * 16);
+
+        // Dynamic tags: NEEDED, STRTAB, STRSZ, SYMTAB, SYMENT, HASH,
+        // RELA, RELASZ, RELAENT, NULL.
+        WriteUInt64(bytes, 0x300, 1);  WriteUInt64(bytes, 0x308, 1);
+        WriteUInt64(bytes, 0x310, 5);  WriteUInt64(bytes, 0x318, 0x4002C0);
+        WriteUInt64(bytes, 0x320, 10); WriteUInt64(bytes, 0x328, 27);
+        WriteUInt64(bytes, 0x330, 6);  WriteUInt64(bytes, 0x338, 0x400300);
+        WriteUInt64(bytes, 0x340, 11); WriteUInt64(bytes, 0x348, 24);
+        WriteUInt64(bytes, 0x350, 4);  WriteUInt64(bytes, 0x358, 0x400340);
+        WriteUInt64(bytes, 0x360, 7);  WriteUInt64(bytes, 0x368, 0x400350);
+        WriteUInt64(bytes, 0x370, 8);  WriteUInt64(bytes, 0x378, 24);
+        WriteUInt64(bytes, 0x380, 9);  WriteUInt64(bytes, 0x388, 24);
+        WriteUInt64(bytes, 0x390, 0);  WriteUInt64(bytes, 0x398, 0);
+
+        // Dynamic strings, null + one global function symbol, and SysV hash header.
+        WriteAscii(bytes, 0x3C0, "\0libsample.so\0sample_entry\0");
+        WriteUInt32(bytes, 0x418, 14);
+        bytes[0x41C] = 0x12; // GLOBAL | FUNC
+        WriteUInt16(bytes, 0x41E, 1);
+        WriteUInt64(bytes, 0x420, 0x400040);
+        WriteUInt64(bytes, 0x428, 16);
+        WriteUInt32(bytes, 0x440, 1); // DT_HASH nbucket
+        WriteUInt32(bytes, 0x444, 2); // DT_HASH nchain
+
+        // One ELF64 RELA entry referencing dynamic symbol #1.
+        WriteUInt64(bytes, 0x450, 0x400060);
+        WriteUInt64(bytes, 0x458, (1UL << 32) | 2UL);
+        WriteUInt64(bytes, 0x460, unchecked((ulong)(long)-8));
         return bytes;
     }
 
