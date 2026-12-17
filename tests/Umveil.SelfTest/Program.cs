@@ -17,6 +17,14 @@ internal static class Program
             await File.WriteAllBytesAsync(validPath, BuildNativePeSample());
 
             var analyzer = new FileAnalyzer();
+
+            string selfTestAssemblyPath = typeof(Program).Assembly.Location;
+            string decompiledSelfTest = await new DotNetDecompiler().DecompileAsync(selfTestAssemblyPath);
+            Require(decompiledSelfTest.Contains("class Program", StringComparison.Ordinal) &&
+                    decompiledSelfTest.Contains("BuildNativePeSample", StringComparison.Ordinal),
+                "ILSpy did not reconstruct the expected C# type and method from the self-test assembly.");
+            Console.WriteLine("PASS: Managed .NET assembly decompilation produces structured C# source.");
+
             var result = await analyzer.AnalyzeAsync(validPath);
             Require(result.BinaryStrings is not null &&
                     result.BinaryStrings.Strings.Any(item => item.Value.Contains("KERNEL32.dll", StringComparison.Ordinal)),
