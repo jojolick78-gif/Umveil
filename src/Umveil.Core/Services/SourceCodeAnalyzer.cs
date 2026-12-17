@@ -200,7 +200,11 @@ public sealed class SourceCodeAnalyzer
                 extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
                     ? CSharpAstFlowAnalyzer.Analyze(source, cancellationToken)
                         .Concat(CSharpInterproceduralFlowAnalyzer.Analyze(source, cancellationToken))
-                        .DistinctBy(finding => (finding.RuleId, finding.LineNumber, finding.Description))
+                        .GroupBy(finding => (finding.RuleId, finding.LineNumber))
+                        .Select(group => group
+                            .OrderByDescending(finding => finding.Description.Contains(
+                                "interprocedural AST flow trace", StringComparison.Ordinal))
+                            .First())
                         .ToArray()
                     : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
             foreach (SourceFinding finding in flowFindings)
