@@ -1056,6 +1056,42 @@ internal static class Program
             Require(archiveResult.ArchiveEntries.Any(entry => entry.IsUnsafePath),
                 "Archive path traversal entry was not flagged.");
 
+            byte[] oversizedClassicZip = new byte[22];
+            BinaryPrimitives.WriteUInt32LittleEndian(oversizedClassicZip.AsSpan(0, 4), 0x06054B50);
+            BinaryPrimitives.WriteUInt16LittleEndian(oversizedClassicZip.AsSpan(8, 2), 10_001);
+            BinaryPrimitives.WriteUInt16LittleEndian(oversizedClassicZip.AsSpan(10, 2), 10_001);
+            string oversizedArchivePath = Path.Combine(tempDirectory, "oversized-entry-count.zip");
+            await File.WriteAllBytesAsync(oversizedArchivePath, oversizedClassicZip);
+            var oversizedArchiveResult = new ArchiveInspector().Inspect(oversizedArchivePath);
+            Require(oversizedArchiveResult.Note?.Contains("declares 10,001 entries", StringComparison.Ordinal) == true &&
+                    oversizedArchiveResult.Entries.Count == 0,
+                "ZIP entry-count preflight did not stop an over-limit archive before opening its central directory.");
+
+            byte[] oversizedZip64 = new byte[98];
+            BinaryPrimitives.WriteUInt32LittleEndian(oversizedZip64.AsSpan(0, 4), 0x06064B50);
+            BinaryPrimitives.WriteUInt64LittleEndian(oversizedZip64.AsSpan(4, 8), 44);
+            BinaryPrimitives.WriteUInt16LittleEndian(oversizedZip64.AsSpan(12, 2), 45);
+            BinaryPrimitives.WriteUInt16LittleEndian(oversizedZip64.AsSpan(14, 2), 45);
+            BinaryPrimitives.WriteUInt64LittleEndian(oversizedZip64.AsSpan(24, 8), 10_001);
+            BinaryPrimitives.WriteUInt64LittleEndian(oversizedZip64.AsSpan(32, 8), 10_001);
+            BinaryPrimitives.WriteUInt32LittleEndian(oversizedZip64.AsSpan(56, 4), 0x07064B50);
+            BinaryPrimitives.WriteUInt64LittleEndian(oversizedZip64.AsSpan(64, 8), 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(oversizedZip64.AsSpan(72, 4), 1);
+            BinaryPrimitives.WriteUInt32LittleEndian(oversizedZip64.AsSpan(76, 4), 0x06054B50);
+            BinaryPrimitives.WriteUInt16LittleEndian(oversizedZip64.AsSpan(84, 2), ushort.MaxValue);
+            BinaryPrimitives.WriteUInt16LittleEndian(oversizedZip64.AsSpan(86, 2), ushort.MaxValue);
+            BinaryPrimitives.WriteUInt32LittleEndian(oversizedZip64.AsSpan(88, 4), uint.MaxValue);
+            BinaryPrimitives.WriteUInt32LittleEndian(oversizedZip64.AsSpan(92, 4), uint.MaxValue);
+            string nestedOversizedArchivePath = Path.Combine(tempDirectory, "nested-oversized-entry-count.zip");
+            using (var nestedOversizedStream = File.Create(nestedOversizedArchivePath))
+            using (var nestedOversizedZip = new ZipArchive(nestedOversizedStream, ZipArchiveMode.Create))
+            using (var nestedOversizedEntry = nestedOversizedZip.CreateEntry("oversized/inner.zip").Open())
+                nestedOversizedEntry.Write(oversizedZip64, 0, oversizedZip64.Length);
+            var nestedOversizedResult = new ArchiveInspector().Inspect(nestedOversizedArchivePath);
+            Require(nestedOversizedResult.Note?.Contains("declares 10,001 entries", StringComparison.Ordinal) == true &&
+                    nestedOversizedResult.Entries.Count == 1,
+                "ZIP64 entry-count preflight did not stop an over-limit nested archive before opening its central directory.");
+
             var reportExporter = new ReportExporter();
             byte[] nestedJarBytes;
             byte[] archivedClassBytes = BuildJavaClassSample();
@@ -1178,6 +1214,7 @@ internal static class Program
 
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
             Console.WriteLine("PASS: ZIP/JAR/APK listing, unsafe paths, and bounded Java class parsing from nested JAR entries.");
+            Console.WriteLine("PASS: Classic ZIP and ZIP64 entry-count preflight rejects oversized root and nested archives before central-directory materialization.");
             Console.WriteLine("PASS: JSON and HTML reports include analysis evidence.");
             return 0;
         }
