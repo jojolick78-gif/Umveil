@@ -27,6 +27,13 @@ public sealed class PortableNativeDisassembler
     private const uint VmProtExecute = 4;
 
     private sealed record ExecutableRange(ulong VirtualAddress, ulong FileOffset, ulong FileSize);
+    private sealed record DecodedInstruction(
+        ulong Address, ulong FileOffset, int Length, string Bytes,
+        string Text, FlowControl FlowControl, ulong? DirectTarget);
+    private sealed record BasicBlock(
+        int Index, ulong StartAddress, ulong EndAddress,
+        IReadOnlyList<DecodedInstruction> Instructions,
+        IReadOnlyList<int> Successors);
 
     public static bool CanDisassemble(AnalysisResult analysis)
     {
@@ -360,8 +367,7 @@ public sealed class PortableNativeDisassembler
         var decoder = Iced.Intel.Decoder.Create(bitness, new ByteArrayCodeReader(code));
         decoder.IP = entryPoint;
 
-        int count = 0;
-        var references = new List<string>();
+        var decoded = new List<DecodedInstruction>(MaximumInstructions);
         ulong endAddress;
         try
         {
@@ -372,7 +378,7 @@ public sealed class PortableNativeDisassembler
             throw new InvalidDataException("The decoded virtual-address range overflows.");
         }
 
-        while (decoder.IP < endAddress && count < MaximumInstructions)
+        while (decoder.IP < endAddress && decoded.Count < MaximumInstructions)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Instruction instruction = decoder.Decode();
@@ -388,6 +394,17 @@ public sealed class PortableNativeDisassembler
             string bytes = Convert.ToHexString(code.AsSpan(byteOffset, instruction.Length));
             formatter.Format(instruction, output);
             string rendered = output.ToStringAndReset();
+            bool directRelative =
+                instruction.Op0Kind is OpKind.NearBranch16 or OpKind.NearBranch32 or OpKind.NearBranch64;
+
+            decoded.Add(new DecodedInstruction(
+                instruction.IP,
+                fileOffset + (ulong)byteOffset,
+                instruction.Length,
+                bytes,
+                rendered,
+                instruction.FlowControl,
+                directRelative ? instruction.NearBranchTarget : null));
 
             builder.Append(instruction.IP.ToString("X16"));
             builder.Append("  ");
@@ -396,26 +413,28 @@ public sealed class PortableNativeDisassembler
             builder.Append(bytes.PadRight(20));
             builder.Append("  ");
             builder.AppendLine(rendered);
+        }
 
-            bool directRelative =
-                instruction.Op0Kind is OpKind.NearBranch16 or OpKind.NearBranch32 or OpKind.NearBranch64;
+        var references = new List<string>();
+        foreach (DecodedInstruction instruction in decoded)
+        {
             bool isCall = instruction.FlowControl is FlowControl.Call or FlowControl.IndirectCall;
             bool isBranch = instruction.FlowControl is FlowControl.ConditionalBranch or
                 FlowControl.UnconditionalBranch or FlowControl.IndirectBranch;
+            if (!isCall && !isBranch)
+                continue;
 
-            if ((isCall || isBranch) && references.Count < 512)
-            {
-                string kind = isCall ? "CALL" : "BRANCH";
-                references.Add(directRelative
-                    ? $"{kind} 0x{instruction.IP:X} -> 0x{instruction.NearBranchTarget:X} ({instruction.FlowControl})"
-                    : $"{kind} 0x{instruction.IP:X} -> indirect target ({instruction.FlowControl})");
-            }
+            if (references.Count >= MaximumInstructions)
+                break;
 
-            count++;
+            string kind = isCall ? "CALL" : "BRANCH";
+            references.Add(instruction.DirectTarget is ulong target
+                ? $"{kind} 0x{instruction.Address:X} -> 0x{target:X} ({instruction.FlowControl})"
+                : $"{kind} 0x{instruction.Address:X} -> indirect target ({instruction.FlowControl})");
         }
 
         builder.AppendLine();
-        builder.AppendLine($"Decoded instructions: {count} (limit {MaximumInstructions}); byte window: {code.Length} (limit {MaximumBytes}).");
+        builder.AppendLine($"Decoded instructions: {decoded.Count} (limit {MaximumInstructions}); byte window: {code.Length} (limit {MaximumBytes}).");
         builder.AppendLine("Direct calls and branch references:");
         if (references.Count == 0)
             builder.AppendLine("  (none observed in the bounded entry-point window)");
@@ -423,10 +442,135 @@ public sealed class PortableNativeDisassembler
             foreach (string reference in references)
                 builder.AppendLine("  " + reference);
 
-        if (count == MaximumInstructions || code.Length == MaximumBytes)
+        IReadOnlyList<BasicBlock> blocks = BuildPartialControlFlowGraph(decoded);
+        builder.AppendLine();
+        builder.AppendLine("BASIC BLOCKS (PARTIAL CFG)");
+        builder.AppendLine("Block  Address range                 Instructions  Reachability  Successors");
+        if (blocks.Count == 0)
+        {
+            builder.AppendLine("  (no complete instructions were decoded)");
+        }
+        else
+        {
+            HashSet<int> reachable = FindReachableBlocks(blocks);
+            foreach (BasicBlock block in blocks)
+            {
+                string successors = block.Successors.Count == 0
+                    ? "(none observed)"
+                    : string.Join(", ", block.Successors.Select(index =>
+                        $"B{index}@0x{blocks[index].StartAddress:X}"));
+                builder.AppendLine(
+                    $"B{block.Index,-4}  0x{block.StartAddress:X}-0x{block.EndAddress:X}  " +
+                    $"{block.Instructions.Count,-12}  {(reachable.Contains(block.Index) ? "Reachable" : "Not reached"),-12}  {successors}");
+            }
+
+            builder.AppendLine("Reachability follows only observed direct and fall-through edges inside the decoded window. Indirect targets remain unresolved.");
+            builder.AppendLine("A block not reached in this bounded linear model is not proof of dead code; the window may contain embedded data or undecoded control flow.");
+        }
+
+        if (decoded.Count == MaximumInstructions || code.Length == MaximumBytes)
             builder.AppendLine("NOTE: The instruction or byte-window limit was reached; the remaining executable range was not decoded.");
 
         return builder.ToString();
+    }
+
+    private static IReadOnlyList<BasicBlock> BuildPartialControlFlowGraph(
+        IReadOnlyList<DecodedInstruction> instructions)
+    {
+        if (instructions.Count == 0)
+            return Array.Empty<BasicBlock>();
+
+        var instructionIndexByAddress = instructions
+            .Select((instruction, index) => (instruction.Address, index))
+            .ToDictionary(item => item.Address, item => item.index);
+
+        var blockStartIndexes = new SortedSet<int> { 0 };
+        foreach (DecodedInstruction instruction in instructions)
+        {
+            if (instruction.DirectTarget is ulong target &&
+                instruction.FlowControl is FlowControl.ConditionalBranch or FlowControl.UnconditionalBranch &&
+                instructionIndexByAddress.TryGetValue(target, out int targetIndex))
+            {
+                blockStartIndexes.Add(targetIndex);
+            }
+
+            if (instruction.FlowControl is FlowControl.ConditionalBranch or
+                FlowControl.UnconditionalBranch or FlowControl.Return or FlowControl.Exception)
+            {
+                ulong nextAddress = instruction.Address + (uint)instruction.Length;
+                if (instructionIndexByAddress.TryGetValue(nextAddress, out int nextIndex))
+                    blockStartIndexes.Add(nextIndex);
+            }
+        }
+
+        int[] starts = blockStartIndexes.ToArray();
+        var blocks = new List<BasicBlock>(starts.Length);
+        var blockIndexByStartAddress = new Dictionary<ulong, int>();
+        for (int blockIndex = 0; blockIndex < starts.Length; blockIndex++)
+            blockIndexByStartAddress[instructions[starts[blockIndex]].Address] = blockIndex;
+
+        for (int blockIndex = 0; blockIndex < starts.Length; blockIndex++)
+        {
+            int first = starts[blockIndex];
+            int endExclusive = blockIndex + 1 < starts.Length
+                ? starts[blockIndex + 1]
+                : instructions.Count;
+            DecodedInstruction[] blockInstructions = instructions
+                .Skip(first).Take(endExclusive - first).ToArray();
+            DecodedInstruction last = blockInstructions[^1];
+            ulong blockEnd = last.Address + (uint)last.Length;
+            var successors = new HashSet<int>();
+
+            if (last.FlowControl is FlowControl.ConditionalBranch or FlowControl.UnconditionalBranch)
+            {
+                if (last.DirectTarget is ulong branchTarget &&
+                    blockIndexByStartAddress.TryGetValue(branchTarget, out int targetBlock))
+                    successors.Add(targetBlock);
+
+                if (last.FlowControl == FlowControl.ConditionalBranch)
+                {
+                    ulong fallThrough = last.Address + (uint)last.Length;
+                    if (blockIndexByStartAddress.TryGetValue(fallThrough, out int fallThroughBlock))
+                        successors.Add(fallThroughBlock);
+                }
+            }
+            else if (last.FlowControl is not (FlowControl.Return or FlowControl.Exception or FlowControl.IndirectBranch))
+            {
+                ulong fallThrough = last.Address + (uint)last.Length;
+                if (blockIndexByStartAddress.TryGetValue(fallThrough, out int fallThroughBlock))
+                    successors.Add(fallThroughBlock);
+            }
+
+            blocks.Add(new BasicBlock(
+                blockIndex,
+                blockInstructions[0].Address,
+                blockEnd,
+                blockInstructions,
+                successors.Order().ToArray()));
+        }
+
+        return blocks;
+    }
+
+    private static HashSet<int> FindReachableBlocks(IReadOnlyList<BasicBlock> blocks)
+    {
+        var reachable = new HashSet<int>();
+        if (blocks.Count == 0)
+            return reachable;
+
+        var pending = new Queue<int>();
+        pending.Enqueue(0);
+        while (pending.Count > 0)
+        {
+            int current = pending.Dequeue();
+            if (!reachable.Add(current))
+                continue;
+            foreach (int successor in blocks[current].Successors)
+                if (!reachable.Contains(successor))
+                    pending.Enqueue(successor);
+        }
+
+        return reachable;
     }
 
     private static void VerifyHash(byte[] image, string expectedHex)
