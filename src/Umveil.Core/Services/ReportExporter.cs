@@ -94,6 +94,15 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td>{E(item.Type)}</td><td><code>{E(item.Offset)}</code></td><td><code>{E(item.VirtualAddress)}</code></td><td><code>{E(item.FileSize)}</code></td><td><code>{E(item.MemorySize)}</code></td><td>{E(item.Permissions)}</td></tr>");
             html.AppendLine("</tbody></table>");
 
+            html.AppendLine("<h2>ELF dependencies</h2><ul>");
+            foreach (string dependency in elf.Dependencies)
+                html.AppendLine($"<li><code>{E(dependency)}</code></li>");
+            html.AppendLine("</ul>");
+            html.AppendLine("<h2>ELF dynamic symbols</h2><table><thead><tr><th>Name</th><th>Binding</th><th>Type</th><th>Visibility</th><th>Section</th><th>Value</th><th>Size</th></tr></thead><tbody>");
+            foreach (ElfDynamicSymbolInfo item in elf.DynamicSymbols)
+                html.AppendLine($"<tr><td><code>{E(item.Name)}</code></td><td>{E(item.Binding)}</td><td>{E(item.Type)}</td><td>{E(item.Visibility)}</td><td>{E(item.Section)}</td><td><code>{E(item.Value)}</code></td><td><code>{E(item.Size)}</code></td></tr>");
+            html.AppendLine("</tbody></table>");
+
             html.AppendLine("<h2>ELF structural review</h2><table><thead><tr><th>Rule</th><th>Severity</th><th>Finding</th><th>Evidence</th><th>Confidence</th></tr></thead><tbody>");
             foreach (ElfSecurityFinding item in elf.SecurityFindings)
                 html.AppendLine($"<tr><td>{E(item.RuleId)}</td><td>{E(item.Severity)}</td><td><strong>{E(item.Title)}</strong><br>{E(item.Description)}<br><small>{E(item.Recommendation)}</small></td><td><code>{E(item.Evidence)}</code></td><td>{E(item.Confidence)}</td></tr>");

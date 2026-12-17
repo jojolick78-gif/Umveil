@@ -226,13 +226,35 @@ internal static class Program
             Require(elf64.Sections.Any(section => section.Name == ".text") &&
                     elf64.Sections.Any(section => section.Name == ".shstrtab"),
                 "ELF section names were not resolved from the section-name string table.");
-            Require(elf64.ProgramHeaders.Count == 2 &&
+            Require(elf64.ProgramHeaders.Count == 3 &&
                     elf64.ProgramHeaders.Any(header => header.Type == "LOAD") &&
-                    elf64.ProgramHeaders.Any(header => header.Type == "GNU_STACK"),
+                    elf64.ProgramHeaders.Any(header => header.Type == "GNU_STACK") &&
+                    elf64.ProgramHeaders.Any(header => header.Type == "DYNAMIC"),
                 "ELF program headers were not decoded.");
+            Require(elf64.Dependencies.SequenceEqual(new[] { "libsample.so" }),
+                "ELF DT_NEEDED library dependency was not decoded.");
+            Require(elf64.DynamicSymbols.Any(symbol => symbol.Name == "sample_entry" &&
+                    symbol.Binding == "GLOBAL" && symbol.Type == "FUNC" &&
+                    symbol.Section == "1" && symbol.Value == "0x0000000000400040"),
+                "ELF dynamic symbol metadata was not decoded from PT_DYNAMIC.");
             Require(elf64.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-001") &&
                     elf64.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-005"),
                 "Writable/executable load segment or executable stack was not flagged.");
+
+            string gnuHashElf64Path = Path.Combine(tempDirectory, "gnu-hash-elf64");
+            byte[] gnuHashElf64 = BuildElf64Sample();
+            WriteUInt64(gnuHashElf64, 0x350, 0x6FFFFEF5); // DT_GNU_HASH
+            WriteUInt32(gnuHashElf64, 0x3E0, 1); // bucket count
+            WriteUInt32(gnuHashElf64, 0x3E4, 1); // first hashed symbol
+            WriteUInt32(gnuHashElf64, 0x3E8, 1); // bloom word count
+            WriteUInt32(gnuHashElf64, 0x3EC, 5); // bloom shift
+            WriteUInt64(gnuHashElf64, 0x3F0, 0);
+            WriteUInt32(gnuHashElf64, 0x3F8, 1); // bucket -> symbol 1
+            WriteUInt32(gnuHashElf64, 0x3FC, 1); // chain terminator
+            await File.WriteAllBytesAsync(gnuHashElf64Path, gnuHashElf64);
+            var gnuHashElf64Result = await analyzer.AnalyzeAsync(gnuHashElf64Path);
+            Require(gnuHashElf64Result.Elf?.DynamicSymbols.Any(symbol => symbol.Name == "sample_entry") == true,
+                "ELF dynamic symbols were not decoded using the GNU hash table.");
 
             string extendedElf64Path = Path.Combine(tempDirectory, "extended-numbering-elf64");
             await File.WriteAllBytesAsync(extendedElf64Path, BuildElf64ExtendedNumberingSample());
@@ -281,6 +303,7 @@ internal static class Program
 
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
             Console.WriteLine("PASS: ELF extended numbering, full table bounds and bounded parsing limits.");
+            Console.WriteLine("PASS: ELF PT_DYNAMIC dependencies and dynamic symbols with hash-bounded enumeration.");
             Console.WriteLine("PASS: Bounded embedded-string extraction through the Rust engine or managed fallback.");
             Console.WriteLine("PASS: ELF writable/executable memory and executable-stack review.");
             Console.WriteLine("PASS: Malformed ELF program-header offsets are rejected.");
@@ -393,6 +416,11 @@ internal static class Program
                 "HTML report header was not generated.");
             Require(htmlReport.Contains("Unsafe path", StringComparison.Ordinal),
                 "HTML report did not include archive path warnings.");
+            string elfHtmlReport = reportExporter.CreateHtml(elf64Result);
+            Require(elfHtmlReport.Contains("<h2>ELF dependencies</h2>", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("libsample.so", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("sample_entry", StringComparison.Ordinal),
+                "HTML report did not include ELF dynamic dependencies and symbols.");
             string peHtmlReport = reportExporter.CreateHtml(nativeCodeResult);
             Require(peHtmlReport.Contains("<h2>Embedded strings</h2>", StringComparison.Ordinal),
                 "HTML report did not include extracted binary strings.");
@@ -428,7 +456,7 @@ internal static class Program
 
     private static byte[] BuildElf64Sample()
     {
-        byte[] bytes = new byte[0x300];
+        byte[] bytes = new byte[0x480];
         bytes[0] = 0x7F;
         bytes[1] = (byte)'E';
         bytes[2] = (byte)'L';
@@ -447,7 +475,7 @@ internal static class Program
         WriteUInt32(bytes, 48, 0);
         WriteUInt16(bytes, 52, 64);
         WriteUInt16(bytes, 54, 56);
-        WriteUInt16(bytes, 56, 2);
+        WriteUInt16(bytes, 56, 3);
         WriteUInt16(bytes, 58, 64);
         WriteUInt16(bytes, 60, 3);
         WriteUInt16(bytes, 62, 2);
@@ -458,8 +486,8 @@ internal static class Program
         WriteUInt64(bytes, 72, 0x100);
         WriteUInt64(bytes, 80, 0x400000);
         WriteUInt64(bytes, 88, 0x400000);
-        WriteUInt64(bytes, 96, 0x80);
-        WriteUInt64(bytes, 104, 0x100);
+        WriteUInt64(bytes, 96, 0x380);
+        WriteUInt64(bytes, 104, 0x380);
         WriteUInt64(bytes, 112, 0x1000);
 
         // PT_GNU_STACK explicitly requests execute permission.
@@ -471,6 +499,35 @@ internal static class Program
         WriteUInt64(bytes, 152, 0);
         WriteUInt64(bytes, 160, 0);
         WriteUInt64(bytes, 168, 16);
+
+        // PT_DYNAMIC at file offset 0x300, backed by the PT_LOAD mapping.
+        WriteUInt32(bytes, 176, 2);
+        WriteUInt32(bytes, 180, 4);
+        WriteUInt64(bytes, 184, 0x300);
+        WriteUInt64(bytes, 192, 0x400200);
+        WriteUInt64(bytes, 200, 0x400200);
+        WriteUInt64(bytes, 208, 7 * 16);
+        WriteUInt64(bytes, 216, 7 * 16);
+        WriteUInt64(bytes, 224, 8);
+
+        // Dynamic table: DT_NEEDED, DT_STRTAB, DT_STRSZ, DT_SYMTAB, DT_SYMENT, DT_HASH and DT_NULL.
+        WriteUInt64(bytes, 0x300, 1); WriteUInt64(bytes, 0x308, 1);
+        WriteUInt64(bytes, 0x310, 5); WriteUInt64(bytes, 0x318, 0x400280);
+        WriteUInt64(bytes, 0x320, 10); WriteUInt64(bytes, 0x328, 27);
+        WriteUInt64(bytes, 0x330, 6); WriteUInt64(bytes, 0x338, 0x4002A0);
+        WriteUInt64(bytes, 0x340, 11); WriteUInt64(bytes, 0x348, 24);
+        WriteUInt64(bytes, 0x350, 4); WriteUInt64(bytes, 0x358, 0x4002E0);
+        WriteUInt64(bytes, 0x360, 0); WriteUInt64(bytes, 0x368, 0);
+
+        // Dynamic string table and two ELF64 symbols (null + exported function).
+        WriteAscii(bytes, 0x380, "\\0libsample.so\\0sample_entry\\0");
+        WriteUInt32(bytes, 0x3B8, 14);
+        bytes[0x3BC] = 0x12; // GLOBAL | FUNC
+        WriteUInt16(bytes, 0x3BE, 1);
+        WriteUInt64(bytes, 0x3C0, 0x400040);
+        WriteUInt64(bytes, 0x3C8, 16);
+        WriteUInt32(bytes, 0x3E0, 1); // DT_HASH nbucket
+        WriteUInt32(bytes, 0x3E4, 2); // DT_HASH nchain (symbol count)
 
         // Section-name string table.
         WriteAscii(bytes, 0x160, "\0.text\0.shstrtab\0");

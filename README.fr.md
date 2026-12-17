@@ -21,6 +21,7 @@ Il réunit l'inspection sûre des fichiers, l'identification des formats, l'anal
 - [x] Vérifications PE : sections RWX, indicateurs ASLR/DEP/CFG, emplacement du point d'entrée, plages de sections invalides ou chevauchantes, métadonnées de certificat, données overlay et limites de `SizeOfHeaders`. Le contrôle structurel s'exécute en Rust lorsque la DLL native est disponible et dispose d'un repli C#.
 - [x] Désassemblage natif limité x86/x64 des fichiers Windows PE pour le point d'entrée et les fonctions exportées, avec des indices de références d'appels. Ce n'est pas un graphe de flot de contrôle complet.
 - [x] Analyse ELF32/ELF64 en lecture seule : ordre des octets, ABI, architecture, type de fichier, point d'entrée, sections et en-têtes de programme. Les nombres étendus de sections et d'en-têtes de programme, ainsi que l'index de la table des noms de sections, sont résolus via l'en-tête de section zéro. La taille complète déclarée des tables est vérifiée ; l'analyse est limitée à 4 096 sections et 1 024 en-têtes de programme. La table des noms de sections peut être lue même si son en-tête se trouve au-delà de la limite des sections affichées.
+- [x] Métadonnées dynamiques ELF : dépendances via `DT_NEEDED` et analyse bornée des symboles via `SHT_DYNSYM` validée ou `PT_DYNAMIC` / `DT_SYMTAB` ; le nombre de symboles est déterminé par `DT_HASH` ou un parcours limité de `DT_GNU_HASH`.
 - [x] Vérifications structurelles ELF des segments ou sections W+X, demandes de pile exécutable, plages adossées au fichier qui le dépassent, tables mal formées, incohérences de taille des segments LOAD et points d'entrée hors des segments LOAD exécutables.
 - [x] Extraction en flux de chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE imprimables depuis les fichiers PE/ELF/Mach-O. Le moteur Rust multithread facultatif dispose d'un repli C# ; les deux prennent en charge la progression et l'annulation coopérative. Limite : 50 Gio par fichier (fenêtres Rust de 8 Mio ou tampon C# fixe de 128 Kio), jusqu'à 2 000 résultats. Lorsque la limite d'octets ou de résultats est atteinte, l'analyse est signalée comme incomplète.
 - [x] Profil binaire en flux : entropie de Shannon (bits par octet), proportion d'ASCII imprimable et proportion d'octets nuls. Le profil figure dans les rapports JSON/HTML ; ces mesures sont des indices de tri, pas une preuve de compression ou de comportement malveillant.
@@ -35,13 +36,13 @@ Il réunit l'inspection sûre des fichiers, l'identification des formats, l'anal
 
 L'analyseur de code source ne construit pas d'AST complets, n'effectue pas d'analyse taint interprocédurale et ne prouve pas qu'un problème est exploitable. Une correspondance avec une règle constitue une piste à vérifier manuellement, et non une vulnérabilité confirmée.
 
-Le module natif désassemble actuellement les instructions x86/x64 des fichiers Windows PE ; il ne reconstitue pas le code source C/C++ ni du pseudo-code de type C. L'inspection ELF couvre pour l'instant les en-têtes, les sections et les segments, mais pas les dépendances dynamiques ni la table des symboles dynamiques. L'inspection ZIP/JAR/APK lit uniquement les métadonnées et n'extrait pas le contenu.
+Le module natif désassemble actuellement les instructions x86/x64 des fichiers Windows PE ; il ne reconstitue pas le code source C/C++ ni du pseudo-code de type C. L'inspection ELF extrait également les dépendances de bibliothèques dynamiques et les symboles. Les adresses ne sont associées qu'à des plages de fichier `PT_LOAD` ; les chaînes et le nombre de symboles sont limités, et `PT_DYNAMIC` sert de repli lorsque les sections ne sont pas exploitables. L'inspection ZIP/JAR/APK lit uniquement les métadonnées et n'extrait pas le contenu.
 
 Travaux prévus :
 
 - [ ] Analyse complète des AST, des flux de contrôle et de données, taint analysis interprocédurale et graphes d'appels complets.
 - [ ] Décompilateurs pour le bytecode Java/Kotlin et le bytecode Python.
-- [ ] Dépendances dynamiques et symboles dynamiques ELF.
+
 - [ ] Décompilation native en pseudo-code de type C.
 - [ ] Laboratoire isolé sur une VM jetable provisionnée séparément, avec instantanés et validation de l'isolation.
 - [ ] Collecte facultative de télémétrie réseau et d'événements système dans la VM.

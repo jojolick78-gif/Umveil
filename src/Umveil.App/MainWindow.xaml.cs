@@ -66,6 +66,8 @@ public partial class MainWindow : Window
         PeSecurityFindingsGrid.ItemsSource = Array.Empty<PeSecurityFinding>();
         ElfSectionsGrid.ItemsSource = Array.Empty<ElfSectionInfo>();
         ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
+        ElfDependenciesGrid.ItemsSource = Array.Empty<string>();
+        ElfDynamicSymbolsGrid.ItemsSource = Array.Empty<ElfDynamicSymbolInfo>();
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
@@ -524,6 +526,8 @@ public partial class MainWindow : Window
         PeSecurityStatusText.Text = T("PeSecurityEmpty");
         ElfSectionsGrid.ItemsSource = Array.Empty<ElfSectionInfo>();
         ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
+        ElfDependenciesGrid.ItemsSource = Array.Empty<string>();
+        ElfDynamicSymbolsGrid.ItemsSource = Array.Empty<ElfDynamicSymbolInfo>();
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         BinaryStringsStatusText.Text = T("BinaryStringsEmpty");
@@ -596,6 +600,8 @@ public partial class MainWindow : Window
             PeSecurityStatusText.Text = string.Format(T("PeSecurityCount"), result.PeSecurityFindings.Count);
             ElfSectionsGrid.ItemsSource = result.Elf?.Sections ?? Array.Empty<ElfSectionInfo>();
             ElfProgramHeadersGrid.ItemsSource = result.Elf?.ProgramHeaders ?? Array.Empty<ElfProgramHeaderInfo>();
+            ElfDependenciesGrid.ItemsSource = result.Elf?.Dependencies ?? Array.Empty<string>();
+            ElfDynamicSymbolsGrid.ItemsSource = result.Elf?.DynamicSymbols ?? Array.Empty<ElfDynamicSymbolInfo>();
             ElfSecurityFindingsGrid.ItemsSource = result.Elf?.SecurityFindings ?? Array.Empty<ElfSecurityFinding>();
             ElfStatusText.Text = result.Elf is { } elf
                 ? string.Format(T("ElfSummary"), elf.Sections.Count, elf.ProgramHeaders.Count)

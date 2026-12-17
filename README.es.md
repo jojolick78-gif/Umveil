@@ -21,6 +21,7 @@ Reúne inspección segura de archivos, identificación de formatos, análisis de
 - [x] Comprobaciones PE: secciones RWX, indicadores ASLR/DEP/CFG, ubicación del punto de entrada, rangos de secciones inválidos o solapados, metadatos de certificados, datos overlay y límites de `SizeOfHeaders`. La revisión estructural se ejecuta en Rust si está disponible la DLL nativa y dispone de una alternativa C#.
 - [x] Desensamblado nativo limitado x86/x64 de Windows PE para el punto de entrada y funciones exportadas, con indicios de referencias a llamadas. No es un grafo de flujo de control completo.
 - [x] Análisis ELF32/ELF64 de solo lectura: orden de bytes, ABI, arquitectura, tipo de archivo, punto de entrada, secciones y cabeceras de programa. Los recuentos extendidos de secciones y cabeceras de programa, así como el índice de la tabla de nombres de sección, se resuelven mediante la cabecera de sección cero. Se valida el tamaño completo declarado de las tablas; el análisis está limitado a 4.096 secciones y 1.024 cabeceras de programa. La tabla de nombres de sección puede leerse aunque su cabecera quede fuera del límite de secciones mostradas.
+- [x] Metadatos dinámicos ELF: dependencias de bibliotecas mediante `DT_NEEDED` y análisis acotado de símbolos mediante `SHT_DYNSYM` validada o `PT_DYNAMIC` / `DT_SYMTAB`; el recuento se obtiene de `DT_HASH` o de un recorrido limitado de `DT_GNU_HASH`.
 - [x] Comprobaciones estructurales ELF para segmentos o secciones W+X, solicitudes de pila ejecutable, rangos respaldados por archivo que exceden el archivo, tablas malformadas, tamaños incoherentes de segmentos LOAD y puntos de entrada fuera de segmentos LOAD ejecutables.
 - [x] Extracción en flujo de cadenas ASCII y texto del rango ASCII codificado en UTF-16LE imprimibles de archivos PE/ELF/Mach-O. El motor Rust multihilo opcional dispone de una alternativa C#; ambos admiten progreso y cancelación cooperativa. Límite: 50 GiB por archivo (ventanas Rust de 8 MiB o búfer C# fijo de 128 KiB), hasta 2.000 resultados. Al alcanzar el límite de bytes o resultados, el análisis se marca como incompleto.
 - [x] Perfil del contenido binario en flujo: entropía de Shannon (bits por byte), porcentaje de ASCII imprimible y porcentaje de bytes cero. Se incluye en los informes JSON/HTML; son indicadores de análisis, no pruebas de empaquetado ni de comportamiento malicioso.
@@ -35,13 +36,13 @@ Reúne inspección segura de archivos, identificación de formatos, análisis de
 
 El analizador de código fuente no construye AST completos, no realiza taint analysis entre procedimientos y no demuestra que un problema sea explotable. Una coincidencia con una regla es una pista para revisión manual, no una vulnerabilidad confirmada.
 
-El módulo nativo desensambla instrucciones x86/x64 de Windows PE; no reconstruye código fuente C/C++ ni pseudocódigo similar a C. La inspección ELF cubre actualmente cabeceras, secciones y segmentos, pero no dependencias dinámicas ni la tabla de símbolos dinámicos. ZIP/JAR/APK se inspeccionan mediante metadatos y no se extrae su contenido.
+El módulo nativo desensambla instrucciones x86/x64 de Windows PE; no reconstruye código fuente C/C++ ni pseudocódigo similar a C. La inspección ELF también extrae dependencias de bibliotecas dinámicas y símbolos. Las direcciones solo se mapean a rangos de archivo de `PT_LOAD`; las cadenas y el número de símbolos están limitados, y `PT_DYNAMIC` sirve como alternativa cuando faltan secciones utilizables. ZIP/JAR/APK se inspeccionan mediante metadatos y no se extrae su contenido.
 
 Trabajo previsto:
 
 - [ ] Análisis completo de AST, flujo de control y datos, taint analysis entre procedimientos y grafos completos de llamadas.
 - [ ] Descompiladores de bytecode Java/Kotlin y Python.
-- [ ] Dependencias y símbolos dinámicos ELF.
+
 - [ ] Descompilación nativa a pseudocódigo similar a C.
 - [ ] Laboratorio aislado en una VM desechable configurada por separado, con snapshots y validación del aislamiento.
 - [ ] Recopilación opcional de telemetría de red y eventos del sistema dentro de la VM.

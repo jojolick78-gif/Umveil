@@ -32,7 +32,7 @@ The Settings page persists the selected language, theme (`aero`, `dark`, `classi
 - Рассчитывает SHA-256.
 - Определяет несколько форматов по сигнатурам.
 - Для Windows PE извлекает архитектуру, подсистему, точку входа, таблицу секций, импорты и экспорты.
-- Для ELF32/ELF64 извлекает ABI, архитектуру, тип файла, точку входа, секции и program headers, поддерживает little-endian и big-endian.
+- Для ELF32/ELF64 извлекает ABI, архитектуру, тип файла, точку входа, секции, program headers, DT_NEEDED-зависимости и динамические символы, поддерживает little-endian и big-endian.
 - По именам импортов формирует объясняемые API-сигналы: запуск процессов, работа с памятью других процессов, сеть, реестр, службы и anti-debug.
 - Определяет наличие CLR Directory как признак управляемой .NET-сборки.
 
@@ -41,6 +41,8 @@ The Settings page persists the selected language, theme (`aero`, `dark`, `classi
 `ElfInspector` parses ELF32 and ELF64 headers in both little-endian and big-endian byte order. It reports the OS ABI, file type, machine architecture, entry point, section headers and program headers. The parser applies table-size and file-range bounds, limits displayed records, and never loads or executes the inspected image.
 
 ELF structural review reports writable/executable load segments or sections, executable-stack requests, segment file-size inconsistencies, out-of-file ranges, malformed header tables and entry points outside parsed executable load segments. These are triage findings, not a malware verdict or proof of exploitability. Extended ELF section counts, program-header counts and section-name-table indexes are resolved through section header zero; parsing remains bounded to 4,096 sections and 1,024 program headers.
+
+The ELF dynamic inspector reads DT_NEEDED dependencies and dynamic symbols. It maps virtual addresses only through file-backed PT_LOAD ranges, validates dynamic string-table bounds, prefers a validated SHT_DYNSYM section when available, and can fall back to DT_SYMTAB with symbol counts derived from DT_HASH or bounded DT_GNU_HASH traversal. Dynamic entries, strings, hash traversal and displayed symbols all have explicit limits. Missing or stripped section headers do not prevent dependency parsing when PT_DYNAMIC is intact.
 
 ### .NET Decompiler
 

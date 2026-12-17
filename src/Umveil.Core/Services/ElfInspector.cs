@@ -14,8 +14,20 @@ internal static class ElfInspector
     private const int MaximumSections = 4096;
     private const int MaximumEntrySize = 4096;
     private const int MaximumStringTableBytes = 4 * 1024 * 1024;
+    private const int MaximumDynamicEntries = 4096;
+    private const int MaximumDynamicSymbols = 4096;
+    private const int MaximumHashTraversal = 65536;
     private const uint PtLoad = 1;
+    private const uint PtDynamic = 2;
     private const uint PtGnuStack = 0x6474E551;
+    private const ulong DtNull = 0;
+    private const ulong DtNeeded = 1;
+    private const ulong DtHash = 4;
+    private const ulong DtStrTab = 5;
+    private const ulong DtSymTab = 6;
+    private const ulong DtStrSz = 10;
+    private const ulong DtSymEnt = 11;
+    private const ulong DtGnuHash = 0x6FFFFEF5;
     private const uint PfExecute = 1;
     private const uint PfWrite = 2;
     private const uint ShfWrite = 1;
@@ -29,6 +41,12 @@ internal static class ElfInspector
     private sealed record RawProgramHeader(
         uint Type, uint Flags, ulong Offset, ulong VirtualAddress,
         ulong FileSize, ulong MemorySize, ulong Alignment);
+
+    private sealed record DynamicTableInfo(
+        IReadOnlyList<ulong> NeededOffsets,
+        ulong StringTableAddress, ulong StringTableSize,
+        ulong SymbolTableAddress, ulong SymbolEntrySize,
+        ulong SysvHashAddress, ulong GnuHashAddress);
 
     public static ElfMetadata? TryInspect(Stream stream, long fileLength)
     {
@@ -347,6 +365,20 @@ internal static class ElfInspector
             }
         }
 
+        DynamicTableInfo dynamicInfo = ReadDynamicTableInfo(stream, fileLength, is64Bit, bigEndian, rawProgramHeaders, notes);
+        byte[]? dynamicStrings = TryReadDynamicStringTable(stream, fileLength, rawProgramHeaders, dynamicInfo, notes);
+        IReadOnlyList<string> dependencies = ReadDynamicDependencies(dynamicStrings, dynamicInfo, notes);
+        List<ElfDynamicSymbolInfo> dynamicSymbols = ReadDynamicSymbolsFromSections(
+            stream, fileLength, is64Bit, bigEndian, rawSections, sectionTableComplete,
+            sectionHeaderOffset, sectionHeaderEntrySize, sectionHeaderCount, notes);
+        if (dynamicSymbols.Count == 0)
+            dynamicSymbols = ReadDynamicSymbolsFromProgramHeaders(stream, fileLength, is64Bit, bigEndian,
+                rawProgramHeaders, dynamicInfo, dynamicStrings, notes);
+        if (dependencies.Count > 0)
+            notes.Add($"ELF dynamic dependencies parsed: {dependencies.Count}.");
+        if (dynamicSymbols.Count > 0)
+            notes.Add($"ELF dynamic symbols parsed: {dynamicSymbols.Count}.");
+
         var sections = new List<ElfSectionInfo>(rawSections.Count);
         for (int index = 0; index < rawSections.Count; index++)
         {
@@ -405,7 +437,9 @@ internal static class ElfInspector
             sections,
             programHeaders,
             findings,
-            notes);
+            notes,
+            dependencies,
+            dynamicSymbols);
     }
 
     private static RawProgramHeader ParseProgramHeader(byte[] data, bool is64Bit, bool bigEndian)
@@ -514,6 +548,392 @@ internal static class ElfInspector
         bigEndian
             ? BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(offset, 8))
             : BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(offset, 8));
+
+    private static DynamicTableInfo ReadDynamicTableInfo(
+        Stream stream, long fileLength, bool is64Bit, bool bigEndian,
+        IReadOnlyList<RawProgramHeader> programHeaders, List<string> notes)
+    {
+        var needed = new List<ulong>();
+        ulong stringTableAddress = 0, stringTableSize = 0;
+        ulong symbolTableAddress = 0, symbolEntrySize = 0;
+        ulong sysvHashAddress = 0, gnuHashAddress = 0;
+        bool foundDynamicSegment = false;
+        int entrySize = is64Bit ? 16 : 8;
+
+        foreach (RawProgramHeader dynamic in programHeaders.Where(item => item.Type == PtDynamic))
+        {
+            foundDynamicSegment = true;
+            if (!RangeInsideFile(dynamic.Offset, dynamic.FileSize, (ulong)fileLength))
+            {
+                notes.Add("ELF PT_DYNAMIC range is outside the file; dynamic metadata was skipped.");
+                continue;
+            }
+
+            ulong declaredCount = dynamic.FileSize / (ulong)entrySize;
+            ulong count = Math.Min(declaredCount, (ulong)MaximumDynamicEntries);
+            if (declaredCount > (ulong)MaximumDynamicEntries)
+                notes.Add($"ELF dynamic-entry parsing capped at {MaximumDynamicEntries} entries.");
+
+            bool terminated = false;
+            for (ulong index = 0; index < count; index++)
+            {
+                ulong offset = dynamic.Offset + index * (ulong)entrySize;
+                if (!TryReadAt(stream, offset, entrySize, out byte[] entry))
+                    break;
+
+                ulong tag = is64Bit ? U64(entry, 0, bigEndian) : U32(entry, 0, bigEndian);
+                ulong value = is64Bit ? U64(entry, 8, bigEndian) : U32(entry, 4, bigEndian);
+                if (tag == DtNull) { terminated = true; break; }
+
+                switch (tag)
+                {
+                    case DtNeeded:
+                        if (needed.Count < 256) needed.Add(value);
+                        break;
+                    case DtHash: sysvHashAddress = value; break;
+                    case DtStrTab: stringTableAddress = value; break;
+                    case DtSymTab: symbolTableAddress = value; break;
+                    case DtStrSz: stringTableSize = value; break;
+                    case DtSymEnt: symbolEntrySize = value; break;
+                    case DtGnuHash: gnuHashAddress = value; break;
+                }
+            }
+
+            if (!terminated && declaredCount > 0)
+                notes.Add("ELF PT_DYNAMIC has no readable DT_NULL terminator within the bounded entry range.");
+            if (dynamic.FileSize % (ulong)entrySize != 0)
+                notes.Add("ELF PT_DYNAMIC size is not a multiple of the entry width.");
+        }
+
+        if (!foundDynamicSegment)
+            notes.Add("ELF PT_DYNAMIC was not present; shared-library dependencies and dynamic symbols may be unavailable.");
+
+        return new DynamicTableInfo(needed, stringTableAddress, stringTableSize,
+            symbolTableAddress, symbolEntrySize, sysvHashAddress, gnuHashAddress);
+    }
+
+    private static byte[]? TryReadDynamicStringTable(
+        Stream stream, long fileLength, IReadOnlyList<RawProgramHeader> programHeaders,
+        DynamicTableInfo dynamicInfo, List<string> notes)
+    {
+        if (dynamicInfo.StringTableAddress == 0 || dynamicInfo.StringTableSize == 0)
+            return null;
+        if (dynamicInfo.StringTableSize > MaximumStringTableBytes || dynamicInfo.StringTableSize > int.MaxValue)
+        {
+            notes.Add("ELF dynamic string table exceeds the 4 MiB parsing limit.");
+            return null;
+        }
+
+        if (!TryMapVirtualRange(dynamicInfo.StringTableAddress, dynamicInfo.StringTableSize,
+                programHeaders, (ulong)fileLength, out ulong offset) ||
+            !TryReadAt(stream, offset, (int)dynamicInfo.StringTableSize, out byte[] strings))
+        {
+            notes.Add("ELF dynamic string table could not be mapped to file-backed PT_LOAD bytes.");
+            return null;
+        }
+        return strings;
+    }
+
+    private static IReadOnlyList<string> ReadDynamicDependencies(
+        byte[]? dynamicStrings, DynamicTableInfo dynamicInfo, List<string> notes)
+    {
+        if (dynamicInfo.NeededOffsets.Count == 0) return Array.Empty<string>();
+        if (dynamicStrings is null)
+        {
+            notes.Add("ELF DT_NEEDED entries were found, but their dynamic string table was unavailable.");
+            return Array.Empty<string>();
+        }
+
+        var dependencies = new List<string>();
+        foreach (ulong nameOffset in dynamicInfo.NeededOffsets)
+        {
+            string name = ReadDynamicString(dynamicStrings, nameOffset);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                notes.Add($"ELF DT_NEEDED string offset 0x{nameOffset:X} is outside the dynamic string table or is empty.");
+                continue;
+            }
+            if (!dependencies.Contains(name, StringComparer.Ordinal)) dependencies.Add(name);
+        }
+        return dependencies;
+    }
+
+    private static List<ElfDynamicSymbolInfo> ReadDynamicSymbolsFromSections(
+        Stream stream, long fileLength, bool is64Bit, bool bigEndian,
+        IReadOnlyList<RawSection> sections, bool sectionTableComplete,
+        ulong sectionHeaderOffset, ushort sectionHeaderEntrySize, ulong declaredSectionCount,
+        List<string> notes)
+    {
+        foreach (RawSection symbolTable in sections)
+        {
+            if (symbolTable.Type != 11) continue; // SHT_DYNSYM
+            if (!TryReadSectionByIndex(stream, symbolTable.Link, is64Bit, bigEndian, sections,
+                    sectionTableComplete, sectionHeaderOffset, sectionHeaderEntrySize,
+                    declaredSectionCount, out RawSection stringSection))
+            {
+                notes.Add("ELF SHT_DYNSYM references a string-table section that could not be read safely.");
+                continue;
+            }
+
+            if (stringSection.Type != 3 || stringSection.Size == 0 ||
+                stringSection.Size > MaximumStringTableBytes ||
+                !RangeInsideFile(stringSection.Offset, stringSection.Size, (ulong)fileLength) ||
+                !TryReadAt(stream, stringSection.Offset, (int)stringSection.Size, out byte[] strings))
+            {
+                notes.Add("ELF SHT_DYNSYM string table is invalid or exceeds the 4 MiB limit.");
+                continue;
+            }
+
+            List<ElfDynamicSymbolInfo> symbols = ReadSymbolEntries(
+                stream, fileLength, is64Bit, bigEndian, symbolTable.Offset,
+                symbolTable.Size, symbolTable.EntrySize, strings, notes);
+            if (symbols.Count > 0) return symbols;
+        }
+        return new List<ElfDynamicSymbolInfo>();
+    }
+
+    private static bool TryReadSectionByIndex(
+        Stream stream, uint index, bool is64Bit, bool bigEndian,
+        IReadOnlyList<RawSection> parsedSections, bool sectionTableComplete,
+        ulong sectionHeaderOffset, ushort sectionHeaderEntrySize, ulong declaredSectionCount,
+        out RawSection section)
+    {
+        section = default!;
+        if (index >= declaredSectionCount) return false;
+        if (index < parsedSections.Count)
+        {
+            section = parsedSections[(int)index];
+            return true;
+        }
+        if (!sectionTableComplete || sectionHeaderEntrySize == 0 ||
+            index > (ulong.MaxValue - sectionHeaderOffset) / sectionHeaderEntrySize)
+            return false;
+
+        ulong offset = sectionHeaderOffset + (ulong)index * sectionHeaderEntrySize;
+        int minimumSize = is64Bit ? 64 : 40;
+        if (!TryReadAt(stream, offset, minimumSize, out byte[] data)) return false;
+        section = ParseSectionHeader(data, is64Bit, bigEndian);
+        return true;
+    }
+
+    private static List<ElfDynamicSymbolInfo> ReadDynamicSymbolsFromProgramHeaders(
+        Stream stream, long fileLength, bool is64Bit, bool bigEndian,
+        IReadOnlyList<RawProgramHeader> programHeaders, DynamicTableInfo dynamicInfo,
+        byte[]? dynamicStrings, List<string> notes)
+    {
+        if (dynamicInfo.SymbolTableAddress == 0 || dynamicInfo.SymbolEntrySize == 0)
+            return new List<ElfDynamicSymbolInfo>();
+        if (dynamicStrings is null)
+        {
+            notes.Add("ELF dynamic symbols could not be decoded because DT_STRTAB was unavailable.");
+            return new List<ElfDynamicSymbolInfo>();
+        }
+
+        ulong minimumSymbolSize = (ulong)(is64Bit ? 24 : 16);
+        if (dynamicInfo.SymbolEntrySize < minimumSymbolSize || dynamicInfo.SymbolEntrySize > MaximumEntrySize)
+        {
+            notes.Add("ELF DT_SYMENT has an invalid entry size; dynamic symbols were skipped.");
+            return new List<ElfDynamicSymbolInfo>();
+        }
+
+        ulong symbolCount = 0;
+        if (dynamicInfo.SysvHashAddress != 0 &&
+            TryMapVirtualRange(dynamicInfo.SysvHashAddress, 8, programHeaders, (ulong)fileLength, out ulong hashOffset) &&
+            TryReadAt(stream, hashOffset, 8, out byte[] hashHeader))
+        {
+            symbolCount = U32(hashHeader, 4, bigEndian); // SysV DT_HASH nchain.
+        }
+        else if (dynamicInfo.GnuHashAddress != 0)
+        {
+            _ = TryGetGnuHashSymbolCount(stream, fileLength, is64Bit, bigEndian,
+                programHeaders, dynamicInfo.GnuHashAddress, out symbolCount);
+        }
+
+        if (symbolCount == 0)
+        {
+            notes.Add("ELF dynamic symbol table was found, but its symbol count could not be established from DT_HASH or DT_GNU_HASH.");
+            return new List<ElfDynamicSymbolInfo>();
+        }
+        if (symbolCount > MaximumHashTraversal)
+        {
+            notes.Add($"ELF dynamic symbol count {symbolCount} exceeds the bounded hash traversal limit.");
+            symbolCount = MaximumHashTraversal;
+        }
+
+        ulong displayCount = Math.Min(symbolCount, (ulong)MaximumDynamicSymbols);
+        ulong tableBytes = displayCount * dynamicInfo.SymbolEntrySize;
+        if (!TryMapVirtualRange(dynamicInfo.SymbolTableAddress, tableBytes,
+                programHeaders, (ulong)fileLength, out ulong symbolOffset))
+        {
+            notes.Add("ELF dynamic symbol table could not be mapped to file-backed PT_LOAD bytes.");
+            return new List<ElfDynamicSymbolInfo>();
+        }
+        if (symbolCount > (ulong)MaximumDynamicSymbols)
+            notes.Add($"ELF dynamic symbols capped at {MaximumDynamicSymbols} of {symbolCount} entries.");
+
+        return ReadSymbolEntries(stream, fileLength, is64Bit, bigEndian, symbolOffset,
+            tableBytes, dynamicInfo.SymbolEntrySize, dynamicStrings, notes);
+    }
+
+    private static bool TryGetGnuHashSymbolCount(
+        Stream stream, long fileLength, bool is64Bit, bool bigEndian,
+        IReadOnlyList<RawProgramHeader> programHeaders, ulong hashAddress, out ulong symbolCount)
+    {
+        symbolCount = 0;
+        if (!TryMapVirtualRange(hashAddress, 16, programHeaders, (ulong)fileLength, out ulong headerOffset) ||
+            !TryReadAt(stream, headerOffset, 16, out byte[] header))
+            return false;
+
+        uint bucketCount = U32(header, 0, bigEndian);
+        uint firstHashedSymbol = U32(header, 4, bigEndian);
+        uint bloomCount = U32(header, 8, bigEndian);
+        if (bucketCount > MaximumHashTraversal || bloomCount > MaximumHashTraversal) return false;
+
+        ulong bloomBytes = (ulong)bloomCount * (ulong)(is64Bit ? 8 : 4);
+        ulong bucketAddress = hashAddress + 16;
+        if (AddOverflows(bucketAddress, bloomBytes)) return false;
+        bucketAddress += bloomBytes;
+        ulong bucketBytes = (ulong)bucketCount * 4;
+        if (AddOverflows(bucketAddress, bucketBytes)) return false;
+        ulong chainAddress = bucketAddress + bucketBytes;
+
+        uint maximumSymbol = firstHashedSymbol;
+        int chainReads = 0;
+        for (uint bucketIndex = 0; bucketIndex < bucketCount; bucketIndex++)
+        {
+            ulong bucketEntryAddress = bucketAddress + (ulong)bucketIndex * 4;
+            if (!TryMapVirtualRange(bucketEntryAddress, 4, programHeaders, (ulong)fileLength, out ulong bucketOffset) ||
+                !TryReadAt(stream, bucketOffset, 4, out byte[] bucketData))
+                return false;
+
+            uint symbolIndex = U32(bucketData, 0, bigEndian);
+            if (symbolIndex < firstHashedSymbol) continue;
+            while (chainReads < MaximumHashTraversal)
+            {
+                ulong chainIndex = (ulong)(symbolIndex - firstHashedSymbol);
+                if (chainIndex > (ulong.MaxValue - chainAddress) / 4) return false;
+                ulong chainEntryAddress = chainAddress + chainIndex * 4;
+                if (!TryMapVirtualRange(chainEntryAddress, 4, programHeaders, (ulong)fileLength, out ulong chainOffset) ||
+                    !TryReadAt(stream, chainOffset, 4, out byte[] chainData))
+                    return false;
+
+                chainReads++;
+                maximumSymbol = Math.Max(maximumSymbol, symbolIndex);
+                uint chainValue = U32(chainData, 0, bigEndian);
+                if ((chainValue & 1) != 0) break;
+                if (symbolIndex == uint.MaxValue) return false;
+                symbolIndex++;
+            }
+            if (chainReads >= MaximumHashTraversal) return false;
+        }
+
+        symbolCount = maximumSymbol == firstHashedSymbol
+            ? firstHashedSymbol
+            : (ulong)maximumSymbol + 1;
+        return symbolCount > 0;
+    }
+
+    private static List<ElfDynamicSymbolInfo> ReadSymbolEntries(
+        Stream stream, long fileLength, bool is64Bit, bool bigEndian,
+        ulong tableOffset, ulong tableSize, ulong entrySize, byte[] strings, List<string> notes)
+    {
+        var symbols = new List<ElfDynamicSymbolInfo>();
+        int minimumSize = is64Bit ? 24 : 16;
+        if (entrySize < (ulong)minimumSize || entrySize > MaximumEntrySize ||
+            tableSize == 0 || !RangeInsideFile(tableOffset, tableSize, (ulong)fileLength))
+        {
+            notes.Add("ELF dynamic symbol table has invalid bounds or entry width.");
+            return symbols;
+        }
+
+        ulong declaredCount = tableSize / entrySize;
+        if (tableSize % entrySize != 0)
+            notes.Add("ELF dynamic symbol table size is not a multiple of its entry width.");
+        ulong count = Math.Min(declaredCount, (ulong)MaximumDynamicSymbols);
+        if (declaredCount > (ulong)MaximumDynamicSymbols)
+            notes.Add($"ELF dynamic symbols capped at {MaximumDynamicSymbols} of {declaredCount} entries.");
+
+        for (ulong index = 0; index < count; index++)
+        {
+            ulong offset = tableOffset + index * entrySize;
+            if (!TryReadAt(stream, offset, minimumSize, out byte[] entry)) break;
+
+            uint nameOffset = U32(entry, 0, bigEndian);
+            byte info, other;
+            ushort sectionIndex;
+            ulong value, size;
+            if (is64Bit)
+            {
+                info = entry[4]; other = entry[5]; sectionIndex = U16(entry, 6, bigEndian);
+                value = U64(entry, 8, bigEndian); size = U64(entry, 16, bigEndian);
+            }
+            else
+            {
+                value = U32(entry, 4, bigEndian); size = U32(entry, 8, bigEndian);
+                info = entry[12]; other = entry[13]; sectionIndex = U16(entry, 14, bigEndian);
+            }
+
+            string name = ReadDynamicString(strings, nameOffset);
+            if (string.IsNullOrEmpty(name)) continue;
+            symbols.Add(new ElfDynamicSymbolInfo(name, GetSymbolBinding((byte)(info >> 4)),
+                GetSymbolType((byte)(info & 0x0F)), GetSymbolVisibility((byte)(other & 0x03)),
+                GetSymbolSection(sectionIndex), FormatAddress(value, is64Bit), FormatAddress(size, is64Bit)));
+        }
+        return symbols;
+    }
+
+    private static bool TryMapVirtualRange(
+        ulong address, ulong size, IReadOnlyList<RawProgramHeader> programHeaders,
+        ulong fileLength, out ulong fileOffset)
+    {
+        fileOffset = 0;
+        foreach (RawProgramHeader segment in programHeaders)
+        {
+            if (segment.Type != PtLoad || address < segment.VirtualAddress) continue;
+            ulong delta = address - segment.VirtualAddress;
+            if (delta > segment.FileSize || size > segment.FileSize - delta ||
+                AddOverflows(segment.Offset, delta)) continue;
+            ulong candidate = segment.Offset + delta;
+            if (!RangeInsideFile(candidate, size, fileLength)) continue;
+            fileOffset = candidate;
+            return true;
+        }
+        return false;
+    }
+
+    private static string ReadDynamicString(byte[] table, ulong offset)
+    {
+        if (offset >= (ulong)table.Length) return string.Empty;
+        int start = (int)offset, end = (int)offset;
+        int maximumEnd = Math.Min(table.Length, start + 512);
+        while (end < maximumEnd && table[end] != 0) end++;
+        return Encoding.UTF8.GetString(table, start, end - start);
+    }
+
+    private static string GetSymbolBinding(byte binding) => binding switch
+    {
+        0 => "LOCAL", 1 => "GLOBAL", 2 => "WEAK", 10 => "GNU_UNIQUE",
+        _ => $"BIND_{binding}"
+    };
+
+    private static string GetSymbolType(byte type) => type switch
+    {
+        0 => "NOTYPE", 1 => "OBJECT", 2 => "FUNC", 3 => "SECTION", 4 => "FILE",
+        5 => "COMMON", 6 => "TLS", 10 => "GNU_IFUNC", _ => $"TYPE_{type}"
+    };
+
+    private static string GetSymbolVisibility(byte visibility) => visibility switch
+    {
+        0 => "DEFAULT", 1 => "INTERNAL", 2 => "HIDDEN", 3 => "PROTECTED",
+        _ => $"VIS_{visibility}"
+    };
+
+    private static string GetSymbolSection(ushort sectionIndex) => sectionIndex switch
+    {
+        0 => "UND", 0xFFF1 => "ABS", 0xFFF2 => "COMMON",
+        >= 0xFF00 => $"SPECIAL_{sectionIndex:X4}",
+        _ => sectionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    };
 
     private static string ReadSectionName(byte[]? table, uint offset)
     {

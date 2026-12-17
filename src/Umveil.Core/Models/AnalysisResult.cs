@@ -80,7 +80,13 @@ public sealed record ElfMetadata(
     IReadOnlyList<ElfSectionInfo> Sections,
     IReadOnlyList<ElfProgramHeaderInfo> ProgramHeaders,
     IReadOnlyList<ElfSecurityFinding> SecurityFindings,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    IReadOnlyList<string> Dependencies,
+    IReadOnlyList<ElfDynamicSymbolInfo> DynamicSymbols);
+
+public sealed record ElfDynamicSymbolInfo(
+    string Name, string Binding, string Type, string Visibility,
+    string Section, string Value, string Size);
 
 public sealed record ElfSectionInfo(
     string Name,

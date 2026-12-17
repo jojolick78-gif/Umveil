@@ -21,6 +21,7 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 - [x] Controlli PE: sezioni RWX, flag ASLR/DEP/CFG, posizione del punto di ingresso, intervalli di sezione non validi o sovrapposti, metadati dei certificati, dati overlay e limiti di `SizeOfHeaders`. La revisione strutturale viene eseguita in Rust quando è disponibile la DLL nativa e dispone di un fallback C#.
 - [x] Disassemblaggio nativo limitato x86/x64 dei file Windows PE per il punto di ingresso e le funzioni esportate, con indizi sui riferimenti alle chiamate. Non è un grafo completo del flusso di controllo.
 - [x] Analisi ELF32/ELF64 in sola lettura: ordine dei byte, ABI, architettura, tipo di file, punto di ingresso, sezioni e intestazioni dei programmi. I conteggi estesi di sezioni e intestazioni dei programmi, insieme all'indice della tabella dei nomi delle sezioni, vengono risolti tramite l'intestazione della sezione zero. Viene verificata la dimensione completa dichiarata delle tabelle; l'analisi è limitata a 4.096 sezioni e 1.024 intestazioni dei programmi. La tabella dei nomi delle sezioni può essere letta anche quando la sua intestazione si trova oltre il limite delle sezioni visualizzate.
+- [x] Metadati dinamici ELF: dipendenze tramite `DT_NEEDED` e analisi limitata dei simboli tramite `SHT_DYNSYM` convalidata o `PT_DYNAMIC` / `DT_SYMTAB`; il numero di simboli viene ricavato da `DT_HASH` o da una scansione limitata di `DT_GNU_HASH`.
 - [x] Controlli strutturali ELF per segmenti o sezioni W+X, richieste di stack eseguibile, intervalli basati su dati del file che superano la fine del file, tabelle malformate, dimensioni incoerenti dei segmenti LOAD e punti di ingresso esterni ai segmenti LOAD eseguibili.
 - [x] Estrazione in streaming di stringhe ASCII e testo dell'intervallo ASCII codificato in UTF-16LE stampabili dai file PE/ELF/Mach-O. Il motore Rust multithread opzionale dispone di un fallback C#; entrambi supportano l'avanzamento e l'annullamento cooperativo. Limite: 50 GiB per file (finestre Rust da 8 MiB o buffer C# fisso da 128 KiB), fino a 2.000 risultati. Al raggiungimento del limite di byte o risultati, la scansione viene indicata come incompleta.
 - [x] Profilo del contenuto binario in streaming: entropia di Shannon (bit per byte), percentuale di ASCII stampabile e percentuale di byte zero. Il profilo è incluso nei report JSON/HTML; sono indicatori di triage, non prove di compressione o comportamento dannoso.
@@ -35,13 +36,13 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 
 L'analizzatore del codice sorgente non costruisce AST completi, non esegue taint analysis interprocedurale e non dimostra che un problema sia sfruttabile. Una corrispondenza con una regola è un'indicazione da verificare manualmente, non una vulnerabilità confermata.
 
-Il modulo nativo attualmente disassembla istruzioni x86/x64 dei file Windows PE; non ricostruisce il codice sorgente C/C++ né pseudocodice simile a C. L'ispezione ELF copre per ora intestazioni, sezioni e segmenti, ma non dipendenze dinamiche o tabella dei simboli dinamici. L'ispezione ZIP/JAR/APK legge solo i metadati e non estrae il contenuto.
+Il modulo nativo attualmente disassembla istruzioni x86/x64 dei file Windows PE; non ricostruisce il codice sorgente C/C++ né pseudocodice simile a C. L'ispezione ELF estrae anche le dipendenze delle librerie dinamiche e i simboli. Gli indirizzi vengono associati solo a intervalli di file `PT_LOAD`; stringhe e numero di simboli sono limitati e `PT_DYNAMIC` viene usato quando le sezioni non sono utilizzabili. L'ispezione ZIP/JAR/APK legge solo i metadati e non estrae il contenuto.
 
 Lavori pianificati:
 
 - [ ] Analisi completa degli AST, flusso di controllo e dei dati, taint analysis interprocedurale e grafi completi delle chiamate.
 - [ ] Decompilatori per bytecode Java/Kotlin e bytecode Python.
-- [ ] Dipendenze dinamiche e simboli dinamici ELF.
+
 - [ ] Decompilazione nativa in pseudocodice simile a C.
 - [ ] Laboratorio isolato su una VM usa-e-getta configurata separatamente, con snapshot e verifica dell'isolamento.
 - [ ] Raccolta facoltativa di telemetria di rete ed eventi di sistema all'interno della VM.

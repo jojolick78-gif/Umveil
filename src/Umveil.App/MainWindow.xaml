@@ -590,6 +590,26 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColElfPermissions}" Binding="{Binding Permissions}" Width="90" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource ElfDependenciesTitle}" Style="{StaticResource CardTitle}" Margin="0,4,0,8" />
+                                        <DataGrid x:Name="ElfDependenciesGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="150" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColLibrary}" Binding="{Binding}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource ElfDynamicSymbolsTitle}" Style="{StaticResource CardTitle}" Margin="0,4,0,8" />
+                                        <DataGrid x:Name="ElfDynamicSymbolsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="260"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColElfDynamicSymbol}" Binding="{Binding Name}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfBinding}" Binding="{Binding Binding}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfSymbolType}" Binding="{Binding Type}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfVisibility}" Binding="{Binding Visibility}" Width="100" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfSymbolSection}" Binding="{Binding Section}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfSymbolValue}" Binding="{Binding Value}" Width="150" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfSymbolSize}" Binding="{Binding Size}" Width="135" ElementStyle="{StaticResource MonoNumericCell}" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="BinaryStringsPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">
