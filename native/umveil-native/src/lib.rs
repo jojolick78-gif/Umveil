@@ -254,8 +254,22 @@ mod tests {
         let mut data = vec![0u8; CHUNK_BYTES + 32];
         let start = CHUNK_BYTES - 7;
         data[start..start + b"crosses chunk boundary".len()].copy_from_slice(b"crosses chunk boundary");
-        let first = scan_partition(&data[..CHUNK_BYTES + 1], 0, 0, CHUNK_BYTES as u64, 20, false);
-        let second = scan_partition(&data[CHUNK_BYTES - 1..], (CHUNK_BYTES - 1) as u64, CHUNK_BYTES as u64, data.len() as u64, 20, false);
+        let first = scan_partition(
+            &data[..CHUNK_BYTES + MAX_STRING_LENGTH + 1],
+            0,
+            0,
+            CHUNK_BYTES as u64,
+            20,
+            false,
+        );
+        let second = scan_partition(
+            &data[CHUNK_BYTES..],
+            CHUNK_BYTES as u64,
+            CHUNK_BYTES as u64,
+            data.len() as u64,
+            20,
+            true,
+        );
         let mut combined = first;
         combined.extend(second);
         assert_eq!(combined.iter().filter(|item| item.value == "crosses chunk boundary").count(), 1);
