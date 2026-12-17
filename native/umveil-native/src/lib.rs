@@ -69,7 +69,8 @@ fn scan_window(bytes: &[u8], start: u64, owned_from: u64, owned_until: u64, limi
     let workers = thread::available_parallelism().map(|v| v.get()).unwrap_or(1)
         .min(WORKER_LIMIT).min(bytes.len());
     let mut result = if workers <= 1 || bytes.len() < 1024 * 1024 {
-        scan_ascii(bytes, start, owned_from, owned_until, limit, false)
+        let skip = start < owned_from && !bytes.is_empty() && printable(bytes[0]);
+        scan_ascii(bytes, start, owned_from, owned_until, limit, skip)
     } else {
         let size = bytes.len().div_ceil(workers);
         thread::scope(|scope| {
@@ -82,7 +83,8 @@ fn scan_window(bytes: &[u8], start: u64, owned_from: u64, owned_until: u64, limi
                 let slice = &bytes[offset..lookahead];
                 let absolute = start + offset as u64;
                 let owned_end = (start + end as u64).min(owned_until);
-                let skip = offset > 0 && printable(bytes[offset - 1]);
+                let skip = (offset > 0 && printable(bytes[offset - 1]))
+                    || (offset == 0 && start < owned_from && printable(bytes[0]));
                 jobs.push(scope.spawn(move || scan_ascii(
                     slice, absolute, owned_from, owned_end, limit, skip
                 )));
@@ -234,12 +236,30 @@ mod tests {
     #[test]
     fn preserves_ascii_chunk_boundary_and_offsets() {
         let mut data=vec![0u8;CHUNK_BYTES+MAX_STRING_LENGTH+1];
-        let start=CHUNK_BYTES-7; data[start..start+23].copy_from_slice(b"crosses chunk boundary");
+        let marker=b"crosses chunk boundary"; let start=CHUNK_BYTES-7;
+        data[start..start+marker.len()].copy_from_slice(marker);
         let first=scan_window(&data[..CHUNK_BYTES+MAX_STRING_LENGTH+1],0,0,CHUNK_BYTES as u64,20);
         let second=scan_window(&data[CHUNK_BYTES-2..],(CHUNK_BYTES-2) as u64,CHUNK_BYTES as u64,data.len() as u64,20);
         let mut both=first; both.extend(second);
         assert_eq!(both.iter().filter(|s|s.value=="crosses chunk boundary").count(),1);
         assert_eq!(both.iter().find(|s|s.value=="crosses chunk boundary").unwrap().offset,start as u64);
+    }
+    #[test]
+    fn scans_streamed_file_across_chunk_boundary() {
+        use std::io::Write;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let unique=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path=std::env::temp_dir().join(format!("umveil-stream-test-{}-{unique}.bin",std::process::id()));
+        let marker=b"streamed boundary marker";
+        let offset=CHUNK_BYTES-9;
+        let mut data=vec![0u8;CHUNK_BYTES+1024];
+        data[offset..offset+marker.len()].copy_from_slice(marker);
+        let mut file=File::create(&path).unwrap();file.write_all(&data).unwrap();drop(file);
+        let json=scan_file(path.clone(),100,||false,|_,_|{}).unwrap();
+        let _=std::fs::remove_file(&path);
+        assert!(json.contains("\"value\":\"streamed boundary marker\""));
+        assert!(json.contains(&format!("\"offset\":{offset}")));
+        assert!(json.contains(&format!("\"scannedBytes\":{}",data.len())));
     }
     #[test]
     fn cancellation_is_checked_between_windows() {
