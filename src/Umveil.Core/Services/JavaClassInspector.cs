@@ -195,11 +195,45 @@ public static class JavaClassInspector
                     codeLength = (int)rawCodeLength;
                     var instructionOffsets = new HashSet<int>();
                     instructionCount = CountInstructions(code, instructionOffsets);
+                    var methodExceptionHandlers = new List<JavaExceptionHandlerInfo>();
+                    ushort exceptionCount = reader.ReadU2();
+                    for (int handlerIndex = 0; handlerIndex < exceptionCount; handlerIndex++)
+                    {
+                        ushort startPc = reader.ReadU2();
+                        ushort endPc = reader.ReadU2();
+                        ushort handlerPc = reader.ReadU2();
+                        ushort catchTypeIndex = reader.ReadU2();
+
+                        if (startPc >= endPc || endPc > code.Length || handlerPc >= code.Length ||
+                            !instructionOffsets.Contains(startPc) ||
+                            (endPc != code.Length && !instructionOffsets.Contains(endPc)) ||
+                            !instructionOffsets.Contains(handlerPc))
+                        {
+                            throw new InvalidDataException(
+                                $"Method {name}: exception handler {handlerIndex} has an invalid range or non-instruction boundary.");
+                        }
+
+                        string catchType = catchTypeIndex == 0
+                            ? "<any>"
+                            : ResolveClass(pool, catchTypeIndex);
+                        var handler = new JavaExceptionHandlerInfo(
+                            name, descriptor, startPc, endPc, handlerPc, catchType);
+
+                        if (methodExceptionHandlers.Count < MaximumDisplayedExceptionHandlers)
+                            methodExceptionHandlers.Add(handler);
+                        if (exceptionHandlers.Count < MaximumDisplayedExceptionHandlers)
+                            exceptionHandlers.Add(handler);
+                    }
+                    if (exceptionCount > 0)
+                        notes.Add($"Method {name}: {exceptionCount} exception-table handler(s) were validated against bytecode instruction boundaries; displayed up to {MaximumDisplayedExceptionHandlers} per class.");
+                    if (exceptionHandlers.Count >= MaximumDisplayedExceptionHandlers && exceptionCount > 0)
+                        notes.Add("Java exception-handler display reached the per-class record limit.");
+
                     if (isMethod && code.Length <= JavaBytecodeFlowAnalyzer.MaximumMethodBytes &&
                         (instructions.Count < 16384 || basicBlocks.Count < 4096 || callSites.Count < 2048))
                     {
                         JavaCodeFlowResult flow = JavaBytecodeFlowAnalyzer.Inspect(
-                            code, name, descriptor, index => ResolveInvocation(pool, index));
+                            code, name, descriptor, index => ResolveInvocation(pool, index), methodExceptionHandlers);
                         if (flow.InstructionCount != instructionCount)
                             throw new InvalidDataException("JVM bytecode instruction walker disagrees with structural count.");
                         int instructionBudget = Math.Max(0, 16384 - instructions.Count);
@@ -230,37 +264,6 @@ public static class JavaClassInspector
                     {
                         notes.Add($"Method {name}: bytecode flow detail omitted because the method or class display limit was reached.");
                     }
-                    ushort exceptionCount = reader.ReadU2();
-                    for (int handlerIndex = 0; handlerIndex < exceptionCount; handlerIndex++)
-                    {
-                        ushort startPc = reader.ReadU2();
-                        ushort endPc = reader.ReadU2();
-                        ushort handlerPc = reader.ReadU2();
-                        ushort catchTypeIndex = reader.ReadU2();
-
-                        if (startPc >= endPc || endPc > code.Length || handlerPc >= code.Length ||
-                            !instructionOffsets.Contains(startPc) ||
-                            (endPc != code.Length && !instructionOffsets.Contains(endPc)) ||
-                            !instructionOffsets.Contains(handlerPc))
-                        {
-                            throw new InvalidDataException(
-                                $"Method {name}: exception handler {handlerIndex} has an invalid range or non-instruction boundary.");
-                        }
-
-                        string catchType = catchTypeIndex == 0
-                            ? "<any>"
-                            : ResolveClass(pool, catchTypeIndex);
-
-                        if (exceptionHandlers.Count < MaximumDisplayedExceptionHandlers)
-                        {
-                            exceptionHandlers.Add(new JavaExceptionHandlerInfo(
-                                name, descriptor, startPc, endPc, handlerPc, catchType));
-                        }
-                    }
-                    if (exceptionCount > 0)
-                        notes.Add($"Method {name}: {exceptionCount} exception-table handler(s) were validated against bytecode instruction boundaries; displayed up to {MaximumDisplayedExceptionHandlers} per class.");
-                    if (exceptionHandlers.Count >= MaximumDisplayedExceptionHandlers && exceptionCount > 0)
-                        notes.Add("Java exception-handler display reached the per-class record limit.");
                     ushort nestedCount = reader.ReadU2();
                     if (nestedCount > 4096)
                         throw new InvalidDataException("Too many nested Code attributes.");

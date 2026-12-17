@@ -469,7 +469,9 @@ internal static class Program
             Require(javaMetadata.ConstantPoolTagCounts.Any(item => item.Tag == "Utf8" && item.Count >= 5) &&
                     javaMetadata.Attributes.Any(item => item.Name == "Code" && item.Scope == "Method") &&
                     javaMetadata.Instructions.Any(item => item.Opcode == "return") &&
-                    javaMetadata.BasicBlocks.Count == 1 &&
+                    javaMetadata.BasicBlocks.Count == 2 &&
+                    javaMetadata.BasicBlocks[0].Successors == "EXC->1" &&
+                    javaMetadata.BasicBlocks[1].StartOffset == 1 &&
                     javaMetadata.ExceptionHandlers.Count == 1 &&
                     javaMetadata.ExceptionHandlers[0].StartOffset == 0 &&
                     javaMetadata.ExceptionHandlers[0].EndOffset == 1 &&

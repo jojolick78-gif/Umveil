@@ -47,7 +47,8 @@ public static class JavaBytecodeFlowAnalyzer
         byte[] code,
         string methodName,
         string methodDescriptor,
-        Func<ushort, string?> resolveInvocation)
+        Func<ushort, string?> resolveInvocation,
+        IReadOnlyList<JavaExceptionHandlerInfo>? exceptionHandlers = null)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(methodName);
@@ -276,6 +277,28 @@ public static class JavaBytecodeFlowAnalyzer
         if (decoded.Count > 0)
             leaders.Add(0);
 
+        var validExceptionHandlers = new List<JavaExceptionHandlerInfo>();
+        foreach (JavaExceptionHandlerInfo handler in exceptionHandlers ?? Array.Empty<JavaExceptionHandlerInfo>())
+        {
+            if (handler.MethodName != methodName || handler.MethodDescriptor != methodDescriptor)
+                continue;
+            if (handler.StartOffset < 0 || handler.StartOffset >= handler.EndOffset ||
+                handler.EndOffset > code.Length || handler.HandlerOffset < 0 ||
+                handler.HandlerOffset >= code.Length || !offsets.Contains(handler.StartOffset) ||
+                (handler.EndOffset != code.Length && !offsets.Contains(handler.EndOffset)) ||
+                !offsets.Contains(handler.HandlerOffset))
+            {
+                notes.Add($"Method {methodName}: invalid exception handler range was omitted from the control-flow graph.");
+                continue;
+            }
+
+            validExceptionHandlers.Add(handler);
+            leaders.Add(handler.StartOffset);
+            if (handler.EndOffset < code.Length)
+                leaders.Add(handler.EndOffset);
+            leaders.Add(handler.HandlerOffset);
+        }
+
         foreach (DecodedInstruction instruction in decoded)
         {
             foreach (int target in instruction.Targets)
@@ -328,9 +351,28 @@ public static class JavaBytecodeFlowAnalyzer
                     successors.Add(nextBlock);
             }
 
+            var exceptionalSuccessors = new SortedSet<int>();
+            foreach (JavaExceptionHandlerInfo handler in validExceptionHandlers)
+            {
+                // Exception-range boundaries are block leaders, so a block is either
+                // wholly protected or wholly outside the protected interval.
+                if (startOffset >= handler.StartOffset && endOffset <= handler.EndOffset &&
+                    blockIndexByOffset.TryGetValue(handler.HandlerOffset, out int handlerBlock))
+                {
+                    exceptionalSuccessors.Add(handlerBlock);
+                }
+            }
+
+            string successorText = string.Join(", ", successors);
+            if (exceptionalSuccessors.Count > 0)
+            {
+                string exceptionText = string.Join(", ", exceptionalSuccessors.Select(target => $"EXC->{target}"));
+                successorText = successorText.Length == 0 ? exceptionText : successorText + ", " + exceptionText;
+            }
+
             blocks.Add(new JavaBasicBlockInfo(
                 methodName, methodDescriptor, blockIndex, startOffset, endOffset,
-                last.Name, string.Join(", ", successors)));
+                last.Name, successorText));
         }
 
         var instructionRows = decoded.Select(item => new JavaInstructionInfo(
