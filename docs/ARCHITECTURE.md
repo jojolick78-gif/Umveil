@@ -151,7 +151,7 @@ Full AST/data-flow analysis, real call graphs, Java/Kotlin and Python bytecode d
 
 ## Optional Rust native engine
 
-The desktop application and primary analysis pipeline remain in C#/.NET. A separate Rust `cdylib` extracts printable ASCII and UTF-16LE strings from PE/ELF/Mach-O samples. The app loads `umveil_native.dll` dynamically through a controlled C ABI; if the library is absent or returns an invalid result, a managed C# implementation performs the bounded scan.
+The desktop application and primary analysis pipeline remain in C#/.NET. A separate Rust `cdylib` extracts printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O samples. The app loads `umveil_native.dll` dynamically through a controlled C ABI; if the library is absent or returns an invalid result, a managed C# implementation performs the bounded scan.
 
 The native scanner can inspect up to 50 GiB per file using 8 MiB streaming windows with bounded look-ahead; it does not allocate memory proportional to the file size. Each window is divided across up to four worker threads for ASCII extraction, while a bounded UTF-16LE pass preserves byte offsets. The C# fallback streams through the file with a fixed 128 KiB buffer and the same 50 GiB scan ceiling. Both engines emit at most 2,000 strings and ignore printable runs shorter than 5 or longer than 512 characters. Reaching the byte ceiling or result limit is reported as truncated. The scanner does not execute or load the inspected file.
 
