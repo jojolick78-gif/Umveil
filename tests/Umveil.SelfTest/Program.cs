@@ -178,9 +178,16 @@ internal static class Program
                     nativeListing.Contains("add", StringComparison.OrdinalIgnoreCase) &&
                     nativeListing.Contains("ret", StringComparison.OrdinalIgnoreCase),
                 "Native x64 instructions were not decoded.");
-            Require(nativeListing.Contains("CALL REFERENCES", StringComparison.Ordinal) &&
-                    nativeListing.Contains("RVA 0x00001010", StringComparison.Ordinal),
-                "The direct-call reference map did not resolve the synthetic x64 call target.");
+            int callSectionStart = nativeListing.IndexOf("CALL REFERENCES", StringComparison.Ordinal);
+            int branchSectionStart = nativeListing.IndexOf("BRANCH REFERENCES", StringComparison.Ordinal);
+            Require(callSectionStart >= 0 && branchSectionStart > callSectionStart,
+                "Native call and branch reference sections were not emitted separately.");
+            string callReferenceSection = nativeListing[callSectionStart..branchSectionStart];
+            string branchReferenceSection = nativeListing[branchSectionStart..];
+            Require(callReferenceSection.Contains("RVA 0x00001020", StringComparison.Ordinal) &&
+                    !callReferenceSection.Contains("RVA 0x00001014", StringComparison.Ordinal) &&
+                    branchReferenceSection.Contains("RVA 0x00001014", StringComparison.Ordinal),
+                "Native direct calls and conditional branch targets were not classified separately.");
 
             string rwxPath = Path.Combine(tempDirectory, "rwx-section.exe");
             byte[] rwxImage = BuildNativePeCodeSample();
@@ -1118,7 +1125,8 @@ internal static class Program
         WriteUInt32(bytes, section + 20, 0x200);
         WriteUInt32(bytes, section + 36, 0x60000020);
 
-        // sub rsp, 28h; add rsp, 28h; call RVA 0x1010; ret; target: ret
+        // sub rsp, 28h; add rsp, 28h; test eax,eax; je RVA 0x1014; call RVA 0x1020; ret
+        // The conditional target and call target must appear in different reference sections.
         bytes[0x200] = 0x48;
         bytes[0x201] = 0x83;
         bytes[0x202] = 0xEC;
@@ -1127,13 +1135,18 @@ internal static class Program
         bytes[0x205] = 0x83;
         bytes[0x206] = 0xC4;
         bytes[0x207] = 0x28;
-        bytes[0x208] = 0xE8;
-        bytes[0x209] = 0x03;
-        bytes[0x20A] = 0x00;
-        bytes[0x20B] = 0x00;
-        bytes[0x20C] = 0x00;
-        bytes[0x20D] = 0xC3;
-        bytes[0x210] = 0xC3;
+        bytes[0x208] = 0x85;
+        bytes[0x209] = 0xC0;
+        bytes[0x20A] = 0x74;
+        bytes[0x20B] = 0x08;
+        bytes[0x20C] = 0xE8;
+        bytes[0x20D] = 0x0F;
+        bytes[0x20E] = 0x00;
+        bytes[0x20F] = 0x00;
+        bytes[0x210] = 0x00;
+        bytes[0x211] = 0xC3;
+        bytes[0x214] = 0xC3;
+        bytes[0x220] = 0xC3;
         return bytes;
     }
 

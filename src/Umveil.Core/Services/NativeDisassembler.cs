@@ -189,6 +189,7 @@ public sealed class NativeDisassembler
         formatter.Options.FirstOperandCharIndex = 10;
         var output = new StringOutput();
         var callReferences = new List<string>();
+        var branchReferences = new List<string>();
         int decodedTargets = 0;
 
         foreach (Target target in targets)
@@ -220,7 +221,17 @@ public sealed class NativeDisassembler
             var reader = new ByteArrayCodeReader(code);
             var decoder = Iced.Intel.Decoder.Create(pe.Bitness, reader);
             decoder.IP = ip;
-            ulong endIp = ip + (uint)code.Length;
+            ulong endIp;
+            try
+            {
+                endIp = checked(ip + (uint)code.Length);
+            }
+            catch (OverflowException)
+            {
+                builder.AppendLine("Instruction range overflows the virtual address space; skipped.");
+                builder.AppendLine();
+                continue;
+            }
             int instructionCount = 0;
 
             while (decoder.IP < endIp && instructionCount < MaximumInstructionsPerTarget)
@@ -242,27 +253,61 @@ public sealed class NativeDisassembler
                 string bytes = Convert.ToHexString(code.AsSpan(byteOffset, instruction.Length));
                 formatter.Format(instruction, output);
 
-                if (callReferences.Count < MaximumCallReferences)
+                bool hasDirectRelativeTarget =
+                    instruction.Op0Kind is OpKind.NearBranch16 or OpKind.NearBranch32 or OpKind.NearBranch64;
+                string FormatDestination(ulong destinationAddress)
                 {
-                    if (instruction.Op0Kind is OpKind.NearBranch16 or OpKind.NearBranch32 or OpKind.NearBranch64)
+                    string destination = $"VA 0x{destinationAddress:X}";
+                    if (destinationAddress >= pe.ImageBase && destinationAddress - pe.ImageBase <= uint.MaxValue)
+                    {
+                        uint targetRva = (uint)(destinationAddress - pe.ImageBase);
+                        PeExportInfo? export = analysis.Exports.FirstOrDefault(item =>
+                            item.AddressRva == targetRva && string.IsNullOrWhiteSpace(item.Forwarder));
+                        destination = export is null
+                            ? $"RVA 0x{targetRva:X8}"
+                            : $"RVA 0x{targetRva:X8} ({export.Name})";
+                    }
+                    return destination;
+                }
+
+                bool isCall = instruction.FlowControl == FlowControl.Call ||
+                    instruction.FlowControl == FlowControl.IndirectCall;
+                bool isBranch = instruction.FlowControl == FlowControl.ConditionalBranch ||
+                    instruction.FlowControl == FlowControl.UnconditionalBranch ||
+                    instruction.FlowControl == FlowControl.IndirectBranch;
+
+                if (isCall && callReferences.Count < MaximumCallReferences)
+                {
+                    if (hasDirectRelativeTarget)
                     {
                         ulong callTarget = instruction.NearBranchTarget;
-                        string destination = $"VA 0x{callTarget:X}";
-                        if (callTarget >= pe.ImageBase && callTarget - pe.ImageBase <= uint.MaxValue)
-                        {
-                            uint targetRva = (uint)(callTarget - pe.ImageBase);
-                            PeExportInfo? export = analysis.Exports.FirstOrDefault(item =>
-                                item.AddressRva == targetRva && string.IsNullOrWhiteSpace(item.Forwarder));
-                            destination = export is null
-                                ? $"RVA 0x{targetRva:X8}"
-                                : $"RVA 0x{targetRva:X8} ({export.Name})";
-                        }
-
+                        string destination = FormatDestination(callTarget);
                         callReferences.Add($"0x{instructionIp:X16} -> 0x{callTarget:X16} ({destination})");
                     }
-                    else if (instruction.IsCallNearIndirect)
+                    else if (instruction.FlowControl == FlowControl.IndirectCall)
                     {
-                        callReferences.Add($"0x{instructionIp:X16} -> indirect register/memory target");
+                        callReferences.Add($"0x{instructionIp:X16} -> indirect register/memory call target");
+                    }
+                    else
+                    {
+                        callReferences.Add($"0x{instructionIp:X16} -> non-near call target (not resolved)");
+                    }
+                }
+
+                if (isBranch && branchReferences.Count < MaximumCallReferences)
+                {
+                    if (hasDirectRelativeTarget)
+                    {
+                        ulong branchTarget = instruction.NearBranchTarget;
+                        string destination = FormatDestination(branchTarget);
+                        string branchKind = instruction.FlowControl == FlowControl.ConditionalBranch
+                            ? "conditional"
+                            : "unconditional";
+                        branchReferences.Add($"0x{instructionIp:X16} -> 0x{branchTarget:X16} ({branchKind}; {destination})");
+                    }
+                    else
+                    {
+                        branchReferences.Add($"0x{instructionIp:X16} -> indirect register/memory branch target");
                     }
                 }
 
@@ -302,6 +347,21 @@ public sealed class NativeDisassembler
         }
         if (callReferences.Count == MaximumCallReferences)
             builder.AppendLine($"... call-reference limit reached ({MaximumCallReferences}).");
+
+        builder.AppendLine();
+        builder.AppendLine("BRANCH REFERENCES");
+        builder.AppendLine("Direct and indirect branch targets observed in the bounded linear sweep; this is not a complete control-flow graph.");
+        if (branchReferences.Count == 0)
+        {
+            builder.AppendLine("(No branch instructions found in the decoded ranges.)");
+        }
+        else
+        {
+            foreach (string reference in branchReferences)
+                builder.AppendLine(reference);
+        }
+        if (branchReferences.Count == MaximumCallReferences)
+            builder.AppendLine($"... branch-reference limit reached ({MaximumCallReferences}).");
 
         return builder.ToString();
     }

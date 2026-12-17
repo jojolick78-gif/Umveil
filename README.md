@@ -31,7 +31,7 @@ Implemented capabilities:
 - [x] PE import/export parsing and static API review indicators.
 - [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, certificate metadata, trailing overlay data and `SizeOfHeaders` bounds. The checks run in Rust when the native DLL is available, with a C# fallback.
 - [x] CLR header detection as an indicator of a .NET assembly.
-- [x] Bounded native x86/x64 PE disassembly for the entry point and exported functions.
+- [x] Bounded native x86/x64 PE disassembly for the entry point and exported functions. Direct/indirect calls are listed separately from conditional/unconditional branch targets; the output remains a linear sweep, not a complete CFG or C-like decompilation.
 - [x] Bounded Java class-file parsing and JVM bytecode flow inspection: validates the constant pool and references, reports class version/name/superclass/interfaces, fields, methods, attributes and SourceFile; decodes bounded method instructions, branch targets, basic blocks and constant-pool-backed call-site hints, then emits a best-effort Java-like pseudocode preview for supported instruction patterns. No JVM code is executed. Display lists are capped; malformed code, switches and wide instructions are rejected.
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
 - [ ] Java/Kotlin bytecode decompilation, Python bytecode decompilation, and native pseudocode recovery.
