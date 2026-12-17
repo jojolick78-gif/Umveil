@@ -40,7 +40,7 @@ The Settings page persists the selected language, theme (`aero`, `dark`, `classi
 
 `ElfInspector` parses ELF32 and ELF64 headers in both little-endian and big-endian byte order. It reports the OS ABI, file type, machine architecture, entry point, section headers and program headers. The parser applies table-size and file-range bounds, limits displayed records, and never loads or executes the inspected image.
 
-ELF structural review reports writable/executable load segments or sections, executable-stack requests, segment file-size inconsistencies, out-of-file ranges, malformed header tables and entry points outside parsed executable load segments. These are triage findings, not a malware verdict or proof of exploitability. Extended section numbering is currently reported but not expanded.
+ELF structural review reports writable/executable load segments or sections, executable-stack requests, segment file-size inconsistencies, out-of-file ranges, malformed header tables and entry points outside parsed executable load segments. These are triage findings, not a malware verdict or proof of exploitability. Extended ELF section counts, program-header counts and section-name-table indexes are resolved through section header zero; parsing remains bounded to 4,096 sections and 1,024 program headers.
 
 ### .NET Decompiler
 

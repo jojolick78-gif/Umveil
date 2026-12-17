@@ -66,10 +66,10 @@ internal static class ElfInspector
         uint flags = U32(header, is64Bit ? 48 : 36, bigEndian);
         ushort declaredHeaderSize = U16(header, is64Bit ? 52 : 40, bigEndian);
         ushort programHeaderEntrySize = U16(header, is64Bit ? 54 : 42, bigEndian);
-        ushort programHeaderCount = U16(header, is64Bit ? 56 : 44, bigEndian);
+        ushort rawProgramHeaderCount = U16(header, is64Bit ? 56 : 44, bigEndian);
         ushort sectionHeaderEntrySize = U16(header, is64Bit ? 58 : 46, bigEndian);
-        ushort sectionHeaderCount = U16(header, is64Bit ? 60 : 48, bigEndian);
-        ushort sectionNameTableIndex = U16(header, is64Bit ? 62 : 50, bigEndian);
+        ushort rawSectionHeaderCount = U16(header, is64Bit ? 60 : 48, bigEndian);
+        ushort rawSectionNameTableIndex = U16(header, is64Bit ? 62 : 50, bigEndian);
 
         if (declaredHeaderSize < headerSize || declaredHeaderSize > fileLength)
             return null;
@@ -96,12 +96,86 @@ internal static class ElfInspector
         if (declaredHeaderSize > headerSize)
             notes.Add($"ELF header declares {declaredHeaderSize} bytes; the known base header is {headerSize} bytes.");
 
-        if (sectionHeaderCount == 0 && sectionHeaderOffset != 0)
-            notes.Add("Extended ELF section numbering is present or the section table is unusual; extended numbering is not expanded by this parser.");
-        if (programHeaderCount == ushort.MaxValue)
-            notes.Add("Extended ELF program-header numbering is not expanded by this parser.");
-        if (sectionNameTableIndex == ushort.MaxValue)
-            notes.Add("Extended ELF section-name-table indexing is not expanded by this parser.");
+        ulong programHeaderCount = rawProgramHeaderCount;
+        ulong sectionHeaderCount = rawSectionHeaderCount;
+        ulong sectionNameTableIndex = rawSectionNameTableIndex;
+
+        bool needsExtendedNumbering =
+            (rawSectionHeaderCount == 0 && sectionHeaderOffset != 0) ||
+            rawProgramHeaderCount == ushort.MaxValue ||
+            rawSectionNameTableIndex == ushort.MaxValue;
+
+        if (needsExtendedNumbering)
+        {
+            byte[] sectionZeroData = Array.Empty<byte>();
+            bool sectionZeroAvailable =
+                sectionHeaderOffset != 0 &&
+                sectionHeaderEntrySize >= minSectionHeaderSize &&
+                sectionHeaderEntrySize <= MaximumEntrySize &&
+                TableFits(sectionHeaderOffset, sectionHeaderEntrySize, 1, (ulong)fileLength) &&
+                TryReadAt(stream, sectionHeaderOffset, minSectionHeaderSize, out sectionZeroData);
+
+            if (!sectionZeroAvailable)
+            {
+                notes.Add("ELF extended numbering was requested, but section header zero could not be read safely.");
+
+                if (rawProgramHeaderCount == ushort.MaxValue)
+                    Add("UMV-ELF-002", "High", "Extended program-header count cannot be resolved",
+                        "e_phnum uses PN_XNUM, but section header zero is unavailable.",
+                        "The actual program-header count is stored in sh_info of section header zero.",
+                        "Treat the program-header count as unresolved and verify the section-header table.", "High");
+
+                if ((rawSectionHeaderCount == 0 && sectionHeaderOffset != 0) ||
+                    rawSectionNameTableIndex == ushort.MaxValue)
+                    Add("UMV-ELF-006", "High", "Extended section metadata cannot be resolved",
+                        "The ELF header uses extended section numbering, but section header zero is unavailable.",
+                        "The actual section count and extended section-name-table index are stored in section header zero.",
+                        "Treat section metadata as incomplete until section header zero can be read.", "High");
+            }
+            else
+            {
+                RawSection sectionZero = ParseSectionHeader(sectionZeroData, is64Bit, bigEndian);
+
+                if (rawSectionHeaderCount == 0 && sectionHeaderOffset != 0)
+                {
+                    sectionHeaderCount = sectionZero.Size;
+                    notes.Add($"Extended ELF section count resolved to {sectionHeaderCount}.");
+                    if (sectionHeaderCount < 0xFF00)
+                        Add("UMV-ELF-006", "High", "Extended section count is below the reserved threshold",
+                            $"Section header zero reports {sectionHeaderCount} sections.",
+                            "The extended e_shnum encoding is reserved for section counts at or above SHN_LORESERVE.",
+                            "Verify the ELF section count and section-header-zero fields.", "High");
+                    if (sectionHeaderCount == 0)
+                        Add("UMV-ELF-006", "High", "Extended section count resolves to zero",
+                            "The ELF header has a nonzero section-table offset, but section header zero reports no sections.",
+                            "A nonzero section-table offset with an empty resolved table is inconsistent.",
+                            "Verify the ELF section-header table layout.", "High");
+                }
+
+                if (rawProgramHeaderCount == ushort.MaxValue)
+                {
+                    programHeaderCount = sectionZero.Info;
+                    notes.Add($"Extended ELF program-header count resolved to {programHeaderCount}.");
+                    if (programHeaderCount < ushort.MaxValue)
+                        Add("UMV-ELF-002", "High", "Extended program-header count is below PN_XNUM",
+                            $"Section header zero reports {programHeaderCount} program headers.",
+                            "The PN_XNUM encoding is reserved for program-header counts at or above 0xFFFF.",
+                            "Verify e_phnum and section header zero's sh_info field.", "High");
+                }
+
+                if (rawSectionNameTableIndex == ushort.MaxValue)
+                {
+                    sectionNameTableIndex = sectionZero.Link;
+                    notes.Add($"Extended ELF section-name-table index resolved to {sectionNameTableIndex}.");
+                    if (sectionNameTableIndex < 0xFF00 ||
+                        sectionNameTableIndex >= sectionHeaderCount)
+                        Add("UMV-ELF-006", "High", "Extended section-name-table index is invalid",
+                            $"Section header zero reports section-name-table index {sectionNameTableIndex} for {sectionHeaderCount} sections.",
+                            "The SHN_XINDEX encoding requires a reserved-range index that points inside the section table.",
+                            "Verify section header zero's sh_link field and the declared section count.", "High");
+                }
+            }
+        }
 
         var rawProgramHeaders = new List<RawProgramHeader>();
         if (programHeaderCount > 0)
@@ -116,14 +190,14 @@ internal static class ElfInspector
             }
             else
             {
-                int count = Math.Min((int)programHeaderCount, MaximumProgramHeaders);
+                int count = (int)Math.Min(programHeaderCount, (ulong)MaximumProgramHeaders);
                 if (programHeaderCount > MaximumProgramHeaders)
                     notes.Add($"Program-header list capped at {MaximumProgramHeaders} of {programHeaderCount} entries.");
 
-                if (!TableFits(programHeaderOffset, programHeaderEntrySize, (ulong)count, (ulong)fileLength))
+                if (!TableFits(programHeaderOffset, programHeaderEntrySize, programHeaderCount, (ulong)fileLength))
                 {
                     Add("UMV-ELF-002", "High", "Program-header table exceeds end of file",
-                        $"Offset 0x{programHeaderOffset:X}, entry size {programHeaderEntrySize}, parsed count {count}, file size 0x{fileLength:X}.",
+                        $"Offset 0x{programHeaderOffset:X}, entry size {programHeaderEntrySize}, declared count {programHeaderCount}, parsed cap {count}, file size 0x{fileLength:X}.",
                         "The declared program-header table is not fully contained in the file.",
                         "Treat the segment map as malformed until its offsets and counts have been verified.", "High");
                 }
@@ -191,14 +265,14 @@ internal static class ElfInspector
         }
         else if (sectionTableUsable)
         {
-            int count = Math.Min((int)sectionHeaderCount, MaximumSections);
+            int count = (int)Math.Min(sectionHeaderCount, (ulong)MaximumSections);
             if (sectionHeaderCount > MaximumSections)
                 notes.Add($"Section list capped at {MaximumSections} of {sectionHeaderCount} entries.");
 
-            if (!TableFits(sectionHeaderOffset, sectionHeaderEntrySize, (ulong)count, (ulong)fileLength))
+            if (!TableFits(sectionHeaderOffset, sectionHeaderEntrySize, sectionHeaderCount, (ulong)fileLength))
             {
                 Add("UMV-ELF-006", "High", "Section-header table exceeds end of file",
-                    $"Offset 0x{sectionHeaderOffset:X}, entry size {sectionHeaderEntrySize}, parsed count {count}, file size 0x{fileLength:X}.",
+                    $"Offset 0x{sectionHeaderOffset:X}, entry size {sectionHeaderEntrySize}, declared count {sectionHeaderCount}, parsed cap {count}, file size 0x{fileLength:X}.",
                     "The declared section-header table is not fully contained in the file.",
                     "Treat the section map as malformed until its offsets and counts have been verified.", "High");
             }
@@ -234,9 +308,16 @@ internal static class ElfInspector
         }
 
         byte[]? sectionNames = null;
-        if (sectionNameTableIndex < rawSections.Count && sectionNameTableIndex != 0)
+        if (sectionNameTableIndex != 0 && sectionNameTableIndex >= sectionHeaderCount)
         {
-            RawSection names = rawSections[sectionNameTableIndex];
+            Add("UMV-ELF-006", "High", "Section-name-table index exceeds declared section count",
+                $"Section-name-table index {sectionNameTableIndex}, declared section count {sectionHeaderCount}.",
+                "The ELF header points to a section-name string table outside the declared section table.",
+                "Verify e_shstrndx and the declared section count.", "High");
+        }
+        else if (sectionNameTableIndex < (ulong)rawSections.Count && sectionNameTableIndex != 0)
+        {
+            RawSection names = rawSections[(int)sectionNameTableIndex];
             if (names.Type == 3 && names.Size <= MaximumStringTableBytes &&
                 RangeInsideFile(names.Offset, names.Size, (ulong)fileLength) &&
                 TryReadAt(stream, names.Offset, (int)names.Size, out byte[] nameBytes))

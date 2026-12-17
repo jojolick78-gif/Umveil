@@ -234,6 +234,19 @@ internal static class Program
                     elf64.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-005"),
                 "Writable/executable load segment or executable stack was not flagged.");
 
+            string extendedElf64Path = Path.Combine(tempDirectory, "extended-numbering-elf64");
+            await File.WriteAllBytesAsync(extendedElf64Path, BuildElf64ExtendedNumberingSample());
+            var extendedElf64Result = await analyzer.AnalyzeAsync(extendedElf64Path);
+            var extendedElf64 = extendedElf64Result.Elf ??
+                throw new InvalidOperationException("An ELF64 image with extended numbering was not inspected.");
+            Require(extendedElf64.DeclaredSectionCount == 0xFF01 &&
+                    extendedElf64.DeclaredProgramHeaderCount == 0xFFFF,
+                "ELF64 extended section/program-header counts were not resolved from section header zero.");
+            Require(extendedElf64.Sections.Count == 4096 &&
+                    extendedElf64.ProgramHeaders.Count == 1024 &&
+                    extendedElf64.Notes.Any(note => note.Contains("Extended ELF section-name-table index resolved to 65280", StringComparison.Ordinal)),
+                "ELF64 extended numbering did not preserve bounded table parsing or resolve sh_link.");
+
             string elf32Path = Path.Combine(tempDirectory, "sample-elf32-big-endian");
             await File.WriteAllBytesAsync(elf32Path, BuildElf32BigEndianSample());
             var elf32Result = await analyzer.AnalyzeAsync(elf32Path);
@@ -246,6 +259,16 @@ internal static class Program
             Require(elf32Result.EntryPointDisplay == "0x00001000",
                 "ELF32 entry point was not formatted as a 32-bit address.");
 
+            string extendedElf32Path = Path.Combine(tempDirectory, "extended-numbering-elf32-big-endian");
+            await File.WriteAllBytesAsync(extendedElf32Path, BuildElf32BigEndianExtendedProgramHeadersSample());
+            var extendedElf32Result = await analyzer.AnalyzeAsync(extendedElf32Path);
+            var extendedElf32 = extendedElf32Result.Elf ??
+                throw new InvalidOperationException("An ELF32 big-endian image with extended program headers was not inspected.");
+            Require(extendedElf32.Endianness == "Big-endian" &&
+                    extendedElf32.DeclaredProgramHeaderCount == 0xFFFF &&
+                    extendedElf32.ProgramHeaders.Count == 1024,
+                "ELF32 big-endian extended program-header count was not resolved from sh_info.");
+
             string malformedElfPath = Path.Combine(tempDirectory, "malformed-elf");
             byte[] malformedElf = BuildElf64Sample();
             WriteUInt64(malformedElf, 32, 0xFFFFFFF0);
@@ -255,6 +278,7 @@ internal static class Program
                 "An ELF program-header table outside the file was not flagged.");
 
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
+            Console.WriteLine("PASS: ELF extended numbering, full table bounds and bounded parsing limits.");
             Console.WriteLine("PASS: Bounded embedded-string extraction through the Rust engine or managed fallback.");
             Console.WriteLine("PASS: ELF writable/executable memory and executable-stack review.");
             Console.WriteLine("PASS: Malformed ELF program-header offsets are rejected.");
@@ -464,6 +488,79 @@ internal static class Program
         WriteUInt64(bytes, 0x218, 0x160);
         WriteUInt64(bytes, 0x220, 17);
         WriteUInt64(bytes, 0x230, 1);
+        return bytes;
+    }
+
+    private static byte[] BuildElf64ExtendedNumberingSample()
+    {
+        const int programHeaderCount = 0xFFFF;
+        const int sectionHeaderCount = 0xFF01;
+        const int programHeaderOffset = 64;
+        const int programHeaderEntrySize = 56;
+        const int sectionHeaderEntrySize = 64;
+        int sectionHeaderOffset = checked(programHeaderOffset + programHeaderCount * programHeaderEntrySize);
+        int fileLength = checked(sectionHeaderOffset + sectionHeaderCount * sectionHeaderEntrySize);
+        byte[] bytes = new byte[fileLength];
+
+        bytes[0] = 0x7F;
+        bytes[1] = (byte)'E';
+        bytes[2] = (byte)'L';
+        bytes[3] = (byte)'F';
+        bytes[4] = 2;
+        bytes[5] = 1;
+        bytes[6] = 1;
+
+        WriteUInt16(bytes, 16, 2);
+        WriteUInt16(bytes, 18, 62);
+        WriteUInt32(bytes, 20, 1);
+        WriteUInt64(bytes, 32, programHeaderOffset);
+        WriteUInt64(bytes, 40, (ulong)sectionHeaderOffset);
+        WriteUInt16(bytes, 52, 64);
+        WriteUInt16(bytes, 54, programHeaderEntrySize);
+        WriteUInt16(bytes, 56, ushort.MaxValue);
+        WriteUInt16(bytes, 58, sectionHeaderEntrySize);
+        WriteUInt16(bytes, 60, 0);
+        WriteUInt16(bytes, 62, ushort.MaxValue);
+
+        // Extended values live in section header zero: sh_size, sh_link and sh_info.
+        WriteUInt64(bytes, sectionHeaderOffset + 32, sectionHeaderCount);
+        WriteUInt32(bytes, sectionHeaderOffset + 40, 0xFF00);
+        WriteUInt32(bytes, sectionHeaderOffset + 44, programHeaderCount);
+        return bytes;
+    }
+
+    private static byte[] BuildElf32BigEndianExtendedProgramHeadersSample()
+    {
+        const int programHeaderCount = 0xFFFF;
+        const int programHeaderOffset = 52;
+        const int programHeaderEntrySize = 32;
+        const int sectionHeaderEntrySize = 40;
+        int sectionHeaderOffset = checked(programHeaderOffset + programHeaderCount * programHeaderEntrySize);
+        byte[] bytes = new byte[checked(sectionHeaderOffset + sectionHeaderEntrySize)];
+
+        bytes[0] = 0x7F;
+        bytes[1] = (byte)'E';
+        bytes[2] = (byte)'L';
+        bytes[3] = (byte)'F';
+        bytes[4] = 1;
+        bytes[5] = 2;
+        bytes[6] = 1;
+
+        WriteUInt16BigEndian(bytes, 16, 3);
+        WriteUInt16BigEndian(bytes, 18, 40);
+        WriteUInt32BigEndian(bytes, 20, 1);
+        WriteUInt32BigEndian(bytes, 24, 0x1000);
+        WriteUInt32BigEndian(bytes, 28, programHeaderOffset);
+        WriteUInt32BigEndian(bytes, 32, sectionHeaderOffset);
+        WriteUInt16BigEndian(bytes, 40, 52);
+        WriteUInt16BigEndian(bytes, 42, programHeaderEntrySize);
+        WriteUInt16BigEndian(bytes, 44, ushort.MaxValue);
+        WriteUInt16BigEndian(bytes, 46, sectionHeaderEntrySize);
+        WriteUInt16BigEndian(bytes, 48, 1);
+        WriteUInt16BigEndian(bytes, 50, 0);
+
+        // In ELF32, section header zero's big-endian sh_info contains e_phnum.
+        WriteUInt32BigEndian(bytes, sectionHeaderOffset + 28, programHeaderCount);
         return bytes;
     }
 
