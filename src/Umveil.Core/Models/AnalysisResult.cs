@@ -111,9 +111,16 @@ public sealed record BinaryStringScanInfo(
     string Engine,
     long ScannedBytes,
     bool Truncated,
-    IReadOnlyList<BinaryStringInfo> Strings);
+    IReadOnlyList<BinaryStringInfo> Strings,
+    BinaryContentProfile? ContentProfile = null);
 
 public sealed record BinaryStringInfo(long Offset, string Encoding, string Value);
+
+public sealed record BinaryContentProfile(
+    long SampledBytes,
+    double ShannonEntropyBits,
+    double PrintablePercent,
+    double ZeroBytePercent);
 
 public sealed record AnalysisProgress(string Stage, long CompletedBytes, long TotalBytes)
 {
