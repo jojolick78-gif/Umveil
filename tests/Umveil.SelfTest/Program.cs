@@ -1115,6 +1115,36 @@ internal static class Program
                     interproceduralFinding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal),
                 "C# interprocedural evidence did not preserve the source, parameter and call-chain path.");
 
+            string interproceduralSwitchPath = Path.Combine(tempDirectory, "interprocedural-switch-flow.cs");
+            await File.WriteAllTextAsync(interproceduralSwitchPath, """
+                public sealed class SwitchFlowHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Execute(command);
+                    }
+
+                    private static void Execute(string suppliedCommand)
+                    {
+                        switch (suppliedCommand.Length)
+                        {
+                            case 0:
+                                Process.Start(suppliedCommand);
+                                break;
+                            default:
+                                Process.Start(suppliedCommand);
+                                break;
+                        }
+                    }
+                }
+                """);
+            var interproceduralSwitchResult = new SourceCodeAnalyzer().Analyze(interproceduralSwitchPath);
+            Require(interproceduralSwitchResult.Findings.Count(finding => finding.RuleId == "UMV-SRC-009") == 2 &&
+                    interproceduralSwitchResult.Findings.All(finding =>
+                        finding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal)),
+                "C# taint did not reach sinks in separate switch branches inside a called helper method.");
+
             string ambiguousOverloadPath = Path.Combine(tempDirectory, "ambiguous-overload-flow.cs");
             await File.WriteAllTextAsync(ambiguousOverloadPath, """
                 public sealed class AmbiguousHandler
