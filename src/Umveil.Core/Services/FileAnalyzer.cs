@@ -34,6 +34,7 @@ public sealed class FileAnalyzer
 
         byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken);
         string sha256 = Convert.ToHexString(hash);
+        cancellationToken.ThrowIfCancellationRequested();
 
         stream.Position = 0;
         int headerLength = (int)Math.Min(4096, stream.Length);
@@ -77,10 +78,12 @@ public sealed class FileAnalyzer
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         BinaryStringScanInfo? binaryStrings = pe is not null || elf is not null || format.StartsWith("Mach-O", StringComparison.Ordinal)
             ? BinaryStringExtractor.Extract(fullPath)
             : null;
 
+        cancellationToken.ThrowIfCancellationRequested();
         IReadOnlyList<PeApiIndicator> apiIndicators = pe is null
             ? Array.Empty<PeApiIndicator>()
             : new PeApiAnalyzer().Analyze(pe.Imports);
@@ -88,6 +91,7 @@ public sealed class FileAnalyzer
             ? Array.Empty<PeSecurityFinding>()
             : PeSecurityAnalyzer.Analyze(pe, size);
 
+        cancellationToken.ThrowIfCancellationRequested();
         SourceScanResult sourceScan = _sourceAnalyzer.Analyze(fullPath);
         IReadOnlyList<ArchiveEntryInfo> archiveEntries = Array.Empty<ArchiveEntryInfo>();
         string? archiveNote = null;

@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private bool _currentFileIsNativeDisassemblable;
     private bool _isInitializing = true;
     private int _fileSelectionVersion;
+    private CancellationTokenSource? _analysisCancellation;
     private string _themeCode = "aero";
     private string _accentCode = "blue";
     private double _uiScale = 1.0;
@@ -488,6 +489,9 @@ public partial class MainWindow : Window
     private async Task AnalyzeFileAsync(string path)
     {
         int selectionVersion = ++_fileSelectionVersion;
+        var analysisCancellation = new CancellationTokenSource();
+        _analysisCancellation?.Cancel();
+        _analysisCancellation = analysisCancellation;
         SetBusy(true);
         SetStatus("StatusAnalyzing");
         AppendTerminal($"[{DateTime.Now:HH:mm:ss}] {T("StatusAnalyzing")} {path}");
@@ -544,7 +548,11 @@ public partial class MainWindow : Window
 
         try
         {
-            AnalysisResult result = await _analyzer.AnalyzeAsync(path);
+            // Run parsing and native scanning away from the WPF dispatcher. Large files
+            // can take a while to hash and inspect; the window must remain responsive.
+            AnalysisResult result = await Task.Run(
+                () => _analyzer.AnalyzeAsync(path, analysisCancellation.Token),
+                analysisCancellation.Token);
             if (selectionVersion != _fileSelectionVersion)
                 return;
 
@@ -613,6 +621,10 @@ public partial class MainWindow : Window
             AppendTerminal($"[{DateTime.Now:HH:mm:ss}] {result.FileName} · {FormatSize(result.SizeBytes)} · {result.DetectedFormat}");
             AppendTerminal($"[{DateTime.Now:HH:mm:ss}] SHA-256 {result.Sha256}");
         }
+        catch (OperationCanceledException) when (analysisCancellation.IsCancellationRequested)
+        {
+            // A newer file selection superseded this analysis.
+        }
         catch (UnauthorizedAccessException)
         {
             if (selectionVersion != _fileSelectionVersion)
@@ -635,7 +647,13 @@ public partial class MainWindow : Window
         finally
         {
             if (selectionVersion == _fileSelectionVersion)
+            {
+                if (ReferenceEquals(_analysisCancellation, analysisCancellation))
+                    _analysisCancellation = null;
                 SetBusy(false);
+            }
+
+            analysisCancellation.Dispose();
         }
     }
 
