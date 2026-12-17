@@ -1,0 +1,493 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+using Umveil.Core.Models;
+
+namespace Umveil.Core.Services;
+
+/// <summary>
+/// Bounded, syntax-only interprocedural taint propagation for C# methods in one source file.
+/// It follows positional arguments into uniquely-resolved local methods; it does not perform
+/// semantic binding, cross-file resolution, return-value summaries or sanitizer modeling.
+/// </summary>
+internal static class CSharpInterproceduralFlowAnalyzer
+{
+    private const int MaximumSourceLength = 8 * 1024 * 1024;
+    private const int MaximumMethods = 512;
+    private const int MaximumCallDepth = 8;
+    private const int MaximumFindings = 200;
+    private const int MaximumPathLength = 900;
+
+    private sealed record Taint(string Origin, int SourceLine, string Path);
+    private sealed record Callable(
+        string Name,
+        ParameterListSyntax Parameters,
+        BlockSyntax? Body,
+        ExpressionSyntax? ExpressionBody,
+        SyntaxNode Identity);
+
+    public static IReadOnlyList<SourceFinding> Analyze(
+        string source,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.Length == 0 || source.Length > MaximumSourceLength)
+            return Array.Empty<SourceFinding>();
+
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(
+            source, CSharpParseOptions.Default, cancellationToken: cancellationToken);
+        CompilationUnitSyntax root = tree.GetCompilationUnitRoot(cancellationToken);
+        SourceText sourceText = tree.GetText(cancellationToken);
+
+        var declarations = new List<Callable>();
+        declarations.AddRange(root.DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Select(method => new Callable(
+                method.Identifier.ValueText, method.ParameterList, method.Body,
+                method.ExpressionBody?.Expression, method)));
+        declarations.AddRange(root.DescendantNodes().OfType<LocalFunctionStatementSyntax>()
+            .Select(method => new Callable(
+                method.Identifier.ValueText, method.ParameterList, method.Body,
+                method.ExpressionBody?.Expression, method)));
+
+        if (declarations.Count > MaximumMethods)
+            declarations = declarations.Take(MaximumMethods).ToList();
+
+        // A simple name+arity lookup is intentionally accepted only when unambiguous.
+        var callables = declarations
+            .GroupBy(item => (item.Name, Arity: item.Parameters.Parameters.Count))
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single());
+
+        var findings = new List<SourceFinding>();
+        foreach (Callable callable in declarations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AnalyzeCallable(callable, new Dictionary<string, Taint>(StringComparer.Ordinal),
+                callables, sourceText, findings, new HashSet<SyntaxNode>(), 0, cancellationToken);
+            if (findings.Count >= MaximumFindings)
+                break;
+        }
+
+        return findings
+            .DistinctBy(item => (item.RuleId, item.LineNumber, item.Description))
+            .Take(MaximumFindings)
+            .ToArray();
+    }
+
+    private static void AnalyzeCallable(
+        Callable callable,
+        Dictionary<string, Taint> state,
+        IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
+        SourceText sourceText,
+        List<SourceFinding> findings,
+        HashSet<SyntaxNode> activeCallStack,
+        int depth,
+        CancellationToken cancellationToken)
+    {
+        if (depth > MaximumCallDepth || !activeCallStack.Add(callable.Identity))
+            return;
+
+        try
+        {
+            foreach (ParameterSyntax parameter in callable.Parameters.Parameters)
+                state.TryAdd(parameter.Identifier.ValueText,
+                    state.TryGetValue(parameter.Identifier.ValueText, out Taint? existing) ? existing :
+                    new Taint(string.Empty, 0, string.Empty));
+
+            if (callable.Body is not null)
+                AnalyzeStatement(callable.Body, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+            else if (callable.ExpressionBody is not null)
+                AnalyzeExpression(callable.ExpressionBody, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+        }
+        finally
+        {
+            activeCallStack.Remove(callable.Identity);
+        }
+    }
+
+    private static void AnalyzeStatement(
+        StatementSyntax statement,
+        Dictionary<string, Taint> state,
+        IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
+        SourceText sourceText,
+        List<SourceFinding> findings,
+        HashSet<SyntaxNode> activeCallStack,
+        int depth,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        switch (statement)
+        {
+            case BlockSyntax block:
+                foreach (StatementSyntax child in block.Statements)
+                {
+                    AnalyzeStatement(child, state, callables, sourceText, findings,
+                        activeCallStack, depth, cancellationToken);
+                    if (findings.Count >= MaximumFindings)
+                        return;
+                }
+                break;
+
+            case LocalFunctionStatementSyntax:
+                // The local function is indexed and analyzed independently.
+                break;
+
+            case LocalDeclarationStatementSyntax declaration:
+                foreach (VariableDeclaratorSyntax variable in declaration.Declaration.Variables)
+                {
+                    string name = variable.Identifier.ValueText;
+                    if (variable.Initializer is null)
+                    {
+                        state.Remove(name);
+                        continue;
+                    }
+
+                    AnalyzeExpression(variable.Initializer.Value, state, callables, sourceText,
+                        findings, activeCallStack, depth, cancellationToken);
+                    Taint? taint = FindTaint(variable.Initializer.Value, state, sourceText);
+                    if (taint is null) state.Remove(name);
+                    else state[name] = taint with
+                    {
+                        Path = AppendPath(taint.Path, $"{name} (line {LineOf(variable, sourceText)})")
+                    };
+                }
+                break;
+
+            case ExpressionStatementSyntax expression:
+                AnalyzeExpression(expression.Expression, state, callables, sourceText,
+                    findings, activeCallStack, depth, cancellationToken);
+                break;
+
+            case IfStatementSyntax conditional:
+                AnalyzeExpression(conditional.Condition, state, callables, sourceText,
+                    findings, activeCallStack, depth, cancellationToken);
+                var thenState = Clone(state);
+                AnalyzeStatement(conditional.Statement, thenState, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                var elseState = Clone(state);
+                if (conditional.Else is not null)
+                    AnalyzeStatement(conditional.Else.Statement, elseState, callables, sourceText,
+                        findings, activeCallStack, depth, cancellationToken);
+                MergeInto(state, thenState, elseState);
+                break;
+
+            case ForEachStatementSyntax loop:
+                AnalyzeExpression(loop.Expression, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                Taint? itemTaint = FindTaint(loop.Expression, state, sourceText);
+                var loopState = Clone(state);
+                if (itemTaint is not null)
+                    loopState[loop.Identifier.ValueText] = itemTaint with
+                    {
+                        Path = AppendPath(itemTaint.Path, $"{loop.Identifier.ValueText} (foreach)")
+                    };
+                AnalyzeStatement(loop.Statement, loopState, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                MergeInto(state, state, loopState);
+                break;
+
+            case WhileStatementSyntax loop:
+                AnalyzeExpression(loop.Condition, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                var whileState = Clone(state);
+                AnalyzeStatement(loop.Statement, whileState, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                MergeInto(state, state, whileState);
+                break;
+
+            case ReturnStatementSyntax { Expression: not null } returned:
+                AnalyzeExpression(returned.Expression, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                break;
+
+            case ThrowStatementSyntax { Expression: not null } thrown:
+                AnalyzeExpression(thrown.Expression, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                break;
+
+            case TryStatementSyntax tryStatement:
+                var tryState = Clone(state);
+                AnalyzeStatement(tryStatement.Block, tryState, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                var branches = new List<Dictionary<string, Taint>> { Clone(state), tryState };
+                foreach (CatchClauseSyntax clause in tryStatement.Catches)
+                {
+                    var catchState = Clone(state);
+                    AnalyzeStatement(clause.Block, catchState, callables, sourceText, findings,
+                        activeCallStack, depth, cancellationToken);
+                    branches.Add(catchState);
+                }
+                MergeInto(state, branches.ToArray());
+                if (tryStatement.Finally is not null)
+                    AnalyzeStatement(tryStatement.Finally.Block, state, callables, sourceText,
+                        findings, activeCallStack, depth, cancellationToken);
+                break;
+
+            case UsingStatementSyntax usingStatement:
+                if (usingStatement.Declaration is not null)
+                {
+                    foreach (VariableDeclaratorSyntax variable in usingStatement.Declaration.Variables)
+                    {
+                        if (variable.Initializer is null) continue;
+                        AnalyzeExpression(variable.Initializer.Value, state, callables, sourceText,
+                            findings, activeCallStack, depth, cancellationToken);
+                        Taint? taint = FindTaint(variable.Initializer.Value, state, sourceText);
+                        if (taint is null) state.Remove(variable.Identifier.ValueText);
+                        else state[variable.Identifier.ValueText] = taint;
+                    }
+                }
+                if (usingStatement.Expression is not null)
+                    AnalyzeExpression(usingStatement.Expression, state, callables, sourceText,
+                        findings, activeCallStack, depth, cancellationToken);
+                AnalyzeStatement(usingStatement.Statement, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                break;
+
+            case LabeledStatementSyntax labeled:
+                AnalyzeStatement(labeled.Statement, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+                break;
+        }
+    }
+
+    private static void AnalyzeExpression(
+        ExpressionSyntax expression,
+        Dictionary<string, Taint> state,
+        IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
+        SourceText sourceText,
+        List<SourceFinding> findings,
+        HashSet<SyntaxNode> activeCallStack,
+        int depth,
+        CancellationToken cancellationToken)
+    {
+        IEnumerable<SyntaxNode> nodes = expression
+            .DescendantNodesAndSelf(node => node == expression || node is not AnonymousFunctionExpressionSyntax)
+            .Where(node => node is AssignmentExpressionSyntax or InvocationExpressionSyntax)
+            .OrderBy(node => node.SpanStart);
+
+        foreach (SyntaxNode node in nodes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (node is AssignmentExpressionSyntax assignment &&
+                GetAssignedIdentifier(assignment.Left) is string variable)
+            {
+                Taint? taint = FindTaint(assignment.Right, state, sourceText);
+                if (taint is null) state.Remove(variable);
+                else state[variable] = taint with
+                {
+                    Path = AppendPath(taint.Path, $"{variable} (line {LineOf(assignment, sourceText)})")
+                };
+            }
+            else if (node is InvocationExpressionSyntax invocation)
+            {
+                AddSinkFinding(invocation, state, sourceText, findings);
+                PropagateIntoLocalMethod(invocation, state, callables, sourceText, findings,
+                    activeCallStack, depth, cancellationToken);
+            }
+
+            if (findings.Count >= MaximumFindings)
+                return;
+        }
+    }
+
+    private static void PropagateIntoLocalMethod(
+        InvocationExpressionSyntax invocation,
+        IReadOnlyDictionary<string, Taint> state,
+        IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
+        SourceText sourceText,
+        List<SourceFinding> findings,
+        HashSet<SyntaxNode> activeCallStack,
+        int depth,
+        CancellationToken cancellationToken)
+    {
+        if (depth >= MaximumCallDepth ||
+            invocation.ArgumentList.Arguments.Any(argument => argument.NameColon is not null))
+            return;
+
+        string name = GetInvokedMemberName(invocation.Expression);
+        int arity = invocation.ArgumentList.Arguments.Count;
+        if (!callables.TryGetValue((name, arity), out Callable? target))
+            return;
+
+        var parameterState = new Dictionary<string, Taint>(StringComparer.Ordinal);
+        bool hasTaintedArgument = false;
+        for (int index = 0; index < arity; index++)
+        {
+            ArgumentSyntax argument = invocation.ArgumentList.Arguments[index];
+            Taint? taint = FindTaint(argument.Expression, state, sourceText);
+            if (taint is null) continue;
+
+            string parameterName = target.Parameters.Parameters[index].Identifier.ValueText;
+            int callLine = LineOf(invocation, sourceText);
+            parameterState[parameterName] = taint with
+            {
+                Path = AppendPath(taint.Path, $"{name}({parameterName}) at line {callLine}")
+            };
+            hasTaintedArgument = true;
+        }
+
+        if (hasTaintedArgument)
+            AnalyzeCallable(target, parameterState, callables, sourceText, findings,
+                activeCallStack, depth + 1, cancellationToken);
+    }
+
+    private static void AddSinkFinding(
+        InvocationExpressionSyntax invocation,
+        IReadOnlyDictionary<string, Taint> state,
+        SourceText sourceText,
+        List<SourceFinding> findings)
+    {
+        if (invocation.ArgumentList.Arguments.Count == 0)
+            return;
+
+        string target = invocation.Expression.ToString();
+        string method = GetInvokedMemberName(invocation.Expression);
+        bool sqlSink = method is "ExecuteNonQuery" or "ExecuteReader" or "ExecuteScalar" or
+            "ExecuteSqlRaw" or "FromSqlRaw" or "FromSqlInterpolated" or "SqlQuery";
+        bool commandSink =
+            (method == "Start" && target.Contains("Process", StringComparison.OrdinalIgnoreCase)) ||
+            (method.Equals("exec", StringComparison.OrdinalIgnoreCase) &&
+             target.Contains("Runtime", StringComparison.OrdinalIgnoreCase)) ||
+            method.Equals("eval", StringComparison.OrdinalIgnoreCase) ||
+            method.Equals("InvokeExpression", StringComparison.OrdinalIgnoreCase);
+        if (!sqlSink && !commandSink)
+            return;
+
+        Taint? taint = invocation.ArgumentList.Arguments
+            .Select(argument => FindTaint(argument.Expression, state, sourceText))
+            .FirstOrDefault(item => item is not null);
+        if (taint is null)
+            return;
+
+        int line = LineOf(invocation, sourceText);
+        string ruleId = sqlSink ? "UMV-SRC-010" : "UMV-SRC-009";
+        string title = sqlSink
+            ? "Untrusted input reaches a SQL execution sink"
+            : "Untrusted input reaches a command or code-execution sink";
+        string description = sqlSink
+            ? $"C# interprocedural AST flow trace: {taint.Path} -> {target}(...) at line {line}. A request/input-controlled value reaches a SQL execution API."
+            : $"C# interprocedural AST flow trace: {taint.Path} -> {target}(...) at line {line}. A request/input-controlled value reaches a process or dynamic-evaluation API.";
+        string recommendation = sqlSink
+            ? "Use parameterized queries and bind untrusted values as parameters. Avoid raw SQL string concatenation."
+            : "Validate and constrain input at the trust boundary. Avoid shell execution and dynamic evaluation; use fixed executable paths and argument arrays.";
+
+        int evidenceLine = Math.Clamp(line - 1, 0, sourceText.Lines.Count - 1);
+        string evidence = sourceText.Lines[evidenceLine].ToString().Trim();
+        if (evidence.Length > 180) evidence = evidence[..179] + "…";
+
+        findings.Add(new SourceFinding(ruleId, "High", title, line, evidence,
+            description, recommendation, "Medium"));
+    }
+
+    private static Taint? FindTaint(
+        ExpressionSyntax expression,
+        IReadOnlyDictionary<string, Taint> state,
+        SourceText sourceText)
+    {
+        foreach (SyntaxNode node in expression.DescendantNodesAndSelf())
+        {
+            if (node is IdentifierNameSyntax identifier &&
+                state.TryGetValue(identifier.Identifier.ValueText, out Taint? taint) &&
+                !string.IsNullOrEmpty(taint.Path))
+                return taint;
+
+            if (IsUntrustedSource(node))
+            {
+                string origin = node.ToString();
+                int line = LineOf(node, sourceText);
+                return new Taint(origin, line, $"{origin} (line {line})");
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsUntrustedSource(SyntaxNode node)
+    {
+        if (node is MemberAccessExpressionSyntax member)
+        {
+            string name = member.Name.Identifier.ValueText;
+            string receiver = member.Expression.ToString();
+            bool requestReceiver =
+                receiver.Equals("Request", StringComparison.OrdinalIgnoreCase) ||
+                receiver.Equals("request", StringComparison.OrdinalIgnoreCase) ||
+                receiver.Equals("req", StringComparison.OrdinalIgnoreCase) ||
+                receiver.EndsWith(".Request", StringComparison.OrdinalIgnoreCase) ||
+                receiver.EndsWith(".request", StringComparison.OrdinalIgnoreCase);
+            if (requestReceiver && name is "Query" or "Form" or "Headers" or "Body" or "Params")
+                return true;
+            if (name == "ReadLine" && receiver.Equals("Console", StringComparison.Ordinal))
+                return true;
+            if (name == "GetCommandLineArgs" && receiver.Equals("Environment", StringComparison.Ordinal))
+                return true;
+        }
+
+        if (node is InvocationExpressionSyntax invocation)
+        {
+            string method = GetInvokedMemberName(invocation.Expression);
+            string receiver = invocation.Expression is MemberAccessExpressionSyntax access
+                ? access.Expression.ToString()
+                : string.Empty;
+            if (method is "input" or "ReadLine") return true;
+            if (method == "getParameter" &&
+                receiver.Contains("request", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static string GetInvokedMemberName(ExpressionSyntax expression) =>
+        expression switch
+        {
+            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+            IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
+            GenericNameSyntax generic => generic.Identifier.ValueText,
+            _ => expression.ToString()
+        };
+
+    private static string? GetAssignedIdentifier(ExpressionSyntax expression) =>
+        expression switch
+        {
+            IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
+            ParenthesizedExpressionSyntax parenthesized => GetAssignedIdentifier(parenthesized.Expression),
+            _ => null
+        };
+
+    private static Dictionary<string, Taint> Clone(IReadOnlyDictionary<string, Taint> state) =>
+        new(state, StringComparer.Ordinal);
+
+    private static void MergeInto(
+        Dictionary<string, Taint> target,
+        params Dictionary<string, Taint>[] branches)
+    {
+        var merged = new Dictionary<string, Taint>(StringComparer.Ordinal);
+        foreach (Dictionary<string, Taint> branch in branches)
+        {
+            foreach ((string name, Taint taint) in branch)
+            {
+                if (!merged.TryGetValue(name, out Taint? current) ||
+                    string.IsNullOrEmpty(current.Path) && !string.IsNullOrEmpty(taint.Path))
+                    merged[name] = taint;
+            }
+        }
+        target.Clear();
+        foreach ((string name, Taint taint) in merged)
+            if (!string.IsNullOrEmpty(taint.Path))
+                target[name] = taint;
+    }
+
+    private static int LineOf(SyntaxNode node, SourceText sourceText) =>
+        sourceText.Lines.GetLineFromPosition(Math.Clamp(node.SpanStart, 0, sourceText.Length)).LineNumber + 1;
+
+    private static string AppendPath(string current, string next)
+    {
+        string combined = string.IsNullOrEmpty(current) ? next : $"{current} -> {next}";
+        return combined.Length <= MaximumPathLength
+            ? combined
+            : combined[..(MaximumPathLength - 1)] + "…";
+    }
+}
