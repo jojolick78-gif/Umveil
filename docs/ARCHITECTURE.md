@@ -60,6 +60,12 @@ The parser reports class access flags, superclass, interfaces, bounded field and
 
 This is a structural JVM parser, not a Java decompiler or verifier. It does not reconstruct Java/Kotlin source, resolve invokedynamic bootstrap semantics, verify stack-map frames or prove bytecode validity. Malformed or truncated structures are reported as a damaged class-file candidate. JSON/HTML reports and the WPF structure panel expose the parsed metadata.
 
+### CPython .pyc header inspection
+
+`PythonBytecodeInspector` implements a bounded, read-only reader for the modern 16-byte PEP 552 `.pyc` header (CPython 3.7 and newer). It validates the four-byte magic signature, the allowed flag bits and the relationship between the hash-based and source-check flags. It reports the magic number/version mapping, timestamp and source size or the embedded source hash, and checks that the first marshal object has the code-object type marker (with or without `FLAG_REF`).
+
+The inspector does not deserialize the marshal payload, decode code-object fields, disassemble Python instructions or reconstruct source code. This is deliberate: Python documents the marshal format as version-dependent and explicitly not secure against malformed or malicious input. See the [official marshal documentation](https://docs.python.org/3/library/marshal.html) and [CPython's PEP 552 header validation](https://github.com/python/cpython/blob/main/Lib/importlib/_bootstrap_external.py). The panel and reports expose header metadata and state these limitations. Unknown future magic values are reported numerically instead of being assigned an unsupported interpreter version.
+
 ### .NET Decompiler
 
 Для восстановления C# из управляемых .NET-сборок используется библиотека ICSharpCode.Decompiler из проекта ILSpy.

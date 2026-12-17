@@ -390,10 +390,63 @@ internal static class Program
             Require(malformedReferenceResult.JavaClass is null,
                 "An invalid Java constant-pool reference was accepted.");
 
+            string pycPath = Path.Combine(tempDirectory, "sample-python.pyc");
+            byte[] pycBytes = BuildPycSample(flags: 0);
+            await File.WriteAllBytesAsync(pycPath, pycBytes);
+            var pycResult = await analyzer.AnalyzeAsync(pycPath);
+            PythonBytecodeMetadata pycMetadata = pycResult.PythonBytecode ??
+                throw new InvalidOperationException("A valid PEP 552 Python bytecode header was not inspected.");
+            Require(pycResult.DetectedFormat.StartsWith("CPython bytecode", StringComparison.Ordinal) &&
+                    pycMetadata.MagicNumber == 3439 &&
+                    pycMetadata.PythonVersion == "CPython 3.10" &&
+                    !pycMetadata.IsHashBased &&
+                    pycMetadata.SourceTimestamp == 1_700_000_000 &&
+                    pycMetadata.SourceSize == 123 &&
+                    pycMetadata.MarshalRootTag == 0xE3,
+                "Python bytecode magic, timestamp cache fields or marshal code-object marker were not decoded.");
+
+            string hashPycPath = Path.Combine(tempDirectory, "sample-hash-python.pyc");
+            byte[] hashPycBytes = BuildPycSample(flags: 3);
+            await File.WriteAllBytesAsync(hashPycPath, hashPycBytes);
+            var hashPycResult = await analyzer.AnalyzeAsync(hashPycPath);
+            Require(hashPycResult.PythonBytecode is { IsHashBased: true, CheckSource: true, SourceHash.Length: 16 },
+                "PEP 552 checked hash-based cache flags or source hash were not decoded.");
+
+            string invalidFlagsPycPath = Path.Combine(tempDirectory, "invalid-flags.pyc");
+            byte[] invalidFlagsPyc = BuildPycSample(flags: 4);
+            await File.WriteAllBytesAsync(invalidFlagsPycPath, invalidFlagsPyc);
+            var invalidFlagsPycResult = await analyzer.AnalyzeAsync(invalidFlagsPycPath);
+            Require(invalidFlagsPycResult.PythonBytecode is null &&
+                    invalidFlagsPycResult.DetectedFormat.StartsWith("Python bytecode candidate", StringComparison.Ordinal),
+                "Invalid PEP 552 flags were accepted.");
+
+            string truncatedPycPath = Path.Combine(tempDirectory, "truncated.pyc");
+            await File.WriteAllBytesAsync(truncatedPycPath, pycBytes[..12]);
+            var truncatedPycResult = await analyzer.AnalyzeAsync(truncatedPycPath);
+            Require(truncatedPycResult.PythonBytecode is null,
+                "A truncated Python bytecode header was accepted.");
+
+            string invalidMarshalTagPath = Path.Combine(tempDirectory, "invalid-marshal-root.pyc");
+            byte[] invalidMarshalTag = (byte[])pycBytes.Clone();
+            invalidMarshalTag[16] = 0x01;
+            await File.WriteAllBytesAsync(invalidMarshalTagPath, invalidMarshalTag);
+            var invalidMarshalTagResult = await analyzer.AnalyzeAsync(invalidMarshalTagPath);
+            Require(invalidMarshalTagResult.PythonBytecode is null,
+                "A non-code-object marshal root marker was accepted.");
+
+            string pythonHtml = new ReportExporter().CreateHtml(pycResult);
+            Require(pythonHtml.Contains("<h2>Python bytecode header</h2>", StringComparison.Ordinal) &&
+                    pythonHtml.Contains("CPython 3.10", StringComparison.Ordinal) &&
+                    pythonHtml.Contains("marshal payload", StringComparison.Ordinal),
+                "HTML report did not include Python bytecode header metadata and safety notes.");
+
+
             Console.WriteLine("PASS: Mach-O32/64 thin images, endianness, segments, sections and LC_MAIN entry point.");
             Console.WriteLine("PASS: Fat/universal Mach-O slices and Java CAFEBABE signature disambiguation.");
             Console.WriteLine("PASS: Java class version, constant pool, members, attributes and bounded bytecode decoding.");
             Console.WriteLine("PASS: Truncated Java class files and invalid constant-pool references are rejected.");
+            Console.WriteLine("PASS: PEP 552 Python .pyc magic, flags, timestamp/hash metadata and root marshal tag.");
+            Console.WriteLine("PASS: Invalid and truncated Python bytecode headers are rejected without unmarshalling.");
             Console.WriteLine("PASS: Mach-O malformed load-command bounds and HTML report export.");
 
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
@@ -929,6 +982,28 @@ internal static class Program
         WriteUInt32(bytes, section + 16, 0x200);
         WriteUInt32(bytes, section + 20, 0x200);
         WriteUInt32(bytes, section + 36, 0x60000020);
+        return bytes;
+    }
+
+    private static byte[] BuildPycSample(uint flags)
+    {
+        byte[] bytes = new byte[17];
+        // CPython 3.10 magic number in the PEP 552 four-byte little-endian signature.
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0, 2), 3439);
+        bytes[2] = 0x0D;
+        bytes[3] = 0x0A;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4, 4), flags);
+        if ((flags & 1) == 0)
+        {
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8, 4), 1_700_000_000);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(12, 4), 123);
+        }
+        else
+        {
+            for (int i = 0; i < 8; i++) bytes[8 + i] = (byte)(0xA0 + i);
+        }
+        // marshal TYPE_CODE ('c') with FLAG_REF (0x80).
+        bytes[16] = 0xE3;
         return bytes;
     }
 

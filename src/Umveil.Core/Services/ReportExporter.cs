@@ -187,6 +187,26 @@ public sealed class ReportExporter
             html.AppendLine("</ul>");
         }
 
+        if (result.PythonBytecode is { } python)
+        {
+            html.AppendLine("<h2>Python bytecode header</h2><table>");
+            html.Append(Row("Interpreter", python.PythonVersion));
+            html.Append(Row("Magic number", python.MagicNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            html.Append(Row("Flags", $"0x{python.Flags:X8}"));
+            html.Append(Row("Cache mode", python.CacheMode));
+            html.Append(Row("Hash-based cache", python.IsHashBased ? "Yes" : "No"));
+            html.Append(Row("Check source", python.CheckSource ? "Yes" : "No"));
+            html.Append(Row("Source hash", python.SourceHash));
+            html.Append(Row("Source timestamp (Unix seconds)", python.SourceTimestamp?.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            html.Append(Row("Source size", python.SourceSize?.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            html.Append(Row("Root marshal type", $"{python.MarshalRootType} (0x{python.MarshalRootTag:X2})"));
+            html.Append(Row("Marshal payload bytes (not decoded)", python.MarshalPayloadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            html.AppendLine("</table><h2>Python bytecode inspection notes</h2><ul>");
+            foreach (string note in python.Notes)
+                html.AppendLine($"<li>{E(note)}</li>");
+            html.AppendLine("</ul>");
+        }
+
         html.AppendLine("<h2>PE imports</h2><table><thead><tr><th>Library</th><th>Function</th><th>Resolution</th><th>IAT RVA</th></tr></thead><tbody>");
         foreach (PeImportInfo item in result.Imports)
             html.AppendLine($"<tr><td>{E(item.Library)}</td><td>{E(item.Function)}</td><td>{E(item.Resolution)}</td><td>0x{item.IatRva:X8}</td></tr>");

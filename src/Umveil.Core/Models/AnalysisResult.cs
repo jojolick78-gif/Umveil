@@ -25,7 +25,8 @@ public sealed record AnalysisResult(
     ElfMetadata? Elf = null,
     BinaryStringScanInfo? BinaryStrings = null,
     MachOMetadata? MachO = null,
-    JavaClassMetadata? JavaClass = null);
+    JavaClassMetadata? JavaClass = null,
+    PythonBytecodeMetadata? PythonBytecode = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -219,3 +220,19 @@ public sealed record JavaConstantPoolTagCount(string Tag, int Count);
 public sealed record JavaConstantPoolInfo(int Index, string Tag, string Value);
 
 public sealed record JavaAttributeInfo(string Scope, string Name, uint Length);
+
+
+public sealed record PythonBytecodeMetadata(
+    ushort MagicNumber,
+    string PythonVersion,
+    uint Flags,
+    bool IsHashBased,
+    bool CheckSource,
+    string CacheMode,
+    string? SourceHash,
+    uint? SourceTimestamp,
+    uint? SourceSize,
+    byte MarshalRootTag,
+    string MarshalRootType,
+    long MarshalPayloadBytes,
+    IReadOnlyList<string> Notes);

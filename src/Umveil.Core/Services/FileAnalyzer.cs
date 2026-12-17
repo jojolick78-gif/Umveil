@@ -112,10 +112,28 @@ public sealed class FileAnalyzer
             }
         }
 
+        PythonBytecodeMetadata? pythonBytecode = null;
+        if (format.StartsWith("Python bytecode", StringComparison.Ordinal))
+        {
+            stream.Position = 0;
+            pythonBytecode = PythonBytecodeInspector.TryInspect(stream, size);
+            if (pythonBytecode is null)
+            {
+                format = "Python bytecode candidate (unsupported, incomplete or damaged PEP 552 header)";
+                confidence = "Medium";
+            }
+            else
+            {
+                format = $"CPython bytecode (.pyc) — {pythonBytecode.PythonVersion}";
+            }
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         BinaryStringScanInfo? binaryStrings = pe is not null || elf is not null || machO is not null ||
-            javaClass is not null || format.StartsWith("Mach-O", StringComparison.Ordinal) ||
-            format.StartsWith("Java class", StringComparison.Ordinal)
+            javaClass is not null || pythonBytecode is not null ||
+            format.StartsWith("Mach-O", StringComparison.Ordinal) ||
+            format.StartsWith("Java class", StringComparison.Ordinal) ||
+            format.StartsWith("Python bytecode", StringComparison.Ordinal)
             ? BinaryStringExtractor.Extract(fullPath, cancellationToken, progress)
             : null;
 
@@ -173,6 +191,12 @@ public sealed class FileAnalyzer
             notes.Add($"JVM constant-pool entries: {javaClass.ConstantPoolTagCounts.Sum(item => item.Count)}; class attributes: {javaClass.Attributes.Count}.");
         }
 
+        if (pythonBytecode is not null)
+        {
+            notes.AddRange(pythonBytecode.Notes);
+            notes.Add($"CPython magic number: {pythonBytecode.MagicNumber}; cache mode: {pythonBytecode.CacheMode}; marshal root: {pythonBytecode.MarshalRootType}.");
+        }
+
         if (binaryStrings is not null)
         {
             notes.Add($"Embedded printable strings extracted: {binaryStrings.Strings.Count} using {binaryStrings.Engine}.");
@@ -207,7 +231,8 @@ public sealed class FileAnalyzer
         string? runtimeOrLanguage = pe?.RuntimeOrLanguage ??
             (elf is not null ? $"{elf.Class} · {elf.Endianness} · {elf.OsAbi}" :
                 (machO is not null ? $"{machO.Class} · {machO.Endianness}" :
-                    (javaClass is not null ? $"Java Virtual Machine · class version {javaClass.MajorVersion}.{javaClass.MinorVersion}" : sourceScan.Language)));
+                    (javaClass is not null ? $"Java Virtual Machine · class version {javaClass.MajorVersion}.{javaClass.MinorVersion}" :
+                        (pythonBytecode is not null ? pythonBytecode.PythonVersion : sourceScan.Language))));
         if (runtimeOrLanguage is null && format.StartsWith("Text", StringComparison.Ordinal))
             runtimeOrLanguage = GuessContainerLanguage(extension);
 
@@ -237,7 +262,8 @@ public sealed class FileAnalyzer
             elf,
             binaryStrings,
             machO,
-            javaClass);
+            javaClass,
+            pythonBytecode);
     }
 
     private static async Task<string> ComputeSha256WithProgressAsync(
@@ -277,6 +303,9 @@ public sealed class FileAnalyzer
             return "Mach-O / Universal binary";
         if (header.Length >= 4 && header[..4].SequenceEqual(new byte[] { 0xCA, 0xFE, 0xBA, 0xBE }))
             return "Java class bytecode";
+        if (PythonBytecodeInspector.LooksLikePyc(header) ||
+            extension.Equals(".pyc", StringComparison.OrdinalIgnoreCase))
+            return "Python bytecode candidate";
         if (header.Length >= 4 && header[0] == (byte)'P' && header[1] == (byte)'K' &&
             (header[2] == 0x03 || header[2] == 0x05 || header[2] == 0x07))
             return "ZIP container";

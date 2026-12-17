@@ -725,6 +725,14 @@
                                         </DataGrid>
                                     </StackPanel>
                                 </Border>
+                                <Border x:Name="PythonBytecodePanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource PythonBytecodeTitle}" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="{DynamicResource PythonBytecodeDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                        <TextBlock x:Name="PythonBytecodeStatusText" Text="{DynamicResource PythonBytecodeEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                        <TextBlock x:Name="PythonBytecodeDetailsText" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="BinaryStringsPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource BinaryStringsTitle}" Style="{StaticResource CardTitle}" />

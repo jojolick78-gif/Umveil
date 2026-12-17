@@ -436,6 +436,7 @@ public partial class MainWindow : Window
         bool isElf = result?.Elf is not null;
         bool isMachO = result?.MachO is not null;
         bool isJavaClass = result?.JavaClass is not null;
+        bool isPythonBytecode = result?.PythonBytecode is not null;
 
         PeSectionsPanel.Visibility = isPe ? Visibility.Visible : Visibility.Collapsed;
         PeDependenciesPanel.Visibility = isPe ? Visibility.Visible : Visibility.Collapsed;
@@ -447,6 +448,7 @@ public partial class MainWindow : Window
         ElfSecurityPanel.Visibility = isElf ? Visibility.Visible : Visibility.Collapsed;
         MachOStructurePanel.Visibility = isMachO ? Visibility.Visible : Visibility.Collapsed;
         JavaClassPanel.Visibility = isJavaClass ? Visibility.Visible : Visibility.Collapsed;
+        PythonBytecodePanel.Visibility = isPythonBytecode ? Visibility.Visible : Visibility.Collapsed;
         BinaryStringsPanel.Visibility = result?.BinaryStrings is not null
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -560,6 +562,8 @@ public partial class MainWindow : Window
         JavaConstantPoolGrid.ItemsSource = Array.Empty<JavaConstantPoolInfo>();
         JavaAttributesGrid.ItemsSource = Array.Empty<JavaAttributeInfo>();
         JavaStatusText.Text = T("JavaEmpty");
+        PythonBytecodeStatusText.Text = T("PythonBytecodeEmpty");
+        PythonBytecodeDetailsText.Text = string.Empty;
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         BinaryStringsStatusText.Text = T("BinaryStringsEmpty");
@@ -648,6 +652,17 @@ public partial class MainWindow : Window
                 ? string.Format(T("JavaSummary"), javaClass.ClassName, $"{javaClass.MajorVersion}.{javaClass.MinorVersion}",
                     javaClass.Fields.Count, javaClass.Methods.Count, javaClass.ConstantPool.Count)
                 : T("JavaEmpty");
+            PythonBytecodeStatusText.Text = result.PythonBytecode is { } pythonBytecode
+                ? string.Format(T("PythonBytecodeSummary"), pythonBytecode.PythonVersion,
+                    pythonBytecode.MagicNumber, pythonBytecode.Flags, pythonBytecode.CacheMode)
+                : T("PythonBytecodeEmpty");
+            PythonBytecodeDetailsText.Text = result.PythonBytecode is { } pythonDetails
+                ? string.Format(T("PythonBytecodeDetails"), pythonDetails.IsHashBased,
+                    pythonDetails.CheckSource, pythonDetails.SourceHash ?? "—",
+                    pythonDetails.SourceTimestamp?.ToString() ?? "—",
+                    pythonDetails.SourceSize?.ToString() ?? "—",
+                    pythonDetails.MarshalRootType, pythonDetails.MarshalPayloadBytes)
+                : string.Empty;
             ElfSecurityFindingsGrid.ItemsSource = result.Elf?.SecurityFindings ?? Array.Empty<ElfSecurityFinding>();
             ElfStatusText.Text = result.Elf is { } elf
                 ? string.Format(T("ElfSummary"), elf.Sections.Count, elf.ProgramHeaders.Count)

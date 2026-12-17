@@ -23,7 +23,8 @@ Implemented capabilities:
 - [x] ELF dynamic metadata: `DT_NEEDED` shared-library dependencies and bounded dynamic-symbol decoding through validated `SHT_DYNSYM` or `PT_DYNAMIC` / `DT_SYMTAB`, with symbol counts discovered through `DT_HASH` or bounded `DT_GNU_HASH` traversal.
 - [x] Read-only Mach-O32/64 inspection in both byte orders, including thin and fat/universal binaries, CPU architecture slices, load commands, segments, sections and `LC_MAIN` entry-point mapping. Universal files list up to 32 slices; detailed command/segment/section tables show the first valid slice. Full `nlist` symbol tables, dyld export tries and code-signature verification are not implemented yet.
 - [x] ELF structural signals for writable/executable load segments or sections, executable-stack requests, file-backed ranges outside the file, malformed table layouts, load-segment size inconsistencies and entry points outside executable load segments.
-- [x] Streaming extraction of printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O/Java class files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
+- [x] Streaming extraction of printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O/Java class and Python .pyc files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
+- [x] Read-only PEP 552 CPython `.pyc` header inspection (Python 3.7+): identifies known magic versions, validates flags, distinguishes timestamp/size from hash-based caches, and recognizes the root marshal code-object marker. The marshal payload is not deserialized or executed; this is not bytecode disassembly or decompilation.
 - [x] Streaming binary-content profile: Shannon entropy (bits per byte), printable-ASCII ratio, and zero-byte ratio. The profile is included in JSON and HTML reports; these are triage indicators, not proof of packing or maliciousness.
 - [x] Live analysis phase and percentage in the status bar, separate progress for SHA-256 hashing and string extraction, and a Cancel button. Rust checks cancellation between read windows; the C# fallback checks between buffer reads.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
@@ -50,7 +51,7 @@ Implemented capabilities:
 - French
 - Italian
 
-Java class files now have structural parsing only; Java/Kotlin source decompilation remains future work. Python bytecode and native pseudocode recovery are also planned.
+Java class files now have structural parsing only; Java/Kotlin source decompilation remains future work. Python .pyc support currently inspects only the PEP 552 header and root marshal type marker; marshal payload decoding, bytecode disassembly and source decompilation remain future work.
 
 ## Multi-language architecture
 
@@ -111,7 +112,7 @@ The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 l
 Mach-O load-command, segment, and section tables are currently detailed for the first valid slice of a universal file. Entry-point mapping uses `LC_MAIN`; saved CPU state in `LC_UNIXTHREAD` is not decoded. Full `nlist` symbol tables and dyld export tries are not decoded, and code-signature blobs are not cryptographically verified.
 
 - [ ] Full parsers, control-flow/data-flow analysis and interprocedural call graphs.
-- [ ] Java/Kotlin and Python bytecode decompilers.
+- [ ] Java/Kotlin source decompilation and Python marshal/bytecode decoding and decompilation.
 - [ ] Native decompilation to C-like pseudocode (current native support is disassembly only).
 - [ ] ELF dynamic dependencies and dynamic symbol tables.
 - [ ] A separately provisioned disposable VM lab with snapshots and isolation validation.

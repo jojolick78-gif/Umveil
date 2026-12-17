@@ -300,6 +300,12 @@ internal static class LocalizationCatalog
         ["ColJavaAttribute"] = "ATTRIBUTE",
         ["ColJavaLength"] = "LENGTH",
 
+        ["PythonBytecodeTitle"] = "Python bytecode header",
+        ["PythonBytecodeDescription"] = "Read-only .pyc header inspection. The marshal payload is not decoded or executed; full bytecode disassembly and source decompilation are not implemented.",
+        ["PythonBytecodeEmpty"] = "Select a modern CPython .pyc file to inspect its PEP 552 header.",
+        ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
+        ["PythonBytecodeDetails"] = "Hash based: {0} · check source: {1} · source hash: {2} · timestamp: {3} · source size: {4} bytes · root: {5} · marshal payload: {6} bytes (not decoded).",
+
     };
 
     private static readonly Dictionary<string, string> Russian = new(English, StringComparer.Ordinal)
@@ -592,6 +598,12 @@ internal static class LocalizationCatalog
         ["ColJavaScope"] = "ОБЛАСТЬ",
         ["ColJavaAttribute"] = "АТРИБУТ",
         ["ColJavaLength"] = "ДЛИНА",
+
+        ["PythonBytecodeTitle"] = "Заголовок байткода Python",
+        ["PythonBytecodeDescription"] = "Чтение заголовка .pyc без выполнения. Marshal-содержимое не декодируется; полноценное дизассемблирование и декомпиляция пока не реализованы.",
+        ["PythonBytecodeEmpty"] = "Выберите современный CPython .pyc для анализа заголовка PEP 552.",
+        ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
+        ["PythonBytecodeDetails"] = "Хешовый формат: {0} · проверка исходника: {1} · хеш: {2} · время: {3} · размер исходника: {4} байт · корневой объект: {5} · marshal-данные: {6} байт (не декодированы).",
 
     };
 
@@ -886,6 +898,12 @@ internal static class LocalizationCatalog
         ["ColJavaAttribute"] = "ATTRIBUTO",
         ["ColJavaLength"] = "LUNGHEZZA",
 
+        ["PythonBytecodeTitle"] = "Intestazione bytecode Python",
+        ["PythonBytecodeDescription"] = "Ispezione in sola lettura dell'intestazione .pyc. Il payload marshal non viene decodificato né eseguito; disassemblaggio e decompilazione completi non sono implementati.",
+        ["PythonBytecodeEmpty"] = "Seleziona un file CPython .pyc moderno per esaminare l'intestazione PEP 552.",
+        ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
+        ["PythonBytecodeDetails"] = "Basato su hash: {0} · verifica sorgente: {1} · hash: {2} · timestamp: {3} · dimensione sorgente: {4} byte · radice: {5} · payload marshal: {6} byte (non decodificato).",
+
     };
 
     private static readonly Dictionary<string, string> French = new(English, StringComparer.Ordinal)
@@ -1179,6 +1197,12 @@ internal static class LocalizationCatalog
         ["ColJavaAttribute"] = "ATTRIBUT",
         ["ColJavaLength"] = "LONGUEUR",
 
+        ["PythonBytecodeTitle"] = "En-tête du bytecode Python",
+        ["PythonBytecodeDescription"] = "Inspection en lecture seule de l'en-tête .pyc. Le contenu marshal n'est ni décodé ni exécuté ; le désassemblage et la décompilation complets ne sont pas implémentés.",
+        ["PythonBytecodeEmpty"] = "Sélectionnez un fichier CPython .pyc récent pour examiner son en-tête PEP 552.",
+        ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
+        ["PythonBytecodeDetails"] = "Basé sur un hash : {0} · vérifier la source : {1} · hash : {2} · horodatage : {3} · taille source : {4} octets · racine : {5} · contenu marshal : {6} octets (non décodé).",
+
     };
 
     private static readonly Dictionary<string, string> Spanish = new(English, StringComparer.Ordinal)
@@ -1376,6 +1400,12 @@ internal static class LocalizationCatalog
         ["ColJavaScope"] = "ÁMBITO",
         ["ColJavaAttribute"] = "ATRIBUTO",
         ["ColJavaLength"] = "LONGITUD",
+
+        ["PythonBytecodeTitle"] = "Cabecera de bytecode Python",
+        ["PythonBytecodeDescription"] = "Inspección de solo lectura de la cabecera .pyc. El contenido marshal no se decodifica ni ejecuta; el desensamblado y la descompilación completos aún no están implementados.",
+        ["PythonBytecodeEmpty"] = "Selecciona un archivo CPython .pyc moderno para examinar su cabecera PEP 552.",
+        ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
+        ["PythonBytecodeDetails"] = "Basado en hash: {0} · comprobar fuente: {1} · hash: {2} · marca temporal: {3} · tamaño de fuente: {4} bytes · raíz: {5} · contenido marshal: {6} bytes (no decodificado).",
 
     };
 

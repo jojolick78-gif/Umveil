@@ -24,8 +24,9 @@ Reúne inspección segura de archivos, identificación de formatos, análisis de
 - [x] Metadatos dinámicos ELF: dependencias de bibliotecas mediante `DT_NEEDED` y análisis acotado de símbolos mediante `SHT_DYNSYM` validada o `PT_DYNAMIC` / `DT_SYMTAB`; el recuento se obtiene de `DT_HASH` o de un recorrido limitado de `DT_GNU_HASH`.
 - [x] Análisis de solo lectura de Mach-O32/64 en ambos órdenes de bytes: archivos thin y fat/universales, slices de arquitectura, comandos de carga, segmentos, secciones y correspondencia del punto de entrada `LC_MAIN`. Los archivos universales enumeran hasta 32 slices; las tablas detalladas muestran el primer slice válido. Todavía no se implementan las tablas completas de símbolos `nlist`, dyld export tries ni la verificación de firmas de código.
 - [x] Análisis estructural de archivos Java .class: valida el constant pool y sus referencias, informa de la versión JVM, clase, superclase, interfaces, campos, métodos, atributos y SourceFile; cuenta instrucciones de Code sin ejecutar bytecode. Las listas están limitadas y las estructuras dañadas se rechazan.
+- [x] Inspección de solo lectura de cabeceras CPython `.pyc` según PEP 552 (Python 3.7+): identifica magic numbers conocidos, valida flags, distingue cachés basadas en timestamp/tamaño o hash y reconoce el marcador raíz de objeto de código marshal. El payload marshal no se deserializa ni ejecuta; esto aún no es un desensamblador ni un descompilador.
 - [x] Comprobaciones estructurales ELF para segmentos o secciones W+X, solicitudes de pila ejecutable, rangos respaldados por archivo que exceden el archivo, tablas malformadas, tamaños incoherentes de segmentos LOAD y puntos de entrada fuera de segmentos LOAD ejecutables.
-- [x] Extracción en flujo de cadenas ASCII y texto del rango ASCII codificado en UTF-16LE imprimibles de archivos PE/ELF/Mach-O y Java .class. El motor Rust multihilo opcional dispone de una alternativa C#; ambos admiten progreso y cancelación cooperativa. Límite: 50 GiB por archivo (ventanas Rust de 8 MiB o búfer C# fijo de 128 KiB), hasta 2.000 resultados. Al alcanzar el límite de bytes o resultados, el análisis se marca como incompleto.
+- [x] Extracción en flujo de cadenas ASCII y texto del rango ASCII codificado en UTF-16LE imprimibles de archivos PE/ELF/Mach-O, Java .class y Python .pyc. El motor Rust multihilo opcional dispone de una alternativa C#; ambos admiten progreso y cancelación cooperativa. Límite: 50 GiB por archivo (ventanas Rust de 8 MiB o búfer C# fijo de 128 KiB), hasta 2.000 resultados. Al alcanzar el límite de bytes o resultados, el análisis se marca como incompleto.
 - [x] Perfil del contenido binario en flujo: entropía de Shannon (bits por byte), porcentaje de ASCII imprimible y porcentaje de bytes cero. Se incluye en los informes JSON/HTML; son indicadores de análisis, no pruebas de empaquetado ni de comportamiento malicioso.
 - [x] Etapa y porcentaje del análisis en tiempo real en la barra de estado, progreso separado para el hash SHA-256 y la extracción de cadenas, y botón Cancelar. Rust comprueba la cancelación entre ventanas de lectura; C# entre lecturas del búfer.
 - [x] Detección de cabecera CLR y descompilación a C# de ensamblados .NET administrados mediante ILSpy.
@@ -52,7 +53,7 @@ Trabajo previsto:
 - [ ] Recopilación opcional de telemetría de red y eventos del sistema dentro de la VM.
 - [ ] Asistente de IA con explicaciones vinculadas a las evidencias del análisis.
 
-Los archivos Java .class ya se analizan estructuralmente; la reconstrucción del código fuente Java/Kotlin sigue pendiente. El bytecode de Python es la siguiente línea de trabajo.
+Los archivos Java .class ya se analizan estructuralmente; la reconstrucción de código Java/Kotlin sigue pendiente. Para Python .pyc solo se inspeccionan la cabecera PEP 552 y el marcador marshal raíz; la decodificación marshal, el desensamblado y la descompilación siguen pendientes.
 
 ## Tecnologías
 
