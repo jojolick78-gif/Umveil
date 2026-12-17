@@ -547,6 +547,41 @@ internal static class Program
             Require(malformedMachOSymbolResult.MachO?.Notes.Any(note =>
                     note.Contains("symbol-table entries extend beyond", StringComparison.Ordinal)) == true,
                 "An out-of-slice Mach-O symbol table was not rejected safely.");
+            string malformedMachOSignaturePath = Path.Combine(tempDirectory, "malformed-macho-signature");
+            byte[] malformedMachOSignature = BuildMachO64Sample(0x01000007).Concat(new byte[16]).ToArray();
+            WriteUInt32(malformedMachOSignature, 16, 5);
+            WriteUInt32(malformedMachOSignature, 20, 152 + 24 + 56 + 24 + 16);
+            const int malformedSignatureCommand = 0x20 + 152 + 24 + 56 + 24;
+            WriteUInt32(malformedMachOSignature, malformedSignatureCommand, 0x1D); // LC_CODE_SIGNATURE
+            WriteUInt32(malformedMachOSignature, malformedSignatureCommand + 4, 16);
+            WriteUInt32(malformedMachOSignature, malformedSignatureCommand + 8, 0x2F0);
+            WriteUInt32(malformedMachOSignature, malformedSignatureCommand + 12, 0x40);
+            await File.WriteAllBytesAsync(malformedMachOSignaturePath, malformedMachOSignature);
+            var malformedMachOSignatureResult = await analyzer.AnalyzeAsync(malformedMachOSignaturePath);
+            Require(malformedMachOSignatureResult.MachO?.Notes.Any(note =>
+                    note.Contains("LC_CODE_SIGNATURE data range", StringComparison.Ordinal) &&
+                    note.Contains("extends beyond", StringComparison.Ordinal)) == true &&
+                    malformedMachOSignatureResult.MachO.LoadCommands.Any(command =>
+                        command.Command == "LC_CODE_SIGNATURE" &&
+                        command.Summary.Contains("range invalid", StringComparison.Ordinal)),
+                "An out-of-slice Mach-O code-signature blob was not reported.");
+
+            string validMachOSignaturePath = Path.Combine(tempDirectory, "valid-macho-signature-range");
+            byte[] validMachOSignature = BuildMachO64Sample(0x01000007).Concat(new byte[16]).ToArray();
+            WriteUInt32(validMachOSignature, 16, 5);
+            WriteUInt32(validMachOSignature, 20, 152 + 24 + 56 + 24 + 16);
+            WriteUInt32(validMachOSignature, malformedSignatureCommand, 0x1D);
+            WriteUInt32(validMachOSignature, malformedSignatureCommand + 4, 16);
+            WriteUInt32(validMachOSignature, malformedSignatureCommand + 8, 0x2C0);
+            WriteUInt32(validMachOSignature, malformedSignatureCommand + 12, 0x20);
+            await File.WriteAllBytesAsync(validMachOSignaturePath, validMachOSignature);
+            var validMachOSignatureResult = await analyzer.AnalyzeAsync(validMachOSignaturePath);
+            Require(validMachOSignatureResult.MachO?.Notes.All(note =>
+                    !note.Contains("LC_CODE_SIGNATURE data range", StringComparison.Ordinal)) == true &&
+                    validMachOSignatureResult.MachO.LoadCommands.Any(command =>
+                        command.Command == "LC_CODE_SIGNATURE" &&
+                        command.Summary.Contains("range valid", StringComparison.Ordinal)),
+                "A valid in-slice Mach-O code-signature range was incorrectly rejected.");
 
             string javaClassPath = Path.Combine(tempDirectory, "sample-java.class");
             byte[] javaClassBytes = BuildJavaClassSample();
