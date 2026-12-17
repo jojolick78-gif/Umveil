@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn preserves_chunk_boundary_context_and_offsets() {
-        let mut data = vec![0u8; CHUNK_BYTES + 32];
+        let mut data = vec![0u8; CHUNK_BYTES + MAX_STRING_LENGTH + 1];
         let start = CHUNK_BYTES - 7;
         data[start..start + b"crosses chunk boundary".len()].copy_from_slice(b"crosses chunk boundary");
         let first = scan_partition(
