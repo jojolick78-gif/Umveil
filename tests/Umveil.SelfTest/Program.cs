@@ -376,7 +376,10 @@ internal static class Program
                     elfFunctionListing.Contains("Entry point: 0x400050", StringComparison.OrdinalIgnoreCase) &&
                     elfFunctionListing.Contains("mov ecx", StringComparison.OrdinalIgnoreCase) &&
                     elfFunctionListing.Contains("RET", StringComparison.OrdinalIgnoreCase),
-                "ELF dynamic FUNC symbol discovery did not produce a bounded preview for the additional function.");
+                "ELF dynamic FUNC symbol discovery did not produce a bounded preview for the additional function. " +
+                $"Symbols: {string.Join(" | ", elfFunctionResult.Elf?.DynamicSymbols.Select(symbol =>
+                    $"{symbol.Name}:{symbol.Type}:{symbol.Section}:{symbol.Value}:{symbol.Size}") ?? [])}. " +
+                $"Listing: {elfFunctionListing}");
 
             string branchElfPath = Path.Combine(tempDirectory, "sample-elf64-branch-cfg");
             byte[] branchElf = BuildElf64Sample();
