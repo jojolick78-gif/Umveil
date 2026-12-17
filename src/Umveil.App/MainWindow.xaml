@@ -288,7 +288,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="72" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="32" />
+            <RowDefinition Height="40" />
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Background="{DynamicResource AeroHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
@@ -1022,9 +1022,18 @@
                     <TextBlock x:Name="StatusText" Text="{DynamicResource StatusReady}"
                                Foreground="{DynamicResource SecondaryBrush}" FontSize="10" VerticalAlignment="Center" />
                 </StackPanel>
-                <TextBlock Text="UMVEIL CORE  ·  LOCAL WORKSTATION"
-                           Foreground="{DynamicResource MutedBrush}" FontSize="9" VerticalAlignment="Center"
-                           DockPanel.Dock="Right" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
+                    <ProgressBar x:Name="AnalysisProgressBar" Width="112" Height="6" Maximum="100" Value="0"
+                                 Visibility="Collapsed" Margin="0,0,7,0" />
+                    <TextBlock x:Name="AnalysisProgressText" Text="0%" Visibility="Collapsed"
+                               Foreground="{DynamicResource SecondaryBrush}" FontSize="10"
+                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <Button x:Name="CancelAnalysisButton" Content="{DynamicResource CancelAnalysis}"
+                            Click="CancelAnalysisButton_Click" Visibility="Collapsed"
+                            MinWidth="72" Padding="10,4" Margin="0,0,14,0" />
+                    <TextBlock Text="UMVEIL CORE  ·  LOCAL WORKSTATION"
+                               Foreground="{DynamicResource MutedBrush}" FontSize="9" VerticalAlignment="Center" />
+                </StackPanel>
             </DockPanel>
         </Border>
         <ProgressBar x:Name="BusyIndicator" Grid.Row="0" Height="2"
