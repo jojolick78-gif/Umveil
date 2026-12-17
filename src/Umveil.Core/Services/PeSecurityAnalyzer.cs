@@ -251,7 +251,7 @@ internal static class PeSecurityAnalyzer
                 jsonPointer = analyze(
                     sectionPointer,
                     (nuint)image.SectionLayouts.Count,
-                    image.DeclaredSectionCount,
+                    checked((uint)image.DeclaredSectionCount),
                     image.EntryPointRva,
                     image.DllCharacteristics,
                     image.SizeOfHeaders,
