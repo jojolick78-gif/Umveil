@@ -33,7 +33,7 @@ Reúne inspección segura de archivos, identificación de formatos, análisis de
 - [x] Etapa y porcentaje del análisis en tiempo real en la barra de estado, progreso separado para el hash SHA-256 y la extracción de cadenas, y botón Cancelar. Rust comprueba la cancelación entre ventanas de lectura; C# entre lecturas del búfer.
 - [x] Detección de cabecera CLR y descompilación a C# de ensamblados .NET administrados mediante ILSpy.
 - [x] Revisión heurística para C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL y scripts shell. Los resultados incluyen ID de regla, gravedad, línea, evidencia, confianza y recomendación.
-- [x] Listado de entradas ZIP/JAR/APK con avisos de path traversal y compresión inusualmente alta; los contenedores anidados se inspeccionan en memoria (profundidad 2, 32 contenedores, 4 MiB por archivo y 32 MiB en total) y las entradas Java `.class` se analizan (64 clases, 4 MiB por clase, 32 MiB totales, incluidos los JAR anidados). No se escriben archivos en disco ni se ejecuta su contenido.
+- [x] Listado de entradas ZIP/JAR/APK con avisos de path traversal y compresión inusualmente alta. Antes de crear `ZipArchive`, se prevalidan los recuentos EOCD/ZIP64 para no materializar directorios centrales de más de 10.000 entradas (también en archivos anidados). Los contenedores anidados se inspeccionan en memoria (profundidad 2, 32 contenedores, 4 MiB por archivo y 32 MiB en total) y las entradas Java `.class` se analizan (64 clases, 4 MiB por clase, 32 MiB totales, incluidos los JAR anidados). No se escriben archivos en disco ni se ejecuta su contenido.
 - [x] Exportación de informes JSON y HTML independientes.
 - [x] Interfaz en ruso, inglés, español, francés e italiano.
 
