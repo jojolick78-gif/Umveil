@@ -19,8 +19,8 @@ Implemented capabilities:
 - [x] Signature-based identification of several common file formats.
 - [x] SHA-256 hash, file size, path, and modification date.
 - [x] Initial parsing of Windows PE headers.
-- [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers.
-- [x] ELF structural signals for writable/executable memory, executable-stack requests and out-of-file ranges.
+- [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers. Extended section counts, program-header counts and section-name-table indexes are resolved through section header zero. Full declared table ranges are validated; parsing is capped at 4,096 sections and 1,024 program headers. The section-name string table can be read even when its header is beyond the displayed-section cap.
+- [x] ELF structural signals for writable/executable load segments or sections, executable-stack requests, file-backed ranges outside the file, malformed table layouts, load-segment size inconsistencies and entry points outside executable load segments.
 - [x] Streaming extraction of printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
 - [x] Streaming binary-content profile: Shannon entropy (bits per byte), printable-ASCII ratio, and zero-byte ratio. The profile is included in JSON and HTML reports; these are triage indicators, not proof of packing or maliciousness.
 - [x] Live analysis phase and percentage in the status bar, separate progress for SHA-256 hashing and string extraction, and a Cancel button. Rust checks cancellation between read windows; the C# fallback checks between buffer reads.
@@ -106,6 +106,7 @@ The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 l
 - [ ] Full parsers, control-flow/data-flow analysis and interprocedural call graphs.
 - [ ] Java/Kotlin and Python bytecode decompilers.
 - [ ] Native decompilation to C-like pseudocode (current native support is disassembly only).
+- [ ] ELF dynamic dependencies and dynamic symbol tables.
 - [ ] A separately provisioned disposable VM lab with snapshots and isolation validation.
 - [ ] Opt-in VM network telemetry and system-event collection.
 - [ ] Evidence-grounded AI explanations. No cloud/API assistant is included yet.
