@@ -475,6 +475,37 @@ internal static class Program
                     detailedPythonHtml.Contains("LOAD_CONST", StringComparison.Ordinal),
                 "HTML report did not include decoded Python code-object and instruction tables.");
 
+            string controlFlowPycPath = Path.Combine(tempDirectory, "sample-python-flow.pyc");
+            byte[] controlFlowPyc = BuildPycControlFlowSample();
+            await File.WriteAllBytesAsync(controlFlowPycPath, controlFlowPyc);
+            var controlFlowResult = await analyzer.AnalyzeAsync(controlFlowPycPath);
+            PythonCodeInspection controlFlow = controlFlowResult.PythonCode ??
+                throw new InvalidOperationException("The CPython 3.11 control-flow fixture was not decoded.");
+            Require(controlFlow.Instructions.Count == 9 &&
+                    controlFlow.Instructions[4].Opcode == "POP_JUMP_FORWARD_IF_FALSE" &&
+                    controlFlow.Instructions[4].JumpTarget == 14,
+                "Python 3.11 conditional branch target was not calculated correctly.");
+            PythonBasicBlockInfo entryBlock = controlFlow.BasicBlocks.Single(block => block.StartOffset == 0);
+            Require(controlFlow.BasicBlocks.Count == 4 &&
+                    entryBlock.Terminator == "POP_JUMP_FORWARD_IF_FALSE" &&
+                    entryBlock.Successors == "10, 14" &&
+                    controlFlow.BasicBlocks.Single(block => block.StartOffset == 10).Successors == "16" &&
+                    controlFlow.BasicBlocks.Single(block => block.StartOffset == 14).Successors == "16" &&
+                    controlFlow.BasicBlocks.Single(block => block.StartOffset == 16).Successors.Length == 0,
+                "Python basic-block leaders or successor edges were not constructed correctly.");
+            Require(controlFlow.CallSites.Count == 1 &&
+                    controlFlow.CallSites[0].Opcode == "CALL" &&
+                    controlFlow.CallSites[0].TargetHint.Contains("print", StringComparison.Ordinal) &&
+                    controlFlow.CallSites[0].Evidence.Contains("not a resolved call edge", StringComparison.Ordinal),
+                "Python call-site name hints were not produced with an explicit uncertainty label.");
+
+            string flowHtml = new ReportExporter().CreateHtml(controlFlowResult);
+            Require(flowHtml.Contains("<h2>Python control-flow blocks</h2>", StringComparison.Ordinal) &&
+                    flowHtml.Contains("<h2>Python call-site hints</h2>", StringComparison.Ordinal) &&
+                    flowHtml.Contains("POP_JUMP_FORWARD_IF_FALSE", StringComparison.Ordinal),
+                "HTML report did not include Python control-flow blocks and call-site hints.");
+
+
 
 
             Console.WriteLine("PASS: Mach-O32/64 thin images, endianness, segments, sections and LC_MAIN entry point.");
@@ -484,6 +515,7 @@ internal static class Program
             Console.WriteLine("PASS: PEP 552 Python .pyc magic, flags, timestamp/hash metadata and root marshal tag.");
             Console.WriteLine("PASS: Invalid and truncated Python bytecode headers are rejected without unmarshalling.");
             Console.WriteLine("PASS: CPython 3.11 marshal code-object metadata and base bytecode disassembly.");
+            Console.WriteLine("PASS: CPython 3.11 basic blocks, branch successors and low-confidence call-site hints.");
             Console.WriteLine("PASS: Malformed marshal payloads are rejected without losing valid PEP 552 header data.");
             Console.WriteLine("PASS: Mach-O malformed load-command bounds and HTML report export.");
 
@@ -1021,6 +1053,53 @@ internal static class Program
         WriteUInt32(bytes, section + 20, 0x200);
         WriteUInt32(bytes, section + 36, 0x60000020);
         return bytes;
+    }
+
+    private static byte[] BuildPycControlFlowSample()
+    {
+        var bytes = new List<byte>();
+        void U1(byte value) => bytes.Add(value);
+        void I4(int value)
+        {
+            Span<byte> data = stackalloc byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data, value);
+            bytes.AddRange(data.ToArray());
+        }
+        void Raw(byte[] value) => bytes.AddRange(value);
+        void MarshalBytes(byte[] value)
+        {
+            U1((byte)'s'); I4(value.Length); Raw(value);
+        }
+        void ShortAscii(string value)
+        {
+            byte[] data = System.Text.Encoding.ASCII.GetBytes(value);
+            U1((byte)'z'); U1(checked((byte)data.Length)); Raw(data);
+        }
+
+        Span<byte> header = stackalloc byte[16];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(header[..2], 3495);
+        header[2] = 0x0D; header[3] = 0x0A;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[4..8], 0);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[8..12], 1_700_000_000);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[12..16], 64);
+        Raw(header.ToArray());
+
+        U1(0xE3); // TYPE_CODE | FLAG_REF
+        I4(0); I4(0); I4(0); I4(2); I4(0);
+        MarshalBytes([151, 0, 116, 1, 166, 0, 171, 0, 114, 2, 100, 0, 110, 1, 100, 0, 83, 0]);
+        U1((byte)'('); I4(1); // co_consts
+        U1((byte)'i'); I4(42);
+        U1((byte)')'); U1(1); // co_names
+        ShortAscii("print");
+        U1((byte)')'); U1(0); // co_localsplusnames
+        MarshalBytes([]); // co_localspluskinds
+        ShortAscii("calls.py");
+        ShortAscii("module");
+        ShortAscii("module");
+        I4(1);
+        MarshalBytes([]); // co_linetable
+        MarshalBytes([]); // co_exceptiontable
+        return bytes.ToArray();
     }
 
     private static byte[] BuildPycMarshalSample()

@@ -214,6 +214,16 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td>{E(item.ParentName)}</td><td><code>{E(item.Name)}</code></td><td>{E(item.QualifiedName)}</td><td>{E(item.FileName)}</td><td>{item.FirstLine}</td><td>{item.ArgCount} / {item.PosOnlyArgCount} / {item.KwOnlyArgCount}</td><td>{item.StackSize}</td><td>{item.CodeBytes}</td><td>{item.ConstantCount}</td><td>{item.NameCount}</td><td>{item.LocalNameCount}</td><td>{item.Instructions.Count}</td></tr>");
             html.AppendLine("</tbody></table>");
 
+            html.AppendLine("<h2>Python control-flow blocks</h2><table><thead><tr><th>Code object</th><th>Block</th><th>Start</th><th>End</th><th>Terminator</th><th>Successors</th></tr></thead><tbody>");
+            foreach (PythonBasicBlockInfo item in pythonCode.BasicBlocks)
+                html.AppendLine($"<tr><td>{E(item.CodeObjectName)}</td><td>{item.BlockIndex}</td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td><code>{E(item.Terminator)}</code></td><td>{E(item.Successors)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Python call-site hints</h2><table><thead><tr><th>Code object</th><th>Offset</th><th>Opcode</th><th>Target hint</th><th>Evidence / limitation</th></tr></thead><tbody>");
+            foreach (PythonCallSiteInfo item in pythonCode.CallSites)
+                html.AppendLine($"<tr><td>{E(item.CodeObjectName)}</td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{E(item.TargetHint)}</td><td>{E(item.Evidence)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
             html.AppendLine("<h2>Python instructions</h2><table><thead><tr><th>Code object</th><th>Offset</th><th>Opcode</th><th>Argument</th><th>Resolved operand</th></tr></thead><tbody>");
             foreach (PythonInstructionInfo item in pythonCode.Instructions)
                 html.AppendLine($"<tr><td>{E(item.CodeObjectName)}</td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{item.Argument?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—"}</td><td><code>{E(item.Operand)}</code></td></tr>");

@@ -45,12 +45,14 @@ public static class PythonMarshalInspector
 
             var codeObjects = new List<PythonCodeObjectInfo>();
             var allInstructions = new List<PythonInstructionInfo>();
+            var allBasicBlocks = new List<PythonBasicBlockInfo>();
+            var allCallSites = new List<PythonCallSiteInfo>();
             var visited = new HashSet<CodeData>();
             var notes = new List<string>();
             int remainingInstructions = MaximumInstructions;
 
             bool decodeKnownOpcodes = magicNumber == 3495;
-            VisitCodeObject(root.Code, string.Empty, codeObjects, allInstructions, visited,
+            VisitCodeObject(root.Code, string.Empty, codeObjects, allInstructions, allBasicBlocks, allCallSites, visited,
                 ref remainingInstructions, notes, decodeKnownOpcodes);
 
 
@@ -73,6 +75,8 @@ public static class PythonMarshalInspector
                 root.Code.FirstLine,
                 codeObjects,
                 allInstructions,
+                allBasicBlocks,
+                allCallSites,
                 reader.ObjectsRead,
                 notes);
         }
@@ -88,6 +92,8 @@ public static class PythonMarshalInspector
         string parentName,
         List<PythonCodeObjectInfo> codeObjects,
         List<PythonInstructionInfo> allInstructions,
+        List<PythonBasicBlockInfo> allBasicBlocks,
+        List<PythonCallSiteInfo> allCallSites,
         HashSet<CodeData> visited,
         ref int remainingInstructions,
         List<string> notes,
@@ -107,6 +113,14 @@ public static class PythonMarshalInspector
             : Array.Empty<PythonInstructionInfo>();
         remainingInstructions -= instructions.Count;
         allInstructions.AddRange(instructions);
+        IReadOnlyList<PythonBasicBlockInfo> basicBlocks = decodeKnownOpcodes
+            ? BuildBasicBlocks(code.QualifiedName, instructions, code.CodeBytes.Length, notes)
+            : Array.Empty<PythonBasicBlockInfo>();
+        IReadOnlyList<PythonCallSiteInfo> callSites = decodeKnownOpcodes
+            ? BuildCallSites(code.QualifiedName, instructions)
+            : Array.Empty<PythonCallSiteInfo>();
+        allBasicBlocks.AddRange(basicBlocks);
+        allCallSites.AddRange(callSites);
 
         codeObjects.Add(new PythonCodeObjectInfo(
             parentName,
@@ -123,6 +137,7 @@ public static class PythonMarshalInspector
             code.Constants.Items?.Count ?? 0,
             code.Names.Items?.Count ?? 0,
             code.LocalsPlusNames.Items?.Count ?? 0,
+            basicBlocks,
             instructions));
 
         List<MarshalValue>? constants = code.Constants.Items;
@@ -133,7 +148,7 @@ public static class PythonMarshalInspector
         {
             if (value.Code is { } nested)
                 VisitCodeObject(nested, code.QualifiedName, codeObjects, allInstructions,
-                    visited, ref remainingInstructions, notes, decodeKnownOpcodes);
+                    allBasicBlocks, allCallSites, visited, ref remainingInstructions, notes, decodeKnownOpcodes);
         }
     }
 
@@ -175,8 +190,9 @@ public static class PythonMarshalInspector
             if (opcode == 0 && rawArgument != 0)
                 operand = $"cache-data=0x{rawArgument:X2}";
 
+            int? jumpTarget = ComputeJumpTarget(opcode, argument, offset);
             result.Add(new PythonInstructionInfo(parentName, offset, opcodeName,
-                hasArgument ? (int)Math.Min(argument, int.MaxValue) : null, operand));
+                hasArgument ? (int)Math.Min(argument, int.MaxValue) : null, operand, jumpTarget));
             extended = 0;
 
             if (result.Count >= maximum && offset + 2 < bytes.Length)
@@ -202,7 +218,7 @@ public static class PythonMarshalInspector
         if (opcode is 124 or 125 or 126 or 135 or 136 or 137 or 138 or 139 or 148)
             return ResolveTupleItem(code.LocalsPlusNames, argument);
 
-        if (opcode is 93 or 110 or 111 or 112 or 114 or 115 or 123 or 128 or 129 or 134 or 140 or
+        if (opcode is 93 or 110 or 111 or 112 or 114 or 115 or 121 or 123 or 128 or 129 or 134 or 140 or
             173 or 174 or 175 or 176)
         {
             bool backwards = opcode is 134 or 140 or 173 or 174 or 175 or 176;
@@ -231,6 +247,145 @@ public static class PythonMarshalInspector
 
         return argument.ToString(CultureInfo.InvariantCulture);
     }
+
+    private static int? ComputeJumpTarget(byte opcode, uint argument, int offset)
+    {
+        bool isJump = opcode is 93 or 110 or 111 or 112 or 114 or 115 or 121 or 123 or 128 or 129 or
+            134 or 140 or 173 or 174 or 175 or 176;
+        if (!isJump)
+            return null;
+
+        bool backwards = opcode is 134 or 140 or 173 or 174 or 175 or 176;
+        long displacement = checked((long)argument * 2 * (backwards ? -1 : 1));
+        long target = checked(offset + 2L + displacement);
+        return target is >= int.MinValue and <= int.MaxValue ? (int)target : null;
+    }
+
+    private static IReadOnlyList<PythonBasicBlockInfo> BuildBasicBlocks(
+        string codeObjectName,
+        IReadOnlyList<PythonInstructionInfo> instructions,
+        int codeLength,
+        List<string> notes)
+    {
+        if (instructions.Count == 0)
+            return Array.Empty<PythonBasicBlockInfo>();
+
+        var instructionOffsets = instructions.Select(item => item.Offset).ToHashSet();
+        var leaders = new SortedSet<int> { instructions[0].Offset };
+        bool invalidTargetNoted = false;
+
+        for (int index = 0; index < instructions.Count; index++)
+        {
+            PythonInstructionInfo instruction = instructions[index];
+            if (instruction.JumpTarget is int target)
+            {
+                if (instructionOffsets.Contains(target))
+                    leaders.Add(target);
+                else if (!invalidTargetNoted)
+                {
+                    notes.Add($"At least one branch target in {codeObjectName} is not a decoded instruction boundary; that edge is omitted from the control-flow view.");
+                    invalidTargetNoted = true;
+                }
+            }
+
+            if ((IsBranch(instruction.Opcode) || IsTerminal(instruction.Opcode)) &&
+                index + 1 < instructions.Count)
+                leaders.Add(instructions[index + 1].Offset);
+        }
+
+        int[] starts = leaders.ToArray();
+        var blocks = new List<PythonBasicBlockInfo>(starts.Length);
+        for (int blockIndex = 0; blockIndex < starts.Length; blockIndex++)
+        {
+            int start = starts[blockIndex];
+            int nextStart = blockIndex + 1 < starts.Length ? starts[blockIndex + 1] : int.MaxValue;
+            PythonInstructionInfo[] blockInstructions = instructions
+                .Where(item => item.Offset >= start && item.Offset < nextStart)
+                .ToArray();
+            if (blockInstructions.Length == 0)
+                continue;
+
+            PythonInstructionInfo last = blockInstructions[^1];
+            var successors = new SortedSet<int>();
+            bool unconditional = IsUnconditionalJump(last.Opcode);
+            bool conditional = IsConditionalJump(last.Opcode);
+            bool terminal = IsTerminal(last.Opcode);
+
+            if ((unconditional || conditional) && last.JumpTarget is int branchTarget &&
+                instructionOffsets.Contains(branchTarget))
+                successors.Add(branchTarget);
+
+            if (conditional && blockIndex + 1 < starts.Length)
+                successors.Add(starts[blockIndex + 1]);
+            else if (!unconditional && !terminal && blockIndex + 1 < starts.Length)
+                successors.Add(starts[blockIndex + 1]);
+
+            blocks.Add(new PythonBasicBlockInfo(
+                codeObjectName,
+                blocks.Count,
+                start,
+                checked(last.Offset + 2),
+                last.Opcode,
+                string.Join(", ", successors)));
+        }
+
+        if (instructions[^1].Offset + 2 < codeLength)
+            notes.Add($"The bytecode view for {codeObjectName} was truncated before the end of its code array; the final basic block may have incomplete successors.");
+
+        return blocks;
+    }
+
+    private static IReadOnlyList<PythonCallSiteInfo> BuildCallSites(
+        string codeObjectName,
+        IReadOnlyList<PythonInstructionInfo> instructions)
+    {
+        var callSites = new List<PythonCallSiteInfo>();
+        for (int index = 0; index < instructions.Count; index++)
+        {
+            PythonInstructionInfo call = instructions[index];
+            if (call.Opcode is not ("CALL" or "CALL_FUNCTION_EX"))
+                continue;
+
+            PythonInstructionInfo? nameLoad = null;
+            int firstCandidate = Math.Max(0, index - 10);
+            for (int previous = index - 1; previous >= firstCandidate; previous--)
+            {
+                PythonInstructionInfo candidate = instructions[previous];
+                if (candidate.Opcode is "LOAD_GLOBAL" or "LOAD_NAME" or "LOAD_METHOD" or "LOAD_ATTR")
+                {
+                    nameLoad = candidate;
+                    break;
+                }
+            }
+
+            string targetHint = nameLoad is null || string.IsNullOrWhiteSpace(nameLoad.Operand)
+                ? "Unresolved or dynamic target"
+                : nameLoad.Operand;
+            string evidence = nameLoad is null
+                ? "No nearby global/name/attribute load was found; this is not a resolved call edge."
+                : $"Nearby {nameLoad.Opcode} at byte offset {nameLoad.Offset}; low-confidence name hint only, not a resolved call edge.";
+
+            callSites.Add(new PythonCallSiteInfo(
+                codeObjectName, call.Offset, call.Opcode, call.Argument, targetHint, evidence));
+        }
+
+        return callSites;
+    }
+
+    private static bool IsUnconditionalJump(string opcode) =>
+        opcode is "JUMP_FORWARD" or "JUMP_BACKWARD" or "JUMP_BACKWARD_NO_INTERRUPT";
+
+    private static bool IsConditionalJump(string opcode) =>
+        opcode is "FOR_ITER" or "JUMP_IF_FALSE_OR_POP" or "JUMP_IF_TRUE_OR_POP" or
+            "JUMP_IF_NOT_EXC_MATCH" or "POP_JUMP_FORWARD_IF_FALSE" or "POP_JUMP_FORWARD_IF_TRUE" or
+            "POP_JUMP_FORWARD_IF_NOT_NONE" or "POP_JUMP_FORWARD_IF_NONE" or "POP_JUMP_BACKWARD_IF_NOT_NONE" or
+            "POP_JUMP_BACKWARD_IF_NONE" or "POP_JUMP_BACKWARD_IF_FALSE" or "POP_JUMP_BACKWARD_IF_TRUE" or "SEND";
+
+    private static bool IsBranch(string opcode) =>
+        IsUnconditionalJump(opcode) || IsConditionalJump(opcode);
+
+    private static bool IsTerminal(string opcode) =>
+        opcode is "RETURN_VALUE" or "RERAISE" or "RAISE_VARARGS";
 
     private static string ResolveTupleItem(MarshalValue tuple, uint index)
     {
@@ -322,7 +477,7 @@ public static class PythonMarshalInspector
         104 => "BUILD_SET", 105 => "BUILD_MAP", 106 => "LOAD_ATTR", 107 => "COMPARE_OP",
         108 => "IMPORT_NAME", 109 => "IMPORT_FROM", 110 => "JUMP_FORWARD", 111 => "JUMP_IF_FALSE_OR_POP",
         112 => "JUMP_IF_TRUE_OR_POP", 114 => "POP_JUMP_FORWARD_IF_FALSE", 115 => "POP_JUMP_FORWARD_IF_TRUE",
-        116 => "LOAD_GLOBAL", 117 => "IS_OP", 118 => "CONTAINS_OP", 119 => "RERAISE", 120 => "COPY",
+        116 => "LOAD_GLOBAL", 117 => "IS_OP", 118 => "CONTAINS_OP", 119 => "RERAISE", 120 => "COPY", 121 => "JUMP_IF_NOT_EXC_MATCH",
         122 => "BINARY_OP", 123 => "SEND", 124 => "LOAD_FAST", 125 => "STORE_FAST", 126 => "DELETE_FAST",
         128 => "POP_JUMP_FORWARD_IF_NOT_NONE", 129 => "POP_JUMP_FORWARD_IF_NONE", 130 => "RAISE_VARARGS",
         131 => "GET_AWAITABLE", 132 => "MAKE_FUNCTION", 133 => "BUILD_SLICE",

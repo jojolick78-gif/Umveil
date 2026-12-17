@@ -246,6 +246,8 @@ public sealed record PythonCodeInspection(
     int RootFirstLine,
     IReadOnlyList<PythonCodeObjectInfo> CodeObjects,
     IReadOnlyList<PythonInstructionInfo> Instructions,
+    IReadOnlyList<PythonBasicBlockInfo> BasicBlocks,
+    IReadOnlyList<PythonCallSiteInfo> CallSites,
     int MarshalObjectsRead,
     IReadOnlyList<string> Notes);
 
@@ -264,6 +266,7 @@ public sealed record PythonCodeObjectInfo(
     int ConstantCount,
     int NameCount,
     int LocalNameCount,
+    IReadOnlyList<PythonBasicBlockInfo> BasicBlocks,
     IReadOnlyList<PythonInstructionInfo> Instructions);
 
 public sealed record PythonInstructionInfo(
@@ -271,4 +274,21 @@ public sealed record PythonInstructionInfo(
     int Offset,
     string Opcode,
     int? Argument,
-    string Operand);
+    string Operand,
+    int? JumpTarget = null);
+
+public sealed record PythonBasicBlockInfo(
+    string CodeObjectName,
+    int BlockIndex,
+    int StartOffset,
+    int EndOffset,
+    string Terminator,
+    string Successors);
+
+public sealed record PythonCallSiteInfo(
+    string CodeObjectName,
+    int Offset,
+    string Opcode,
+    int? Argument,
+    string TargetHint,
+    string Evidence);

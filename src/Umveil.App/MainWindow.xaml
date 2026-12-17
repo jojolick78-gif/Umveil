@@ -755,6 +755,29 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColPyInstructionOperand}" Binding="{Binding Operand}" Width="2*" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource PythonBlocksTitle}" Style="{StaticResource CardTitle}" Margin="0,16,0,6" />
+                                        <DataGrid x:Name="PythonBasicBlocksGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180" Margin="0,0,0,12"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColPyBlockCode}" Binding="{Binding CodeObjectName}" Width="1.5*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyBlockIndex}" Binding="{Binding BlockIndex}" Width="70" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyBlockStart}" Binding="{Binding StartOffset}" Width="80" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyBlockEnd}" Binding="{Binding EndOffset}" Width="80" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyBlockTerminator}" Binding="{Binding Terminator}" Width="1.3*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyBlockSuccessors}" Binding="{Binding Successors}" Width="1.2*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource PythonCallsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="PythonCallSitesGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCallCode}" Binding="{Binding CodeObjectName}" Width="1.4*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCallOffset}" Binding="{Binding Offset}" Width="75" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCallOpcode}" Binding="{Binding Opcode}" Width="1.1*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCallTarget}" Binding="{Binding TargetHint}" Width="1.6*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCallEvidence}" Binding="{Binding Evidence}" Width="2*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="BinaryStringsPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">

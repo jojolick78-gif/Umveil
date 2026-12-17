@@ -79,6 +79,8 @@ public partial class MainWindow : Window
         JavaAttributesGrid.ItemsSource = Array.Empty<JavaAttributeInfo>();
         PythonCodeObjectsGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonInstructionsGrid.ItemsSource = Array.Empty<PythonInstructionInfo>();
+        PythonBasicBlocksGrid.ItemsSource = Array.Empty<PythonBasicBlockInfo>();
+        PythonCallSitesGrid.ItemsSource = Array.Empty<PythonCallSiteInfo>();
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
@@ -195,6 +197,8 @@ public partial class MainWindow : Window
         SetGridHeaders(JavaAttributesGrid, "ColJavaScope", "ColJavaAttribute", "ColJavaLength");
         SetGridHeaders(PythonCodeObjectsGrid, "ColPyCodeName", "ColPyCodeFile", "ColPyCodeLine", "ColPyCodeArgs", "ColPyCodeBytes", "ColPyCodeInstructions");
         SetGridHeaders(PythonInstructionsGrid, "ColPyInstructionCode", "ColPyInstructionOffset", "ColPyInstructionOpcode", "ColPyInstructionArgument", "ColPyInstructionOperand");
+        SetGridHeaders(PythonBasicBlocksGrid, "ColPyBlockCode", "ColPyBlockIndex", "ColPyBlockStart", "ColPyBlockEnd", "ColPyBlockTerminator", "ColPyBlockSuccessors");
+        SetGridHeaders(PythonCallSitesGrid, "ColPyCallCode", "ColPyCallOffset", "ColPyCallOpcode", "ColPyCallTarget", "ColPyCallEvidence");
         SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
         SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");
     }
@@ -568,6 +572,8 @@ public partial class MainWindow : Window
         JavaStatusText.Text = T("JavaEmpty");
         PythonCodeObjectsGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonInstructionsGrid.ItemsSource = Array.Empty<PythonInstructionInfo>();
+        PythonBasicBlocksGrid.ItemsSource = Array.Empty<PythonBasicBlockInfo>();
+        PythonCallSitesGrid.ItemsSource = Array.Empty<PythonCallSiteInfo>();
         PythonCodeStatusText.Text = T("PythonCodeEmpty");
         PythonBytecodeStatusText.Text = T("PythonBytecodeEmpty");
         PythonBytecodeDetailsText.Text = string.Empty;
@@ -672,9 +678,12 @@ public partial class MainWindow : Window
                 : string.Empty;
             PythonCodeObjectsGrid.ItemsSource = result.PythonCode?.CodeObjects ?? Array.Empty<PythonCodeObjectInfo>();
             PythonInstructionsGrid.ItemsSource = result.PythonCode?.Instructions ?? Array.Empty<PythonInstructionInfo>();
+            PythonBasicBlocksGrid.ItemsSource = result.PythonCode?.BasicBlocks ?? Array.Empty<PythonBasicBlockInfo>();
+            PythonCallSitesGrid.ItemsSource = result.PythonCode?.CallSites ?? Array.Empty<PythonCallSiteInfo>();
             PythonCodeStatusText.Text = result.PythonCode is { } pythonCode
                 ? string.Format(T("PythonCodeSummary"), pythonCode.RootQualifiedName,
-                    pythonCode.CodeObjects.Count, pythonCode.Instructions.Count, pythonCode.MarshalObjectsRead)
+                    pythonCode.CodeObjects.Count, pythonCode.Instructions.Count, pythonCode.BasicBlocks.Count,
+                    pythonCode.CallSites.Count, pythonCode.MarshalObjectsRead)
                 : T("PythonCodeEmpty");
             ElfSecurityFindingsGrid.ItemsSource = result.Elf?.SecurityFindings ?? Array.Empty<ElfSecurityFinding>();
             ElfStatusText.Text = result.Elf is { } elf
