@@ -527,6 +527,7 @@ public partial class MainWindow : Window
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         BinaryStringsStatusText.Text = T("BinaryStringsEmpty");
+        BinaryContentStatusText.Text = T("BinaryContentEmpty");
         ElfStatusText.Text = T("ElfEmpty");
         ElfSecurityStatusText.Text = T("ElfSecurityEmpty");
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
@@ -607,6 +608,10 @@ public partial class MainWindow : Window
                 ? string.Format(T("BinaryStringsSummary"), binaryStrings.Strings.Count, binaryStrings.Engine,
                     binaryStrings.ScannedBytes, binaryStrings.Truncated ? T("BinaryStringsTruncated") : string.Empty)
                 : T("BinaryStringsEmpty");
+            BinaryContentStatusText.Text = result.BinaryStrings?.ContentProfile is { } contentProfile
+                ? string.Format(T("BinaryContentProfile"), contentProfile.ShannonEntropyBits,
+                    contentProfile.PrintablePercent, contentProfile.ZeroBytePercent)
+                : T("BinaryContentEmpty");
             SourceFindingsGrid.ItemsSource = result.SourceFindings;
             ArchiveEntriesGrid.ItemsSource = result.ArchiveEntries;
             SourceAnalysisStatusText.Text = string.Format(T("SourceFindingCount"), result.SourceFindings.Count);
