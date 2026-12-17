@@ -37,7 +37,8 @@ public sealed class NativeDisassembler
         uint ExceptionDirectorySize,
         IReadOnlyList<Section> Sections);
 
-    private sealed record Target(string Name, uint Rva, uint? EndRva = null);
+    private sealed record Target(
+        string Name, uint Rva, uint? EndRva = null, bool HasUnmodeledExceptionFlow = false);
 
     public Task<string> DisassembleAsync(
         string path,
@@ -363,7 +364,14 @@ public sealed class NativeDisassembler
             if (instructionCount > 0)
             {
                 decodedTargets++;
-                AppendControlFlowBlocks(builder, target.Name, decodedInstructions);
+                bool instructionViewComplete = decoder.IP >= endIp &&
+                    instructionCount < MaximumInstructionsPerTarget;
+                bool completeFunctionRange = target.EndRva is uint knownEnd &&
+                    knownEnd > target.Rva &&
+                    (ulong)knownEnd - target.Rva == (ulong)code.Length &&
+                    instructionViewComplete;
+                AppendControlFlowBlocks(builder, target.Name, decodedInstructions,
+                    completeFunctionRange, target.HasUnmodeledExceptionFlow);
                 builder.AppendLine($"NATIVE PSEUDOCODE PREVIEW [{target.Name}]");
                 builder.Append(NativePseudoDecompiler.Build(target.Name, decodedInstructions));
                 builder.AppendLine();
@@ -443,11 +451,13 @@ public sealed class NativeDisassembler
     private static void AppendControlFlowBlocks(
         StringBuilder builder,
         string targetName,
-        IReadOnlyList<DecodedNativeInstruction> instructions)
+        IReadOnlyList<DecodedNativeInstruction> instructions,
+        bool completeFunctionRange,
+        bool hasUnmodeledExceptionFlow)
     {
         builder.AppendLine($"CONTROL FLOW BLOCKS [{targetName}]");
-        builder.AppendLine("Block range (end exclusive)                 | Terminator / last instruction | Successors");
-        builder.AppendLine("NOTE: Blocks are derived only from this bounded linear-sweep slice; post-terminator bytes may be unreachable or data.");
+        builder.AppendLine("Block range (end exclusive)                 | Terminator / last instruction | Reachability | Successors");
+        builder.AppendLine("NOTE: Reachability is relative to this decoded CFG. Unreachable bytes may be embedded data; indirect branches and unmodeled exception flow prevent a definitive unreachable classification.");
 
         if (instructions.Count == 0)
         {
@@ -485,6 +495,9 @@ public sealed class NativeDisassembler
             .Select((ip, index) => (ip, index))
             .ToDictionary(item => item.ip, item => item.index);
         int instructionCursor = 0;
+        var blockEdges = new List<int[]>(leaderArray.Length);
+        var blockRows = new List<(ulong StartIp, ulong EndIp, string Terminator, string Successors)>(leaderArray.Length);
+        bool hasUnresolvedControlFlow = false;
 
         for (int blockIndex = 0; blockIndex < leaderArray.Length; blockIndex++)
         {
@@ -498,7 +511,11 @@ public sealed class NativeDisassembler
                 last = instructions[instructionCursor++];
 
             if (last is null)
+            {
+                blockEdges.Add(Array.Empty<int>());
+                blockRows.Add((startIp, endIp, "(unknown)", "(none)"));
                 continue;
+            }
 
             var successors = new SortedSet<int>();
             var externalTargets = new List<string>();
@@ -515,13 +532,20 @@ public sealed class NativeDisassembler
                     if (blockIndexByIp.TryGetValue(branchTarget, out int targetBlock))
                         successors.Add(targetBlock);
                     else
+                    {
                         externalTargets.Add($"VA 0x{branchTarget:X} (outside this decoded slice or not an instruction boundary)");
+                        hasUnresolvedControlFlow = true;
+                    }
                 }
             }
             else if (indirect)
             {
                 externalTargets.Add("indirect branch target");
+                hasUnresolvedControlFlow = true;
             }
+
+            if (last.FlowControl == FlowControl.Exception)
+                hasUnresolvedControlFlow = true;
 
             if (conditional || (!unconditional && !indirect && !terminal))
             {
@@ -536,10 +560,46 @@ public sealed class NativeDisassembler
                 ? "(none)"
                 : string.Join(", ", successorLabels);
 
-            string endLabel = endIp.ToString("X16");
-            builder.AppendLine(
-                $"B{blockIndex} 0x{startIp:X16}..0x{endLabel} | {last.Text} | {successorText}");
+            blockEdges.Add(successors.ToArray());
+            blockRows.Add((startIp, endIp, last.Text, successorText));
         }
+
+        var reachableBlocks = new bool[leaderArray.Length];
+        if (reachableBlocks.Length > 0)
+        {
+            var pendingBlocks = new Queue<int>();
+            reachableBlocks[0] = true;
+            pendingBlocks.Enqueue(0);
+            while (pendingBlocks.Count > 0)
+            {
+                int currentBlock = pendingBlocks.Dequeue();
+                foreach (int successor in blockEdges[currentBlock])
+                {
+                    if ((uint)successor >= (uint)reachableBlocks.Length || reachableBlocks[successor])
+                        continue;
+                    reachableBlocks[successor] = true;
+                    pendingBlocks.Enqueue(successor);
+                }
+            }
+        }
+
+        bool canClassifyUnreachable = completeFunctionRange &&
+            !hasUnresolvedControlFlow && !hasUnmodeledExceptionFlow;
+        for (int index = 0; index < blockRows.Count; index++)
+        {
+            var row = blockRows[index];
+            string reachability = reachableBlocks[index]
+                ? "Reachable"
+                : canClassifyUnreachable ? "Unreachable" : "Unknown";
+            string endLabel = row.EndIp.ToString("X16");
+            builder.AppendLine(
+                $"B{index} 0x{row.StartIp:X16}..0x{endLabel} | {row.Terminator} | {reachability} | {row.Successors}");
+        }
+
+        builder.AppendLine(
+            $"Reachability summary: {reachableBlocks.Count(value => value)} reachable, " +
+            $"{reachableBlocks.Count(value => !value && canClassifyUnreachable)} unreachable, " +
+            $"{reachableBlocks.Count(value => !value && !canClassifyUnreachable)} unknown.");
     }
 
     private static void AddTarget(List<Target> targets, HashSet<uint> seen, Target target)
@@ -548,13 +608,15 @@ public sealed class NativeDisassembler
         if (existingIndex >= 0)
         {
             Target existing = targets[existingIndex];
-            if (target.EndRva is uint endRva && existing.EndRva is null && endRva > existing.Rva)
+            string combinedName = target.Name == existing.Name
+                ? existing.Name
+                : $"{target.Name} ({existing.Name})";
+            targets[existingIndex] = existing with
             {
-                string combinedName = target.Name == existing.Name
-                    ? existing.Name
-                    : $"{target.Name} ({existing.Name})";
-                targets[existingIndex] = existing with { Name = combinedName, EndRva = endRva };
-            }
+                Name = combinedName,
+                EndRva = existing.EndRva ?? target.EndRva,
+                HasUnmodeledExceptionFlow = existing.HasUnmodeledExceptionFlow || target.HasUnmodeledExceptionFlow
+            };
             return;
         }
 
@@ -598,17 +660,20 @@ public sealed class NativeDisassembler
             uint endRva = ReadUInt32(image, recordOffset + 4);
             uint unwindInfoRva = ReadUInt32(image, recordOffset + 8);
 
+            bool hasUnmodeledExceptionFlow = false;
             if (beginRva == 0 || endRva <= beginRva || unwindInfoRva == 0 ||
                 (unwindInfoRva & 3) != 0 ||
                 !IsExecutableFunctionRange(pe, beginRva, endRva) ||
-                !TryValidateUnwindInfo(image, pe, unwindInfoRva, endRva - beginRva))
+                !TryValidateUnwindInfo(image, pe, unwindInfoRva, endRva - beginRva,
+                    out hasUnmodeledExceptionFlow))
             {
                 continue;
             }
 
             int before = targets.Count;
             AddTarget(targets, seenRvas,
-                new Target($"x64 runtime function RVA 0x{beginRva:X8}", beginRva, endRva));
+                new Target($"x64 runtime function RVA 0x{beginRva:X8}", beginRva, endRva,
+                    hasUnmodeledExceptionFlow));
             if (targets.Count > before)
                 added++;
         }
@@ -620,8 +685,10 @@ public sealed class NativeDisassembler
     }
 
     private static bool TryValidateUnwindInfo(
-        byte[] image, PeImage pe, uint unwindInfoRva, uint functionLength)
+        byte[] image, PeImage pe, uint unwindInfoRva, uint functionLength,
+        out bool hasUnmodeledExceptionFlow)
     {
+        hasUnmodeledExceptionFlow = false;
         if (unwindInfoRva == 0 || (unwindInfoRva & 3) != 0 ||
             !TryMapRvaRange(image, pe, unwindInfoRva, 4, out int headerOffset))
             return false;
@@ -638,6 +705,7 @@ public sealed class NativeDisassembler
         int handlerFlags = flags & (UnwindFlagExceptionHandler | UnwindFlagTerminationHandler);
         bool hasHandler = handlerFlags != 0;
         bool hasChain = (flags & UnwindFlagChainInfo) != 0;
+        hasUnmodeledExceptionFlow = hasHandler || hasChain;
         // EHANDLER and UHANDLER are mutually exclusive, as is CHAININFO
         // with either handler flag.
         if (handlerFlags == (UnwindFlagExceptionHandler | UnwindFlagTerminationHandler) ||

@@ -221,6 +221,38 @@ internal static class Program
             Require(runtimeFunctionListing.Contains("Resolved direct call edges: 1 / 2.", StringComparison.Ordinal),
                 "Resolved direct call graph edge count was incorrect. " + string.Join(" | ", callGraphDiagnostics));
 
+            string unreachableNativePath = Path.Combine(tempDirectory, "native-unreachable-block.exe");
+            byte[] unreachableNativeImage = BuildNativePeRuntimeFunctionSample(includeUnreachableFirstFunction: true);
+            await File.WriteAllBytesAsync(unreachableNativePath, unreachableNativeImage);
+            var unreachableNativeResult = await analyzer.AnalyzeAsync(unreachableNativePath);
+            string unreachableNativeListing = await new NativeDisassembler().DisassembleAsync(
+                unreachableNativePath, unreachableNativeResult);
+            const string firstNativeFunctionBlocks = "CONTROL FLOW BLOCKS [x64 runtime function RVA 0x00001040]";
+            int unreachableBlocksStart = unreachableNativeListing.IndexOf(firstNativeFunctionBlocks, StringComparison.Ordinal);
+            int unreachablePseudoStart = unreachableBlocksStart >= 0
+                ? unreachableNativeListing.IndexOf("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]",
+                    unreachableBlocksStart, StringComparison.Ordinal)
+                : -1;
+            Require(unreachableBlocksStart >= 0 && unreachablePseudoStart > unreachableBlocksStart &&
+                    unreachableNativeListing[unreachableBlocksStart..unreachablePseudoStart].Contains("| Unreachable |", StringComparison.Ordinal),
+                "A post-RET block in a complete, bounded x64 function was not marked unreachable.");
+
+            string indirectNativePath = Path.Combine(tempDirectory, "native-indirect-branch.exe");
+            byte[] indirectNativeImage = BuildNativePeRuntimeFunctionSample(includeIndirectBranchFirstFunction: true);
+            await File.WriteAllBytesAsync(indirectNativePath, indirectNativeImage);
+            var indirectNativeResult = await analyzer.AnalyzeAsync(indirectNativePath);
+            string indirectNativeListing = await new NativeDisassembler().DisassembleAsync(
+                indirectNativePath, indirectNativeResult);
+            int indirectBlocksStart = indirectNativeListing.IndexOf(firstNativeFunctionBlocks, StringComparison.Ordinal);
+            int indirectPseudoStart = indirectBlocksStart >= 0
+                ? indirectNativeListing.IndexOf("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]",
+                    indirectBlocksStart, StringComparison.Ordinal)
+                : -1;
+            Require(indirectBlocksStart >= 0 && indirectPseudoStart > indirectBlocksStart &&
+                    indirectNativeListing[indirectBlocksStart..indirectPseudoStart].Contains("| Unknown |", StringComparison.Ordinal) &&
+                    !indirectNativeListing[indirectBlocksStart..indirectPseudoStart].Contains("| Unreachable |", StringComparison.Ordinal),
+                "An unresolved indirect jump incorrectly produced a definitive unreachable classification.");
+
             string invalidUnwindHeaderPath = Path.Combine(tempDirectory, "runtime-function-invalid-unwind-header.exe");
             byte[] invalidUnwindHeaderImage = BuildNativePeRuntimeFunctionSample();
             invalidUnwindHeaderImage[0x320] = 7; // unsupported UNWIND_INFO version
@@ -1557,7 +1589,9 @@ internal static class Program
         return bytes;
     }
 
-    private static byte[] BuildNativePeRuntimeFunctionSample()
+    private static byte[] BuildNativePeRuntimeFunctionSample(
+        bool includeUnreachableFirstFunction = false,
+        bool includeIndirectBranchFirstFunction = false)
     {
         byte[] bytes = BuildNativePeCodeSample();
         Array.Resize(ref bytes, 0x500);
@@ -1577,7 +1611,8 @@ internal static class Program
 
         // Two bounded x64 RUNTIME_FUNCTION records: BeginAddress, EndAddress, UnwindInfoAddress.
         WriteUInt32(bytes, 0x300, 0x1040);
-        WriteUInt32(bytes, 0x304, 0x1046);
+        WriteUInt32(bytes, 0x304, includeUnreachableFirstFunction ? 0x1044u :
+            includeIndirectBranchFirstFunction ? 0x1043u : 0x1046u);
         WriteUInt32(bytes, 0x308, 0x2020);
         WriteUInt32(bytes, 0x30C, 0x1080);
         WriteUInt32(bytes, 0x310, 0x1083);
@@ -1587,9 +1622,22 @@ internal static class Program
         bytes[0x320] = 1;
         bytes[0x328] = 1;
 
-        // Private function at RVA 0x1040 calls the second function at RVA 0x1080, then returns.
-        bytes[0x240] = 0xE8; bytes[0x241] = 0x3B;
-        bytes[0x242] = 0; bytes[0x243] = 0; bytes[0x244] = 0; bytes[0x245] = 0xC3;
+        // Private function at RVA 0x1040: default calls RVA 0x1080; alternate
+        // fixtures cover post-RET bytes and an unresolved indirect jump.
+        if (includeUnreachableFirstFunction)
+        {
+            bytes[0x240] = 0xC3; bytes[0x241] = 0x90;
+            bytes[0x242] = 0x90; bytes[0x243] = 0xC3;
+        }
+        else if (includeIndirectBranchFirstFunction)
+        {
+            bytes[0x240] = 0xFF; bytes[0x241] = 0xE0; bytes[0x242] = 0xC3; // jmp rax; ret
+        }
+        else
+        {
+            bytes[0x240] = 0xE8; bytes[0x241] = 0x3B;
+            bytes[0x242] = 0; bytes[0x243] = 0; bytes[0x244] = 0; bytes[0x245] = 0xC3;
+        }
         bytes[0x280] = 0x31; bytes[0x281] = 0xC0; bytes[0x282] = 0xC3;
         return bytes;
     }
