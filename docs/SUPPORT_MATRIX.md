@@ -1,0 +1,43 @@
+# Umveil support matrix
+
+This matrix describes the actual implementation in the current repository. “Supported” means the listed bounded inspection path exists; it does not imply complete language semantics, malware detection or recovery of original source code.
+
+## Binary formats and containers
+
+| Format | Header / structure inspection | Code inspection | Source reconstruction | Status and limits |
+|---|---|---|---|---|
+| Windows PE (32/64-bit) | Headers, sections, imports, exports, CLR metadata, certificate metadata and structural security checks | Bounded x86/x64 disassembly for entry points, exports and selected x64 runtime functions; partial CFG and direct-call references | Experimental C-like pseudocode for a limited instruction subset | **Partial**. Not a general PE decompiler; linear decoding may include data or unreachable bytes. |
+| .NET managed assemblies | CLR metadata is identified through PE inspection | ILSpy parses IL and metadata | C# source decompilation through ILSpy | **Implemented for managed .NET assemblies**, with a 128 MiB input limit. Reconstructed source is not byte-for-byte original source. |
+| ELF32 / ELF64 | Both byte orders; headers, sections, program headers, dynamic dependencies/symbols, selected REL/RELA relocations and structural checks | No general ELF instruction disassembler or function CFG | None | **Structure inspection only**. |
+| Mach-O32 / Mach-O64 | Thin and fat/universal slices, load commands, segments, sections, LC_MAIN, bounded nlist symbols and code-signature range checks | No general Mach-O instruction disassembler or function CFG | None | **Structure inspection only**. dyld export tries and chained fixups are not implemented; code signatures are not cryptographically verified. |
+| JVM class files | Constant pool, class/member/attribute metadata and SourceFile | Bounded bytecode decoding, per-method basic blocks, normal and conservative exception edges, call-site hints and exact-match same-class symbolic call graph | Experimental Java-like pseudocode for selected patterns | **Partial**. Not a JVM verifier or complete Java/Kotlin decompiler; inherited, external, virtual and dynamic calls remain unresolved. |
+| CPython `.pyc` | PEP 552 header; bounded marshal code-object metadata for CPython 3.11–3.13 | CPython 3.11 wordcode, limited CFG and exception-table edges | Experimental Python-like pseudocode for selected CPython 3.11 patterns | **Partial**. 3.12/3.13 opcode/CFG support and full Python source reconstruction are not implemented. No payload is passed to a Python runtime or executed. |
+| ZIP / ZIP64 / JAR / APK containers | Bounded central-directory listing, entry-path checks, compression-ratio triage, nested archive metadata | Java class entries in archives can be sent to the bounded JVM class parser | None | **Partial container inspection**. This is not a complete APK manifest/resource analyzer. Nested content stays in bounded in-memory buffers and is not executed. |
+
+## Source-code review
+
+Supported file extensions currently include: C#, Java, Kotlin, Python, JavaScript, TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL, shell scripts and Windows command scripts.
+
+| Capability | Languages / implementation | Status and limits |
+|---|---|---|
+| Rule-based source review | Extension-scoped regular-expression rules over the supported source extensions | **Heuristic triage**. Rules may miss syntax and produce false positives; they are not proof of a vulnerability. |
+| Local source-to-sink flow | C# via Roslyn syntax trees; Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go and PowerShell via a bounded line-oriented pass | **Partial**. Selected request/interactive-input sources, simple aliases and selected process/evaluation or SQL sinks are tracked. |
+| Same-file interprocedural argument flow | C# only, via Roslyn syntax trees | **Partial**. Positional tainted arguments are followed into uniquely matched methods in the same file, bounded to 512 method declarations and call depth 8. Ambiguous overloads and named-argument calls are skipped. Cross-file resolution, tainted return values, semantic binding, dynamic dispatch and general sanitizer models are not implemented. |
+| Full AST / CFG analysis | No general cross-language implementation | **Not implemented**. The JVM and CPython paths have their own bounded bytecode CFGs, and native PE has a partial CFG; these are not general source-language CFG engines. |
+| Full interprocedural call graph | No complete project-wide graph | **Not implemented**. Existing call references are bounded and format-specific. |
+
+## Shared inspection limits and safety properties
+
+- Initial file inspection is read-only. The application does not execute inspected samples.
+- Source-code scanning is capped at 8 MiB and 250,000 lines per source file.
+- Managed .NET decompilation is capped at 128 MiB per input assembly.
+- Binary string extraction is streamed and capped at 50 GiB per file, with a bounded result list; reaching limits is reported as an incomplete scan.
+- Archive inspection applies entry-count and in-memory expansion limits. It does not extract or execute archive entries on disk.
+- JSON and standalone HTML reports preserve analysis findings, evidence and confidence. Findings require manual review.
+
+## How to read this matrix
+
+- **Implemented**: the stated bounded operation is implemented and covered by repository tests.
+- **Partial**: a restricted subset is implemented; unsupported syntax, metadata, control-flow or runtime behaviors are explicitly outside the current guarantee.
+- **Structure inspection only**: metadata is parsed, but code is not disassembled or reconstructed.
+- **Not implemented**: there is no supported implementation for that capability in the current repository.
