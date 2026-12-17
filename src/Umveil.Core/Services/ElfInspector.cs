@@ -23,6 +23,7 @@ internal static class ElfInspector
     private const uint PtGnuStack = 0x6474E551;
     private const ulong DtNull = 0;
     private const ulong DtNeeded = 1;
+    private const ulong DtPltRelSz = 2;
     private const ulong DtHash = 4;
     private const ulong DtStrTab = 5;
     private const ulong DtSymTab = 6;
@@ -631,6 +632,7 @@ internal static class ElfInspector
                     case DtNeeded:
                         if (needed.Count < 256) needed.Add(value);
                         break;
+                    case DtPltRelSz: jumpRelSize = value; break;
                     case DtHash: sysvHashAddress = value; break;
                     case DtStrTab: stringTableAddress = value; break;
                     case DtSymTab: symbolTableAddress = value; break;
