@@ -17,6 +17,34 @@ struct FoundString { offset: u64, encoding: &'static str, value: String }
 
 fn printable(byte: u8) -> bool { (0x20..=0x7e).contains(&byte) }
 
+#[derive(Default)]
+struct ContentProfile {
+    frequencies: [u64; 256],
+    sampled: u64,
+    printable: u64,
+    zero: u64,
+}
+impl ContentProfile {
+    fn add(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.frequencies[byte as usize] += 1;
+            self.sampled += 1;
+            if printable(byte) { self.printable += 1; }
+            if byte == 0 { self.zero += 1; }
+        }
+    }
+    fn entropy_bits(&self) -> f64 {
+        if self.sampled == 0 { return 0.0; }
+        self.frequencies.iter().filter(|&&count| count > 0).map(|&count| {
+            let p = count as f64 / self.sampled as f64;
+            -p * p.log2()
+        }).sum()
+    }
+    fn percent(count: u64, total: u64) -> f64 {
+        if total == 0 { 0.0 } else { count as f64 * 100.0 / total as f64 }
+    }
+}
+
 fn scan_ascii(bytes: &[u8], start: u64, owned_from: u64, owned_until: u64, limit: usize,
               skip_leading_continuation: bool) -> Vec<FoundString> {
     let mut found = Vec::new();
@@ -129,6 +157,7 @@ where C: FnMut() -> bool, P: FnMut(u64, u64) {
     let scan_limit = file_size.min(MAX_SCAN_BYTES);
     let result_limit = max_results.clamp(1, 10_000);
     let mut strings = Vec::new();
+    let mut profile = ContentProfile::default();
     let mut scanned = 0u64;
     let mut data = Vec::with_capacity(CHUNK_BYTES + MAX_STRING_LENGTH * 2 + 4);
     let mut result_limit_reached = false;
@@ -152,6 +181,7 @@ where C: FnMut() -> bool, P: FnMut(u64, u64) {
         let owned_end = (prefix + owned_len).min(data.len());
         let owned_bytes = owned_end.saturating_sub(prefix);
         if owned_bytes == 0 { break; }
+        profile.add(&data[prefix..prefix + owned_bytes]);
         strings.extend(scan_window(&data, read_start, scanned, scanned + owned_bytes as u64,
             result_limit.saturating_sub(strings.len())));
         scanned += owned_bytes as u64;
@@ -165,7 +195,12 @@ where C: FnMut() -> bool, P: FnMut(u64, u64) {
     json.push_str(&scanned.to_string());
     json.push_str(",\"truncated\":");
     json.push_str(if truncated { "true" } else { "false" });
-    json.push_str(",\"cancelled\":false,\"strings\":[");
+    json.push_str(",\"cancelled\":false,\"profile\":{");
+    json.push_str("\"sampledBytes\":"); json.push_str(&profile.sampled.to_string());
+    json.push_str(",\"shannonEntropyBits\":"); json.push_str(&profile.entropy_bits().to_string());
+    json.push_str(",\"printablePercent\":"); json.push_str(&ContentProfile::percent(profile.printable, profile.sampled).to_string());
+    json.push_str(",\"zeroBytePercent\":"); json.push_str(&ContentProfile::percent(profile.zero, profile.sampled).to_string());
+    json.push_str("},\"strings\":[");
     for (i, item) in strings.iter().enumerate() {
         if i > 0 { json.push(','); }
         json.push_str("{\"offset\":"); json.push_str(&item.offset.to_string());
@@ -268,6 +303,15 @@ mod tests {
         let mut file=File::create(&path).unwrap(); file.write_all(&vec![0u8;CHUNK_BYTES+16]).unwrap(); drop(file);
         let result=scan_file(path.clone(),100,||true,|_,_|{}); let _=std::fs::remove_file(&path);
         assert_eq!(result.unwrap_err(),"Operation cancelled");
+    }
+    #[test]
+    fn profile_calculates_entropy_and_byte_ratios() {
+        let mut profile = ContentProfile::default();
+        profile.add(&[0, 0, 255, 255]);
+        assert_eq!(profile.sampled, 4);
+        assert!((profile.entropy_bits() - 1.0).abs() < 0.0001);
+        assert_eq!(ContentProfile::percent(profile.zero, profile.sampled), 50.0);
+        assert_eq!(ContentProfile::percent(profile.printable, profile.sampled), 0.0);
     }
     #[test]
     fn json_escapes_quotes_and_backslashes(){assert_eq!(json_escape("a\"b\\c"),"a\\\"b\\\\c");}
