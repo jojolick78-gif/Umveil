@@ -12,7 +12,7 @@ namespace Umveil.Core.Services;
 /// </summary>
 internal static class BinaryStringExtractor
 {
-    private const int MaximumScanBytes = 64 * 1024 * 1024;
+    private const long MaximumScanBytes = 50L * 1024 * 1024 * 1024;
     private const int MaximumStringLength = 512;
     private const int MinimumStringLength = 5;
     private const int MaximumResults = 2_000;
