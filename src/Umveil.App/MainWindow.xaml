@@ -596,7 +596,8 @@
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource BinaryStringsTitle}" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="{DynamicResource BinaryStringsDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
-                                        <TextBlock x:Name="BinaryStringsStatusText" Text="{DynamicResource BinaryStringsEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,10" />
+                                        <TextBlock x:Name="BinaryStringsStatusText" Text="{DynamicResource BinaryStringsEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,6" />
+                                        <TextBlock x:Name="BinaryContentStatusText" Text="{DynamicResource BinaryContentEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,10" />
                                         <DataGrid x:Name="BinaryStringsGrid" AutoGenerateColumns="False" MinHeight="80" MaxHeight="320"
                                                   ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
                                             <DataGrid.Columns>
