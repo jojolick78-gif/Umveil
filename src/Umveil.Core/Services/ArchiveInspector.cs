@@ -15,8 +15,9 @@ public sealed class ArchiveInspector
     private const long SuspiciousEntryMinimumBytes = 1024L * 1024;
     private const double SuspiciousCompressionRatio = 100.0;
 
-    public ArchiveInspection Inspect(string path)
+    public ArchiveInspection Inspect(string path, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var fileInfo = new FileInfo(path);
         if (!fileInfo.Exists)
             return new ArchiveInspection("ZIP archive", Array.Empty<ArchiveEntryInfo>(), "Archive file does not exist.");
@@ -36,6 +37,7 @@ public sealed class ArchiveInspector
 
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (entries.Count >= MaximumEntries)
                 {
                     note = $"Entry limit reached ({MaximumEntries}); remaining entries were omitted.";

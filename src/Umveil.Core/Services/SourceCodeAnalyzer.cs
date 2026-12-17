@@ -13,6 +13,10 @@ public sealed class SourceCodeAnalyzer
     private const long MaximumSourceBytes = 8L * 1024 * 1024;
     private const int MaximumFindings = 2000;
     private const int MaximumEvidenceLength = 180;
+    private const string SecretAssignmentPattern =
+        @"\b(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|secret)\b\s*[:=]\s*(?<quote>[""'])(?<value>[^""']{6,})\k<quote>";
+    private static readonly Regex SecretAssignmentRegex = new(
+        SecretAssignmentPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private sealed record Rule(
         string Id,
@@ -39,10 +43,10 @@ public sealed class SourceCodeAnalyzer
             "Avoid shell command construction. Use argument arrays, strict allow-lists, and explicit validation.",
             "Medium"),
         new("UMV-SRC-002", "Medium", "Dynamic code evaluation",
-            @"\b(?:eval|exec)\s*\(",
+            @"\b(?:eval|exec)\s*\(|\bInvoke-Expression\b|\biex\b(?:\s|$)",
             "The source contains a dynamic evaluation primitive. Its risk depends on the origin and validation of the evaluated content.",
             "Do not evaluate untrusted strings. Replace dynamic evaluation with a constrained parser or explicit dispatch.",
-            "Low", [".sql"]),
+            "Low", [".py", ".js", ".mjs", ".cjs", ".ts", ".php", ".rb", ".ps1"]),
         new("UMV-SRC-003", "High", "Potentially unsafe deserialization",
             @"\b(?:BinaryFormatter\s*\(\s*\)\s*\.\s*Deserialize|new\s+BinaryFormatter|pickle\s*\.\s*loads?\s*\(|ObjectInputStream|yaml\s*\.\s*load\s*\()",
             "The source references a deserialization API that can instantiate objects from serialized data. Untrusted input may create code-execution or object-injection risks.",
@@ -54,7 +58,7 @@ public sealed class SourceCodeAnalyzer
             "Enable normal certificate-chain and hostname validation. Add narrowly scoped trust exceptions only when strictly required.",
             "Medium"),
         new("UMV-SRC-005", "Medium", "Possible hard-coded secret",
-            @"\b(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|secret)\b\s*[:=]\s*[""'][^""']{6,}[""']",
+            SecretAssignmentPattern,
             "A string literal assigned to a credential-like variable may contain a hard-coded secret. Some matches are test values or placeholders.",
             "Move secrets to a managed secret store or protected environment configuration. Rotate any real credential committed to source control.",
             "Low"),
@@ -75,8 +79,9 @@ public sealed class SourceCodeAnalyzer
             "Medium", [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp"])
     ];
 
-    public SourceScanResult Analyze(string path)
+    public SourceScanResult Analyze(string path, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         string extension = Path.GetExtension(path);
         if (!SupportedExtensions.Contains(extension))
             return new SourceScanResult(null, Array.Empty<SourceFinding>(), null);
@@ -98,6 +103,7 @@ public sealed class SourceCodeAnalyzer
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             source = reader.ReadToEnd();
+            cancellationToken.ThrowIfCancellationRequested();
         }
         catch (DecoderFallbackException exception)
         {
@@ -120,6 +126,9 @@ public sealed class SourceCodeAnalyzer
 
         for (int lineIndex = 0; lineIndex < lines.Length && findings.Count < MaximumFindings; lineIndex++)
         {
+            if ((lineIndex & 63) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+
             string line = lines[lineIndex];
             if (string.IsNullOrWhiteSpace(line))
                 continue;
@@ -174,10 +183,29 @@ public sealed class SourceCodeAnalyzer
 
     private static bool IsSecretPlaceholder(string line)
     {
-        string lower = line.ToLowerInvariant();
-        string[] placeholders = ["changeme", "change-me", "your_", "your-", "example", "placeholder",
-            "dummy", "sample", "test", "xxxxx", "not-a-secret"];
-        return placeholders.Any(lower.Contains);
+        Match match = SecretAssignmentRegex.Match(line);
+        if (!match.Success)
+            return false;
+
+        string value = match.Groups["value"].Value.Trim();
+        return value.Equals("changeme", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("change-me", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("example", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("dummy", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("sample", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("test", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("xxxxx", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("not-a-secret", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("your_", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("your-", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("placeholder", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("example-", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("example_", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("dummy-", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("sample-", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("test-", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("test_", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("xxxxx", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string TrimEvidence(string line)

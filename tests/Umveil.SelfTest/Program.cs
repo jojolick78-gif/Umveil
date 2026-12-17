@@ -254,9 +254,11 @@ internal static class Program
                 import subprocess
                 import yaml
                 password = "secret-value-123"
+                latest_token = "prod-secret-value-456"
                 subprocess.run(user_command, shell=True)
                 result = yaml.load(payload)
                 cursor.execute("SELECT * FROM accounts WHERE name = " + user_name)
+                eval(user_input)
                 """);
             var sourceResult = await analyzer.AnalyzeAsync(sourcePath);
             Require(sourceResult.RuntimeOrLanguage == "Python",
@@ -267,8 +269,19 @@ internal static class Program
                 "Unsafe deserialization rule was not triggered.");
             Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-005"),
                 "Hard-coded secret heuristic was not triggered.");
+            Require(sourceResult.SourceFindings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-005" && finding.Evidence.Contains("latest_token", StringComparison.Ordinal)),
+                "A real secret assigned to a variable containing the word 'test' was incorrectly ignored.");
+            Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-002"),
+                "Python dynamic eval/exec heuristic was not triggered.");
             Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-007"),
                 "Dynamic SQL heuristic was not triggered.");
+
+            string javascriptPath = Path.Combine(tempDirectory, "review-sample.js");
+            await File.WriteAllTextAsync(javascriptPath, "const result = eval(untrustedInput);");
+            var javascriptResult = await analyzer.AnalyzeAsync(javascriptPath);
+            Require(javascriptResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-002"),
+                "JavaScript eval was not inspected by the dynamic-code rule.");
 
             string archivePath = Path.Combine(tempDirectory, "review-sample.zip");
             using (var archiveStream = File.Create(archivePath))
@@ -287,6 +300,36 @@ internal static class Program
                 "ZIP central-directory entries were not listed.");
             Require(archiveResult.ArchiveEntries.Any(entry => entry.IsUnsafePath),
                 "Archive path traversal entry was not flagged.");
+
+            using (var cancelledSource = new CancellationTokenSource())
+            {
+                cancelledSource.Cancel();
+                bool cancellationObserved = false;
+                try
+                {
+                    _ = new SourceCodeAnalyzer().Analyze(sourcePath, cancelledSource.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancellationObserved = true;
+                }
+                Require(cancellationObserved, "Source analysis ignored a pre-cancelled token.");
+            }
+
+            using (var cancelledArchive = new CancellationTokenSource())
+            {
+                cancelledArchive.Cancel();
+                bool cancellationObserved = false;
+                try
+                {
+                    _ = new ArchiveInspector().Inspect(archivePath, cancelledArchive.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancellationObserved = true;
+                }
+                Require(cancellationObserved, "Archive analysis ignored a pre-cancelled token.");
+            }
 
             var reportExporter = new ReportExporter();
             string jsonReport = reportExporter.CreateJson(archiveResult);

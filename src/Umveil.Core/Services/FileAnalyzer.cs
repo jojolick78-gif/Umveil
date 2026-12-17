@@ -94,18 +94,19 @@ public sealed class FileAnalyzer
             : PeSecurityAnalyzer.Analyze(pe, size);
 
         cancellationToken.ThrowIfCancellationRequested();
-        SourceScanResult sourceScan = _sourceAnalyzer.Analyze(fullPath);
+        SourceScanResult sourceScan = _sourceAnalyzer.Analyze(fullPath, cancellationToken);
         IReadOnlyList<ArchiveEntryInfo> archiveEntries = Array.Empty<ArchiveEntryInfo>();
         string? archiveNote = null;
 
         if (format.Contains("ZIP", StringComparison.Ordinal))
         {
-            ArchiveInspection archive = _archiveInspector.Inspect(fullPath);
+            ArchiveInspection archive = _archiveInspector.Inspect(fullPath, cancellationToken);
             format = archive.ContainerKind;
             archiveEntries = archive.Entries;
             archiveNote = archive.Note;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var notes = new List<string>
         {
             "The file was not executed. Initial analysis was performed in read-only mode.",
