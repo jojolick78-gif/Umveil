@@ -113,13 +113,30 @@ fn analyze(
 
     for i in 0..sections.len() {
         let a = &sections[i];
-        if a.raw_size == 0 { continue; }
-        let a_raw_start = a.raw_pointer as u64;
-        let a_raw_end = a_raw_start + a.raw_size as u64;
         let a_va_start = a.virtual_address as u64;
         let a_va_end = virtual_end(a);
+
         for (j, b) in sections.iter().enumerate().skip(i + 1) {
-            if b.raw_size == 0 { continue; }
+            let b_va_start = b.virtual_address as u64;
+            let b_va_end = virtual_end(b);
+
+            // A virtual range still exists for sections such as .bss with RawSize == 0.
+            if a_va_start < b_va_end && b_va_start < a_va_end {
+                add("UMV-PE-013", "Medium", "Section virtual ranges overlap",
+                    format!("{} [0x{a_va_start:X}-0x{a_va_end:X}) overlaps {} [0x{b_va_start:X}-0x{b_va_end:X}).",
+                        section_name(a, i), section_name(b, j)),
+                    "Two sections claim overlapping virtual address ranges. This is unusual but can occur in specialized images.",
+                    "Review section alignment and compare virtual ranges using an independent PE parser.",
+                    "Medium");
+            }
+
+            // Raw file ranges only overlap when both sections contribute bytes to the file.
+            if a.raw_size == 0 || b.raw_size == 0 {
+                continue;
+            }
+
+            let a_raw_start = a.raw_pointer as u64;
+            let a_raw_end = a_raw_start + a.raw_size as u64;
             let b_raw_start = b.raw_pointer as u64;
             let b_raw_end = b_raw_start + b.raw_size as u64;
             if a_raw_start < b_raw_end && b_raw_start < a_raw_end {
@@ -129,17 +146,6 @@ fn analyze(
                     "Two section headers describe overlapping ranges in the file. Different tools may interpret the same bytes as different sections.",
                     "Inspect both section headers and compare the file with a trusted PE parsing tool.",
                     "High");
-            }
-
-            let b_va_start = b.virtual_address as u64;
-            let b_va_end = virtual_end(b);
-            if a_va_start < b_va_end && b_va_start < a_va_end {
-                add("UMV-PE-013", "Medium", "Section virtual ranges overlap",
-                    format!("{} [0x{a_va_start:X}-0x{a_va_end:X}) overlaps {} [0x{b_va_start:X}-0x{b_va_end:X}).",
-                        section_name(a, i), section_name(b, j)),
-                    "Two sections claim overlapping virtual address ranges. This is unusual but can occur in specialized images.",
-                    "Review section alignment and compare virtual ranges using an independent PE parser.",
-                    "Medium");
             }
         }
     }
@@ -342,6 +348,17 @@ mod tests {
         assert!(ids.contains(&"UMV-PE-001"));
         assert!(ids.contains(&"UMV-PE-008"));
         assert!(ids.contains(&"UMV-PE-013"));
+    }
+
+    #[test]
+    fn reports_virtual_overlap_when_bss_has_no_raw_bytes() {
+        let sections = [
+            section(b".data", 0x1000, 0x200, 0x200, 0x200, 0xC0000040),
+            section(b".bss", 0x1100, 0x200, 0, 0, 0xC0000080),
+        ];
+        let findings = analyze(&sections, 2, 0, 0x0140, 0x200, 0x3000, 0, 0, 0x600);
+        assert!(findings.iter().any(|finding| finding.rule_id == "UMV-PE-013"));
+        assert!(!findings.iter().any(|finding| finding.rule_id == "UMV-PE-008"));
     }
 
     #[test]

@@ -93,6 +93,12 @@ internal static class Program
             Require(result.PeSecurityFindings.Any(f => f.RuleId == "UMV-PE-006"),
                 "An entry point outside an executable section was not flagged.");
 
+            string virtualOverlapPath = Path.Combine(tempDirectory, "virtual-overlap.exe");
+            await File.WriteAllBytesAsync(virtualOverlapPath, BuildPeWithVirtualOnlySectionOverlap());
+            var virtualOverlapResult = await analyzer.AnalyzeAsync(virtualOverlapPath);
+            Require(virtualOverlapResult.PeSecurityFindings.Any(finding => finding.RuleId == "UMV-PE-013"),
+                "Virtual section overlap with a zero-raw-size .bss section was not reported.");
+
             string malformedHeaderRangePath = Path.Combine(tempDirectory, "malformed-headers.exe");
             byte[] malformedHeaderRange = BuildNativePeSample();
             WriteUInt32(malformedHeaderRange, 0x98 + 60, 0x700);
@@ -551,6 +557,21 @@ internal static class Program
         WriteAscii(bytes, 0x452, "CreateProcessW");
         WriteUInt16(bytes, 0x460, 0);
         WriteAscii(bytes, 0x462, "VirtualAllocEx");
+        return bytes;
+    }
+
+    private static byte[] BuildPeWithVirtualOnlySectionOverlap()
+    {
+        byte[] bytes = BuildNativePeSample();
+        WriteUInt16(bytes, 0x86, 2);
+
+        const int secondSection = 0x188 + 40;
+        WriteAscii(bytes, secondSection, ".bss");
+        WriteUInt32(bytes, secondSection + 8, 0x200); // VirtualSize
+        WriteUInt32(bytes, secondSection + 12, 0x1100); // Overlaps .rdata in virtual memory
+        WriteUInt32(bytes, secondSection + 16, 0); // No file-backed data
+        WriteUInt32(bytes, secondSection + 20, 0);
+        WriteUInt32(bytes, secondSection + 36, 0xC0000080); // Read/write, uninitialized data
         return bytes;
     }
 

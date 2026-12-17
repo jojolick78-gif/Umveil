@@ -73,26 +73,33 @@ internal static class PeSecurityAnalyzer
         for (int i = 0; i < image.SectionLayouts.Count; i++)
         {
             PeSectionLayout a = image.SectionLayouts[i];
-            if (a.RawSize == 0) continue;
-            ulong aRawStart = a.RawPointer, aRawEnd = aRawStart + a.RawSize;
-            ulong aVaStart = a.VirtualAddress, aVaEnd = aVaStart + Math.Max(a.VirtualSize, a.RawSize);
+            ulong aVaStart = a.VirtualAddress;
+            ulong aVaEnd = aVaStart + Math.Max(a.VirtualSize, a.RawSize);
+
             for (int j = i + 1; j < image.SectionLayouts.Count; j++)
             {
                 PeSectionLayout b = image.SectionLayouts[j];
-                if (b.RawSize == 0) continue;
+                ulong bVaStart = b.VirtualAddress;
+                ulong bVaEnd = bVaStart + Math.Max(b.VirtualSize, b.RawSize);
+
+                // Virtual ranges exist even when a section has no file-backed bytes (for example, .bss).
+                if (aVaStart < bVaEnd && bVaStart < aVaEnd)
+                    Add("UMV-PE-013", "Medium", "Section virtual ranges overlap",
+                        $"{a.Name} [0x{aVaStart:X}-0x{aVaEnd:X}) overlaps {b.Name} [0x{bVaStart:X}-0x{bVaEnd:X}).",
+                        "Two sections claim overlapping virtual address ranges. This is unusual but can occur in specialized images.",
+                        "Review section alignment and compare virtual ranges using an independent PE parser.", "Medium");
+
+                // Raw-range overlap is meaningful only when both sections have file-backed data.
+                if (a.RawSize == 0 || b.RawSize == 0)
+                    continue;
+
+                ulong aRawStart = a.RawPointer, aRawEnd = aRawStart + a.RawSize;
                 ulong bRawStart = b.RawPointer, bRawEnd = bRawStart + b.RawSize;
                 if (aRawStart < bRawEnd && bRawStart < aRawEnd)
                     Add("UMV-PE-008", "Medium", "Section raw ranges overlap",
                         $"{a.Name} [0x{aRawStart:X}-0x{aRawEnd:X}) overlaps {b.Name} [0x{bRawStart:X}-0x{bRawEnd:X}).",
                         "Two section headers describe overlapping ranges in the file. Different tools may interpret the same bytes as different sections.",
                         "Inspect both section headers and compare the file with a trusted PE parsing tool.", "High");
-
-                ulong bVaStart = b.VirtualAddress, bVaEnd = bVaStart + Math.Max(b.VirtualSize, b.RawSize);
-                if (aVaStart < bVaEnd && bVaStart < aVaEnd)
-                    Add("UMV-PE-013", "Medium", "Section virtual ranges overlap",
-                        $"{a.Name} [0x{aVaStart:X}-0x{aVaEnd:X}) overlaps {b.Name} [0x{bVaStart:X}-0x{bVaEnd:X}).",
-                        "Two sections claim overlapping virtual address ranges. This is unusual but can occur in specialized images.",
-                        "Review section alignment and compare virtual ranges using an independent PE parser.", "Medium");
             }
         }
 
