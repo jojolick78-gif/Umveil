@@ -35,7 +35,8 @@ internal static class SourceFlowAnalyzer
         @"|\bos\s*\.\s*system" +
         @"|\bchild_process\s*\.\s*(?:exec|execSync)" +
         @"|\bexec\s*\.\s*Command" +
-        @"|\b(?:eval|exec|system|Invoke-Expression|iex))\s*\(");
+        @"|\b(?:eval|exec|system))\s*\(" +
+        @"|(?<sink>\b(?:Invoke-Expression|iex|Start-Process)\b)(?=\s|$)");
 
     private static readonly Regex SqlSinkPattern = CreateRegex(
         @"(?<sink>\b(?:ExecuteNonQuery|ExecuteReader|ExecuteScalar|executeQuery|executeUpdate)\s*\(" +
@@ -195,8 +196,12 @@ internal static class SourceFlowAnalyzer
             if (findings.Count >= MaximumFindings)
                 return;
 
-            int openingParenthesis = sink.Index + sink.Length - 1;
-            string arguments = ExtractCallArguments(code, openingParenthesis);
+            int afterSink = sink.Index + sink.Length;
+            while (afterSink < code.Length && char.IsWhiteSpace(code[afterSink]))
+                afterSink++;
+            string arguments = afterSink < code.Length && code[afterSink] == '('
+                ? ExtractCallArguments(code, afterSink)
+                : code[afterSink..];
             Taint? taint = FindTaint(arguments, taintedVariables, lineNumber);
             if (taint is null)
                 continue;
