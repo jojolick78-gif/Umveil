@@ -1021,6 +1021,53 @@ internal static class Program
             Require(archiveResult.ArchiveEntries.Any(entry => entry.IsUnsafePath),
                 "Archive path traversal entry was not flagged.");
 
+            var reportExporter = new ReportExporter();
+            byte[] nestedJarBytes;
+            byte[] archivedClassBytes = BuildJavaClassSample();
+            using (var nestedJarMemory = new MemoryStream())
+            {
+                using (var nestedJar = new ZipArchive(nestedJarMemory, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    using Stream classStream = nestedJar.CreateEntry("example/Nested.class").Open();
+                    classStream.Write(archivedClassBytes, 0, archivedClassBytes.Length);
+                }
+                nestedJarBytes = nestedJarMemory.ToArray();
+            }
+
+            string jarPath = Path.Combine(tempDirectory, "sample-classes.jar");
+            using (var jarStream = File.Create(jarPath))
+            using (var jar = new ZipArchive(jarStream, ZipArchiveMode.Create))
+            {
+                using (var manifest = new StreamWriter(jar.CreateEntry("META-INF/MANIFEST.MF").Open()))
+                    manifest.Write("Manifest-Version: 1.0\r\n");
+                using (Stream classStream = jar.CreateEntry("example/Sample.class").Open())
+                    classStream.Write(archivedClassBytes, 0, archivedClassBytes.Length);
+                using Stream nestedJarStream = jar.CreateEntry("lib/nested.jar").Open();
+                nestedJarStream.Write(nestedJarBytes, 0, nestedJarBytes.Length);
+            }
+
+            var jarResult = await analyzer.AnalyzeAsync(jarPath);
+            Require(jarResult.DetectedFormat == "Java JAR archive" &&
+                    jarResult.ArchiveClasses is { Count: 2 } &&
+                    jarResult.ArchiveClasses.Any(item =>
+                        item.EntryPath == "example/Sample.class" &&
+                        item.ClassName == "example.Sample" &&
+                        item.SuperClassName == "java.lang.Object" &&
+                        item.Version == "61.0" &&
+                        item.MethodCount == 3 &&
+                        item.SourceFile == "Sample.java") &&
+                    jarResult.ArchiveClasses.Any(item =>
+                        item.EntryPath == "lib/nested.jar!/example/Nested.class" &&
+                        item.ClassName == "example.Sample"),
+                "Java class files in a JAR and a nested JAR were not parsed under the archive budgets.");
+
+            string jarHtmlReport = reportExporter.CreateHtml(jarResult);
+            string jarJsonReport = reportExporter.CreateJson(jarResult);
+            Require(jarHtmlReport.Contains("<h2>Java classes in archives</h2>", StringComparison.Ordinal) &&
+                    jarHtmlReport.Contains("lib/nested.jar!/example/Nested.class", StringComparison.Ordinal) &&
+                    jarJsonReport.Contains("ArchiveClasses", StringComparison.Ordinal),
+                "Archive Java class metadata was not included in the HTML and JSON reports.");
+
             using (var cancelledSource = new CancellationTokenSource())
             {
                 cancelledSource.Cancel();
@@ -1051,7 +1098,6 @@ internal static class Program
                 Require(cancellationObserved, "Archive analysis ignored a pre-cancelled token.");
             }
 
-            var reportExporter = new ReportExporter();
             string jsonReport = reportExporter.CreateJson(archiveResult);
             string htmlReport = reportExporter.CreateHtml(archiveResult);
             Require(jsonReport.Contains("ArchiveEntries", StringComparison.Ordinal),
@@ -1096,7 +1142,7 @@ internal static class Program
                 "HTML report did not include Mach-O slices, load commands, segments and sections.");
 
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
-            Console.WriteLine("PASS: ZIP/JAR/APK central-directory listing and unsafe path detection.");
+            Console.WriteLine("PASS: ZIP/JAR/APK listing, unsafe paths, and bounded Java class parsing from nested JAR entries.");
             Console.WriteLine("PASS: JSON and HTML reports include analysis evidence.");
             return 0;
         }

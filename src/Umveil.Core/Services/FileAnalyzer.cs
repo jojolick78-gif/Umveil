@@ -166,6 +166,7 @@ public sealed class FileAnalyzer
         cancellationToken.ThrowIfCancellationRequested();
         SourceScanResult sourceScan = _sourceAnalyzer.Analyze(fullPath, cancellationToken);
         IReadOnlyList<ArchiveEntryInfo> archiveEntries = Array.Empty<ArchiveEntryInfo>();
+        IReadOnlyList<ArchiveClassInfo> archiveClasses = Array.Empty<ArchiveClassInfo>();
         string? archiveNote = null;
 
         if (format.Contains("ZIP", StringComparison.Ordinal))
@@ -173,6 +174,7 @@ public sealed class FileAnalyzer
             ArchiveInspection archive = _archiveInspector.Inspect(fullPath, cancellationToken);
             format = archive.ContainerKind;
             archiveEntries = archive.Entries;
+            archiveClasses = archive.JavaClasses;
             archiveNote = archive.Note;
         }
 
@@ -247,6 +249,9 @@ public sealed class FileAnalyzer
                 notes.Add("One or more archive entries contain path traversal or rooted paths. No files were extracted.");
             if (archiveEntries.Any(entry => entry.IsSuspiciousCompression))
                 notes.Add("One or more archive entries have unusually high compression ratios. Review for archive-bomb behavior.");
+            notes.Add($"Java class files parsed from archive entries: {archiveClasses.Count}.");
+            if (archiveClasses.Count > 0)
+                notes.Add($"Archive Java classes include {archiveClasses.Select(item => item.ClassName).Distinct(StringComparer.Ordinal).Count()} distinct class name(s).");
         }
 
         if (format.StartsWith("Unknown", StringComparison.Ordinal))
@@ -288,7 +293,8 @@ public sealed class FileAnalyzer
             machO,
             javaClass,
             pythonBytecode,
-            pythonCode);
+            pythonCode,
+            archiveClasses);
     }
 
     private static async Task<string> ComputeSha256WithProgressAsync(

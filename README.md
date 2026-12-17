@@ -42,7 +42,7 @@ Implemented capabilities:
 - [ ] Network and system-activity monitoring inside the VM.
 - [x] JSON and standalone HTML report export.
 - [ ] Evidence-grounded AI assistant.
-- [x] ZIP/JAR/APK metadata listing with path-traversal and high-compression warnings, plus bounded in-memory inspection of nested ZIP/JAR/APK-like containers (depth 2, 32 containers, 4 MiB per nested archive, 32 MiB total nested bytes); no entries are written to disk or executed.
+- [x] ZIP/JAR/APK metadata listing with path-traversal and high-compression warnings, plus bounded in-memory inspection of nested containers (depth 2, 32 containers, 4 MiB per nested archive, 32 MiB total nested bytes) and parsing of Java `.class` entries (64 classes, 4 MiB each, 32 MiB total, including nested JARs); no entries are written to disk or executed.
 
 ## Supported application languages
 
@@ -106,7 +106,7 @@ See the [architecture overview](docs/ARCHITECTURE.md).
 - [x] Offline JSON and standalone HTML reports covering file metadata, PE structures, imports/exports, API indicators, source findings, archive entries and notes.
 - [x] English, Russian, Spanish, French and Italian UI language selection.
 
-The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 lines, uses bounded-time patterns, and does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads central-directory metadata and inspects candidate nested containers by copying bounded entry content into memory only. It never writes archive entries to disk or executes them.
+The source scanner is heuristic. It reads source files up to 8 MiB and 250,000 lines, uses bounded-time patterns, and does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads central-directory metadata and inspects candidate nested containers by copying bounded entry content into memory only. Java `.class` entries are passed to the existing class-file parser from per-entry memory buffers capped at 4 MiB; the combined class limit is 64 entries and 32 MiB, including nested JARs. It never writes archive entries to disk or executes them.
 
 ## Remaining roadmap
 

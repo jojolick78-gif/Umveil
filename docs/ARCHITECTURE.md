@@ -183,11 +183,11 @@ The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with k
 
 ## ZIP/JAR/APK archive inspection
 
-`ArchiveInspector` reads the ZIP central directory and can recursively inspect candidate nested ZIP/JAR/APK-like entries to a depth of two. Nested entries are decompressed only into bounded in-memory buffers: at most 32 nested containers, 4 MiB per nested archive and 32 MiB total nested bytes. The outer archive is limited to 128 MiB, combined display to 10,000 entries, and declared uncompressed metadata to 1 GiB. Nested paths are displayed with `!/` separators. Rooted/traversal paths and unusually high compression ratios are flagged. No entry is written to disk or executed; cancellation is checked while enumerating and reading nested candidates.
+`ArchiveInspector` reads the ZIP central directory and can recursively inspect candidate nested ZIP/JAR/APK-like entries to a depth of two. Nested entries are decompressed only into bounded in-memory buffers: at most 32 nested containers, 4 MiB per nested archive and 32 MiB total nested bytes. The outer archive is limited to 128 MiB, combined display to 10,000 entries, and declared uncompressed metadata to 1 GiB. Nested paths are displayed with `!/` separators. Rooted/traversal paths and unusually high compression ratios are flagged. Java `.class` entries are parsed in per-entry memory buffers up to 4 MiB; the combined limit is 64 class entries and 32 MiB, including classes inside nested JARs. Parsed metadata includes class/superclass names, class-file version, field/method counts and SourceFile. No entry is written to disk or executed; cancellation is checked while enumerating and reading nested candidates.
 
 ## Report generation
 
-`ReportExporter` creates JSON and standalone HTML reports. The HTML output encodes all file-controlled strings and includes file metadata, PE sections/imports/exports, API indicators, source findings, archive entries and inspection notes. Reports are generated locally without network access.
+`ReportExporter` creates JSON and standalone HTML reports. The HTML output encodes all file-controlled strings and includes file metadata, PE sections/imports/exports, API indicators, source findings, archive entries, parsed Java classes from archives and inspection notes. Reports are generated locally without network access.
 
 ## Remaining modules
 

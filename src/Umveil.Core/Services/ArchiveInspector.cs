@@ -20,14 +20,22 @@ public sealed class ArchiveInspector
     private const long MaximumNestedArchiveBytes = 4L * 1024 * 1024;
     private const ulong MaximumTotalNestedArchiveBytes = 32UL * 1024 * 1024;
     private const int NestedReadBufferSize = 32 * 1024;
+    private const int MaximumJavaClassEntries = 64;
+    private const long MaximumJavaClassBytes = 4L * 1024 * 1024;
+    private const ulong MaximumTotalJavaClassBytes = 32UL * 1024 * 1024;
 
     private sealed class InspectionBudget
     {
         public List<ArchiveEntryInfo> Entries { get; } = new();
+        public List<ArchiveClassInfo> JavaClasses { get; } = new();
         public List<string> Notes { get; } = new();
         public ulong TotalUncompressedBytes { get; set; }
         public ulong NestedArchiveBytesRead { get; set; }
         public int NestedArchivesInspected { get; set; }
+        public int JavaClassEntriesInspected { get; set; }
+        public ulong JavaClassBytesRead { get; set; }
+        public bool JavaClassEntryLimitNoted { get; set; }
+        public bool JavaClassByteLimitNoted { get; set; }
         public bool EntryLimitNoted { get; set; }
         public bool NestedArchiveLimitNoted { get; set; }
         public bool NestedByteLimitNoted { get; set; }
@@ -38,10 +46,12 @@ public sealed class ArchiveInspector
         cancellationToken.ThrowIfCancellationRequested();
         var fileInfo = new FileInfo(path);
         if (!fileInfo.Exists)
-            return new ArchiveInspection("ZIP archive", Array.Empty<ArchiveEntryInfo>(), "Archive file does not exist.");
+            return new ArchiveInspection("ZIP archive", Array.Empty<ArchiveEntryInfo>(),
+                Array.Empty<ArchiveClassInfo>(), "Archive file does not exist.");
 
         if (fileInfo.Length > MaximumArchiveBytes)
             return new ArchiveInspection("ZIP archive", Array.Empty<ArchiveEntryInfo>(),
+                Array.Empty<ArchiveClassInfo>(),
                 $"Archive listing skipped: file exceeds the {MaximumArchiveBytes / 1024 / 1024} MiB limit.");
 
         var budget = new InspectionBudget();
@@ -57,16 +67,16 @@ public sealed class ArchiveInspector
                 ? string.Join(" ", budget.Notes)
                 : "Archive metadata listed. Candidate nested archives were read into bounded in-memory buffers for directory inspection only; no entries were written to disk or executed.";
 
-            return new ArchiveInspection(kind, budget.Entries, note);
+            return new ArchiveInspection(kind, budget.Entries, budget.JavaClasses, note);
         }
         catch (InvalidDataException exception)
         {
-            return new ArchiveInspection("ZIP archive", budget.Entries,
+            return new ArchiveInspection("ZIP archive", budget.Entries, budget.JavaClasses,
                 $"Archive central directory could not be read: {exception.Message}");
         }
         catch (IOException exception)
         {
-            return new ArchiveInspection("ZIP archive", budget.Entries,
+            return new ArchiveInspection("ZIP archive", budget.Entries, budget.JavaClasses,
                 $"Archive could not be read: {exception.Message}");
         }
     }
@@ -127,6 +137,12 @@ public sealed class ArchiveInspector
                 unsafePath,
                 suspiciousRatio));
 
+            if (!isDirectory && !unsafePath &&
+                entry.FullName.EndsWith(".class", StringComparison.OrdinalIgnoreCase))
+            {
+                InspectJavaClassEntry(entry, displayPath, budget, cancellationToken);
+            }
+
             if (isDirectory || depth >= MaximumNestedDepth || !IsNestedArchiveCandidate(entry.FullName))
                 continue;
 
@@ -171,6 +187,109 @@ public sealed class ArchiveInspector
             {
                 budget.Notes.Add($"Nested archive candidate '{displayPath}' uses an unsupported compression or archive feature: {exception.Message}");
             }
+        }
+    }
+
+    private static void InspectJavaClassEntry(
+        ZipArchiveEntry entry,
+        string displayPath,
+        InspectionBudget budget,
+        CancellationToken cancellationToken)
+    {
+        if (budget.JavaClassEntriesInspected >= MaximumJavaClassEntries)
+        {
+            if (!budget.JavaClassEntryLimitNoted)
+            {
+                budget.Notes.Add($"Java class inspection capped at {MaximumJavaClassEntries} archive entries.");
+                budget.JavaClassEntryLimitNoted = true;
+            }
+            return;
+        }
+
+        long declaredSize = entry.Length;
+        if (declaredSize < 10 || declaredSize > MaximumJavaClassBytes ||
+            entry.CompressedLength <= 0)
+        {
+            budget.Notes.Add(
+                $"Java class entry '{displayPath}' was not parsed because its declared size is outside the 10-byte to {MaximumJavaClassBytes / 1024 / 1024} MiB inspection limits.");
+            return;
+        }
+
+        budget.JavaClassEntriesInspected++;
+        using var memory = new MemoryStream((int)declaredSize);
+        try
+        {
+            using Stream input = entry.Open();
+            byte[] buffer = new byte[NestedReadBufferSize];
+
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int read = input.Read(buffer, 0, buffer.Length);
+                if (read == 0)
+                    break;
+
+                if (read > declaredSize - memory.Length)
+                {
+                    budget.Notes.Add(
+                        $"Java class entry '{displayPath}' produced more data than its central-directory size declared.");
+                    return;
+                }
+
+                if ((ulong)read > MaximumTotalJavaClassBytes - budget.JavaClassBytesRead)
+                {
+                    if (!budget.JavaClassByteLimitNoted)
+                    {
+                        budget.Notes.Add(
+                            $"Total in-memory Java class inspection budget reached ({MaximumTotalJavaClassBytes / 1024 / 1024} MiB).");
+                        budget.JavaClassByteLimitNoted = true;
+                    }
+                    return;
+                }
+
+                budget.JavaClassBytesRead += (ulong)read;
+                memory.Write(buffer, 0, read);
+            }
+
+            if (memory.Length != declaredSize)
+            {
+                budget.Notes.Add(
+                    $"Java class entry '{displayPath}' produced {memory.Length} bytes; its central-directory size declared {declaredSize}.");
+                return;
+            }
+
+            memory.Position = 0;
+            JavaClassMetadata? metadata = JavaClassInspector.TryInspect(memory, memory.Length);
+            if (metadata is null)
+            {
+                budget.Notes.Add($"Java class entry '{displayPath}' has an unsupported, incomplete or damaged class-file structure.");
+                return;
+            }
+
+            budget.JavaClasses.Add(new ArchiveClassInfo(
+                displayPath,
+                metadata.ClassName,
+                metadata.SuperClassName,
+                $"{metadata.MajorVersion}.{metadata.MinorVersion}",
+                metadata.Fields.Count,
+                metadata.Methods.Count,
+                metadata.SourceFile));
+        }
+        catch (InvalidDataException exception)
+        {
+            budget.Notes.Add($"Java class entry '{displayPath}' has invalid compressed data: {exception.Message}");
+        }
+        catch (IOException exception)
+        {
+            budget.Notes.Add($"Java class entry '{displayPath}' could not be read: {exception.Message}");
+        }
+        catch (NotSupportedException exception)
+        {
+            budget.Notes.Add($"Java class entry '{displayPath}' uses an unsupported compression feature: {exception.Message}");
+        }
+        catch (ArgumentException exception)
+        {
+            budget.Notes.Add($"Java class entry '{displayPath}' could not be inspected: {exception.Message}");
         }
     }
 
@@ -280,4 +399,5 @@ public sealed class ArchiveInspector
 public sealed record ArchiveInspection(
     string ContainerKind,
     IReadOnlyList<ArchiveEntryInfo> Entries,
+    IReadOnlyList<ArchiveClassInfo> JavaClasses,
     string? Note);

@@ -318,6 +318,16 @@ public sealed class ReportExporter
         }
         html.AppendLine("</tbody></table>");
 
+        IReadOnlyList<ArchiveClassInfo> archiveClasses =
+            result.ArchiveClasses ?? Array.Empty<ArchiveClassInfo>();
+        if (archiveClasses.Count > 0)
+        {
+            html.AppendLine("<h2>Java classes in archives</h2><table><thead><tr><th>Archive entry</th><th>Class</th><th>Superclass</th><th>Version</th><th>Fields</th><th>Methods</th><th>Source file</th></tr></thead><tbody>");
+            foreach (ArchiveClassInfo item in archiveClasses)
+                html.AppendLine($"<tr><td><code>{E(item.EntryPath)}</code></td><td><code>{E(item.ClassName)}</code></td><td><code>{E(item.SuperClassName)}</code></td><td>{E(item.Version)}</td><td>{item.FieldCount}</td><td>{item.MethodCount}</td><td>{E(item.SourceFile)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+        }
+
         if (result.BinaryStrings is { } binaryStrings)
         {
             html.AppendLine("<h2>Embedded strings</h2>");

@@ -1158,6 +1158,22 @@
                                         <DataGridTextColumn Header="{DynamicResource ColHighRatio}" Binding="{Binding IsSuspiciousCompression}" Width="100" />
                                     </DataGrid.Columns>
                                 </DataGrid>
+                                <TextBlock Text="{DynamicResource ArchiveJavaClassesTitle}" Style="{StaticResource CardTitle}" Margin="0,22,0,8" />
+                                <TextBlock x:Name="ArchiveJavaClassesStatusText" Text="{DynamicResource ArchiveJavaClassesEmpty}"
+                                           Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                <DataGrid x:Name="ArchiveJavaClassesGrid" AutoGenerateColumns="False"
+                                          MinHeight="80" MaxHeight="360" ColumnHeaderHeight="32"
+                                          ColumnHeaderStyle="{StaticResource GridHeader}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaPath}" Binding="{Binding EntryPath}" Width="2*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaClass}" Binding="{Binding ClassName}" Width="1.5*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaSuper}" Binding="{Binding SuperClassName}" Width="1.5*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaVersion}" Binding="{Binding Version}" Width="75" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaFields}" Binding="{Binding FieldCount}" Width="70" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaMethods}" Binding="{Binding MethodCount}" Width="80" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaSource}" Binding="{Binding SourceFile}" Width="1.2*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
                                 <TextBlock Text="{DynamicResource ArchiveDisclaimer}" Style="{StaticResource PageSubtitle}" Margin="0,12,0,0" />
                             </StackPanel>
                         </ScrollViewer>

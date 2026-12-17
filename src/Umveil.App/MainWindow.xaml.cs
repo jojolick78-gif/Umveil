@@ -95,6 +95,7 @@ public partial class MainWindow : Window
         BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
+        ArchiveJavaClassesGrid.ItemsSource = Array.Empty<ArchiveClassInfo>();
         ExportJsonReportButton.IsEnabled = false;
         ExportHtmlReportButton.IsEnabled = false;
         NotesList.ItemsSource = new[] { LocalizationCatalog.Get("en")["NoNotes"] };
@@ -217,6 +218,10 @@ public partial class MainWindow : Window
         SetGridHeaders(PythonCallSitesGrid, "ColPyCallCode", "ColPyCallOffset", "ColPyCallOpcode", "ColPyCallTarget", "ColPyCallEvidence");
         SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
         SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");
+        SetGridHeaders(ArchiveJavaClassesGrid, "ColArchiveJavaPath", "ColArchiveJavaClass", "ColArchiveJavaSuper", "ColArchiveJavaVersion", "ColArchiveJavaFields", "ColArchiveJavaMethods", "ColArchiveJavaSource");
+        ArchiveJavaClassesStatusText.Text = _currentAnalysisResult?.ArchiveClasses is { Count: > 0 } archiveClasses
+            ? string.Format(T("ArchiveJavaClassCount"), archiveClasses.Count)
+            : T("ArchiveJavaClassesEmpty");
     }
 
     private void SetGridHeaders(DataGrid grid, params string[] keys)
@@ -609,6 +614,8 @@ public partial class MainWindow : Window
         MachOStatusText.Text = T("MachOEmpty");
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
+        ArchiveJavaClassesGrid.ItemsSource = Array.Empty<ArchiveClassInfo>();
+        ArchiveJavaClassesStatusText.Text = T("ArchiveJavaClassesEmpty");
         ExportJsonReportButton.IsEnabled = false;
         ExportHtmlReportButton.IsEnabled = false;
         SourceAnalysisStatusText.Text = T("SourceReviewEmpty");
@@ -741,6 +748,11 @@ public partial class MainWindow : Window
                 : T("BinaryContentEmpty");
             SourceFindingsGrid.ItemsSource = result.SourceFindings;
             ArchiveEntriesGrid.ItemsSource = result.ArchiveEntries;
+            IReadOnlyList<ArchiveClassInfo> archiveClasses = result.ArchiveClasses ?? Array.Empty<ArchiveClassInfo>();
+            ArchiveJavaClassesGrid.ItemsSource = archiveClasses;
+            ArchiveJavaClassesStatusText.Text = archiveClasses.Count > 0
+                ? string.Format(T("ArchiveJavaClassCount"), archiveClasses.Count)
+                : T("ArchiveJavaClassesEmpty");
             SourceAnalysisStatusText.Text = string.Format(T("SourceFindingCount"), result.SourceFindings.Count);
             ArchiveAnalysisStatusText.Text = string.Format(T("ArchiveEntryCount"), result.ArchiveEntries.Count);
             ReportStatusText.Text = string.Format(T("ReportReady"), result.FileName);

@@ -27,7 +27,8 @@ public sealed record AnalysisResult(
     MachOMetadata? MachO = null,
     JavaClassMetadata? JavaClass = null,
     PythonBytecodeMetadata? PythonBytecode = null,
-    PythonCodeInspection? PythonCode = null);
+    PythonCodeInspection? PythonCode = null,
+    IReadOnlyList<ArchiveClassInfo>? ArchiveClasses = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -70,6 +71,15 @@ public sealed record ArchiveEntryInfo(
     bool IsDirectory,
     bool IsUnsafePath,
     bool IsSuspiciousCompression);
+
+public sealed record ArchiveClassInfo(
+    string EntryPath,
+    string ClassName,
+    string? SuperClassName,
+    string Version,
+    int FieldCount,
+    int MethodCount,
+    string? SourceFile);
 
 public sealed record ElfMetadata(
     string Class,
