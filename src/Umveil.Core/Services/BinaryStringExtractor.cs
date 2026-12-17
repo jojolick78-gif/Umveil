@@ -5,11 +5,6 @@ using Umveil.Core.Models;
 
 namespace Umveil.Core.Services;
 
-/// <summary>
-/// Extracts printable ASCII strings from binary files.
-/// Uses the optional Rust native engine when its DLL is available and falls back
-/// to a bounded managed implementation when it is not.
-/// </summary>
 internal static class BinaryStringExtractor
 {
     private const long MaximumScanBytes = 50L * 1024 * 1024 * 1024;
@@ -18,183 +13,172 @@ internal static class BinaryStringExtractor
     private const int MaximumResults = 2_000;
     private const int BufferSize = 128 * 1024;
     private static readonly Lazy<NativeFunctions?> Native = new(LoadNative);
+    private static readonly CancelDelegate NativeCancel = CheckNativeCancellation;
+    private static readonly ProgressDelegate NativeProgress = ReportNativeProgress;
 
-    public static BinaryStringScanInfo Extract(string path)
+    public static BinaryStringScanInfo Extract(string path, CancellationToken cancellationToken = default,
+        IProgress<AnalysisProgress>? progress = null)
     {
-        NativeFunctions? native = Native.Value;
-        if (native is not null)
+        cancellationToken.ThrowIfCancellationRequested();
+        var native=Native.Value;
+        if(native is not null)
         {
-            try
-            {
-                BinaryStringScanInfo? result = native.Extract(path, MaximumResults);
-                if (result is not null)
-                    return result;
+            try {
+                var result=native.Extract(path,MaximumResults,cancellationToken,progress);
+                if(result is not null) return result;
             }
-            catch
-            {
-                // A missing or faulty optional DLL must not prevent file inspection.
-            }
+            catch(OperationCanceledException){throw;}
+            catch { /* Use the managed implementation when the optional native engine is unavailable. */ }
         }
-
-        return ExtractManaged(path);
+        return ExtractManaged(path,cancellationToken,progress);
     }
 
-    private static BinaryStringScanInfo ExtractManaged(string path)
+    private static BinaryStringScanInfo ExtractManaged(string path,CancellationToken cancellationToken,
+        IProgress<AnalysisProgress>? progress)
     {
-        var strings = new List<BinaryStringInfo>();
-        using var stream = new FileStream(
-            path, FileMode.Open, FileAccess.Read, FileShare.Read,
-            BufferSize, FileOptions.SequentialScan);
+        var strings=new List<BinaryStringInfo>();
+        using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,
+            BufferSize,FileOptions.SequentialScan);
+        long limit=Math.Min(stream.Length,MaximumScanBytes),scanned=0,nextProgress=1024*1024;
+        byte[] buffer=new byte[BufferSize];
+        var ascii=new List<byte>(128); var wide=new List<char>(128);
+        long asciiOffset=0,wideOffset=0,pendingOffset=0;
+        byte? pendingLow=null;
+        bool asciiLong=false,wideLong=false,limitReached=false;
+        progress?.Report(new AnalysisProgress("ProgressStringScan",0,limit));
 
-        long limit = Math.Min(stream.Length, MaximumScanBytes);
-        byte[] buffer = new byte[BufferSize];
-        var current = new List<byte>(128);
-        long currentOffset = 0;
-        long scanned = 0;
-        bool overlong = false;
-        bool resultLimitReached = false;
-
-        while (scanned < limit && strings.Count < MaximumResults)
+        while(scanned<limit&&!limitReached)
         {
-            int requested = (int)Math.Min(buffer.Length, limit - scanned);
-            int read = stream.Read(buffer, 0, requested);
-            if (read == 0)
-                break;
+            cancellationToken.ThrowIfCancellationRequested();
+            int read=stream.Read(buffer,0,(int)Math.Min(buffer.Length,limit-scanned));
+            if(read==0)break;
 
-            int consumed = 0;
-            for (; consumed < read; consumed++)
+            for(int i=0;i<read&&!limitReached;i++)
             {
-                byte value = buffer[consumed];
-                bool printable = value is >= 0x20 and <= 0x7E;
-                if (printable)
+                byte b=buffer[i];
+                if(b is >=0x20 and <=0x7e)
                 {
-                    if (current.Count == 0 && !overlong)
-                        currentOffset = scanned + consumed;
-
-                    if (!overlong)
-                    {
-                        if (current.Count < MaximumStringLength)
-                            current.Add(value);
-                        else
-                        {
-                            current.Clear();
-                            overlong = true;
-                        }
-                    }
+                    if(ascii.Count==0&&!asciiLong)asciiOffset=scanned+i;
+                    if(!asciiLong){if(ascii.Count<MaximumStringLength)ascii.Add(b);else{ascii.Clear();asciiLong=true;}}
                 }
-                else
-                {
-                    AddCurrent();
-                    overlong = false;
-                }
-
-                if (resultLimitReached)
-                {
-                    consumed++;
-                    break;
-                }
+                else { FlushAscii(); asciiLong=false; }
             }
 
-            scanned += consumed;
-            if (resultLimitReached)
-                break;
+            if(!limitReached)
+            {
+                int pos=0;
+                if(pendingLow.HasValue)
+                {
+                    ConsumeWide(pendingLow.Value,buffer[0],pendingOffset);
+                    pendingLow=null; pos=1;
+                }
+                for(;pos+1<read&&!limitReached;)
+                {
+                    long absolute=scanned+pos;
+                    if((absolute&1)!=0){pos++;continue;}
+                    ConsumeWide(buffer[pos],buffer[pos+1],absolute);pos+=2;
+                }
+                if(!limitReached&&pos<read&&((scanned+pos)&1)==0)
+                {pendingLow=buffer[pos];pendingOffset=scanned+pos;}
+            }
+
+            scanned+=read;
+            if(scanned>=nextProgress||scanned==limit||limitReached)
+            {progress?.Report(new AnalysisProgress("ProgressStringScan",scanned,limit));nextProgress=scanned+1024*1024;}
         }
+        if(!limitReached){FlushAscii();FlushWide();}
+        strings.Sort((a,b)=>a.Offset.CompareTo(b.Offset));
+        return new BinaryStringScanInfo("C# managed fallback",scanned,
+            stream.Length>scanned||limitReached,strings);
 
-        if (!resultLimitReached && strings.Count < MaximumResults)
-            AddCurrent();
-
-        bool truncated = stream.Length > scanned || resultLimitReached;
-        return new BinaryStringScanInfo(
-            "C# managed fallback", scanned, truncated, strings);
-
-        void AddCurrent()
+        void FlushAscii()
         {
-            if (!overlong && current.Count >= MinimumStringLength)
+            if(!asciiLong&&ascii.Count>=MinimumStringLength)
             {
-                strings.Add(new BinaryStringInfo(
-                    currentOffset,
-                    "ASCII",
-                    Encoding.ASCII.GetString(CollectionsMarshal.AsSpan(current))));
-                if (strings.Count >= MaximumResults)
-                    resultLimitReached = true;
+                strings.Add(new BinaryStringInfo(asciiOffset,"ASCII",
+                    Encoding.ASCII.GetString(CollectionsMarshal.AsSpan(ascii))));
+                if(strings.Count>=MaximumResults)limitReached=true;
             }
-            current.Clear();
+            ascii.Clear();
+        }
+        void FlushWide()
+        {
+            if(!wideLong&&wide.Count>=MinimumStringLength)
+            {
+                strings.Add(new BinaryStringInfo(wideOffset,"UTF-16LE",new string(wide.ToArray())));
+                if(strings.Count>=MaximumResults)limitReached=true;
+            }
+            wide.Clear();
+        }
+        void ConsumeWide(byte low,byte high,long offset)
+        {
+            if(low is >=0x20 and <=0x7e&&high==0)
+            {
+                if(wide.Count==0&&!wideLong)wideOffset=offset;
+                if(!wideLong){if(wide.Count<MaximumStringLength)wide.Add((char)low);else{wide.Clear();wideLong=true;}}
+            }
+            else {FlushWide();wideLong=false;}
         }
     }
 
     private static NativeFunctions? LoadNative()
     {
-        if (!OperatingSystem.IsWindows())
-            return null;
-
-        string libraryPath = Path.Combine(AppContext.BaseDirectory, "umveil_native.dll");
-        if (!NativeLibrary.TryLoad(libraryPath, out IntPtr library))
-            return null;
-
-        try
-        {
-            var extract = Marshal.GetDelegateForFunctionPointer<ExtractDelegate>(
-                NativeLibrary.GetExport(library, "umveil_extract_ascii_strings"));
-            var free = Marshal.GetDelegateForFunctionPointer<FreeDelegate>(
-                NativeLibrary.GetExport(library, "umveil_free_string"));
-            return new NativeFunctions(library, extract, free);
-        }
-        catch
-        {
-            NativeLibrary.Free(library);
-            return null;
-        }
+        if(!OperatingSystem.IsWindows())return null;
+        string path=Path.Combine(AppContext.BaseDirectory,"umveil_native.dll");
+        if(!NativeLibrary.TryLoad(path,out IntPtr library))return null;
+        try{
+            var extract=Marshal.GetDelegateForFunctionPointer<ExtractDelegate>(
+                NativeLibrary.GetExport(library,"umveil_extract_ascii_strings_controlled"));
+            var free=Marshal.GetDelegateForFunctionPointer<FreeDelegate>(
+                NativeLibrary.GetExport(library,"umveil_free_string"));
+            return new NativeFunctions(library,extract,free);
+        }catch{NativeLibrary.Free(library);return null;}
     }
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate IntPtr ExtractDelegate(IntPtr pathUtf16, nuint pathLength, nuint maxResults);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void FreeDelegate(IntPtr value);
-
-    private sealed class NativeFunctions(IntPtr library, ExtractDelegate extract, FreeDelegate free)
+    private static byte CheckNativeCancellation(IntPtr data)
     {
-        // Retaining the module handle keeps the native entry points valid for the process lifetime.
-        private readonly IntPtr _library = library;
-
-        public BinaryStringScanInfo? Extract(string path, int maxResults)
+        try{return ((ScanState?)GCHandle.FromIntPtr(data).Target)?.Token.IsCancellationRequested==true?(byte)1:(byte)0;}
+        catch{return 1;}
+    }
+    private static void ReportNativeProgress(ulong done,ulong total,IntPtr data)
+    {
+        try{
+            var state=(ScanState?)GCHandle.FromIntPtr(data).Target;
+            state?.Progress?.Report(new AnalysisProgress("ProgressStringScan",checked((long)done),checked((long)total)));
+        }catch{/* Do not allow exceptions to cross the native ABI. */}
+    }
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate IntPtr ExtractDelegate(IntPtr path,nuint pathLength,nuint maxResults,
+        CancelDelegate cancel,ProgressDelegate progress,IntPtr data);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate byte CancelDelegate(IntPtr data);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ProgressDelegate(ulong done,ulong total,IntPtr data);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void FreeDelegate(IntPtr value);
+    private sealed record ScanState(CancellationToken Token,IProgress<AnalysisProgress>? Progress);
+    private sealed class NativeFunctions(IntPtr library,ExtractDelegate extract,FreeDelegate free)
+    {
+        private readonly IntPtr _library=library;
+        public BinaryStringScanInfo? Extract(string path,int max,CancellationToken token,IProgress<AnalysisProgress>? progress)
         {
-            IntPtr pathPointer = Marshal.StringToHGlobalUni(path);
-            IntPtr jsonPointer = IntPtr.Zero;
-            try
-            {
-                jsonPointer = extract(pathPointer, (nuint)path.Length, (nuint)maxResults);
-                if (jsonPointer == IntPtr.Zero)
-                    return null;
-
-                string? json = Marshal.PtrToStringUTF8(jsonPointer);
-                if (string.IsNullOrWhiteSpace(json))
-                    return null;
-
-                using JsonDocument document = JsonDocument.Parse(json);
-                JsonElement root = document.RootElement;
-                if (root.TryGetProperty("error", out _))
-                    return null;
-
-                long scannedBytes = root.GetProperty("scannedBytes").GetInt64();
-                bool truncated = root.GetProperty("truncated").GetBoolean();
-                var strings = new List<BinaryStringInfo>();
-                foreach (JsonElement item in root.GetProperty("strings").EnumerateArray())
-                {
-                    strings.Add(new BinaryStringInfo(
-                        item.GetProperty("offset").GetInt64(),
-                        item.GetProperty("encoding").GetString() ?? "ASCII",
-                        item.GetProperty("value").GetString() ?? string.Empty));
-                }
-
-                return new BinaryStringScanInfo("Rust native engine", scannedBytes, truncated, strings);
-            }
-            finally
-            {
-                if (jsonPointer != IntPtr.Zero)
-                    free(jsonPointer);
-                Marshal.FreeHGlobal(pathPointer);
-                GC.KeepAlive(_library);
+            IntPtr pathPtr=Marshal.StringToHGlobalUni(path),jsonPtr=IntPtr.Zero;
+            GCHandle handle=GCHandle.Alloc(new ScanState(token,progress));
+            try{
+                jsonPtr=extract(pathPtr,(nuint)path.Length,(nuint)max,NativeCancel,NativeProgress,GCHandle.ToIntPtr(handle));
+                if(jsonPtr==IntPtr.Zero)return null;
+                string? json=Marshal.PtrToStringUTF8(jsonPtr);
+                if(string.IsNullOrWhiteSpace(json))return null;
+                using var doc=JsonDocument.Parse(json);var root=doc.RootElement;
+                if(root.TryGetProperty("cancelled",out var cancelled)&&cancelled.ValueKind==JsonValueKind.True)
+                    throw new OperationCanceledException(token);
+                if(root.TryGetProperty("error",out _))return null;
+                var values=root.GetProperty("strings").EnumerateArray().Select(item=>
+                    new BinaryStringInfo(item.GetProperty("offset").GetInt64(),
+                        item.GetProperty("encoding").GetString()??"ASCII",
+                        item.GetProperty("value").GetString()??string.Empty)).ToArray();
+                return new BinaryStringScanInfo(root.GetProperty("engine").GetString()??"Rust native engine",
+                    root.GetProperty("scannedBytes").GetInt64(),root.GetProperty("truncated").GetBoolean(),values);
+            }finally{
+                if(jsonPtr!=IntPtr.Zero)free(jsonPtr);
+                handle.Free();Marshal.FreeHGlobal(pathPtr);
+                GC.KeepAlive(_library);GC.KeepAlive(NativeCancel);GC.KeepAlive(NativeProgress);
             }
         }
     }
