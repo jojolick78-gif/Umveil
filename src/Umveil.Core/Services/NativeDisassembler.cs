@@ -635,9 +635,13 @@ public sealed class NativeDisassembler
         const int UnwindFlagExceptionHandler = 0x01;
         const int UnwindFlagTerminationHandler = 0x02;
         const int UnwindFlagChainInfo = 0x04;
-        bool hasHandler = (flags & (UnwindFlagExceptionHandler | UnwindFlagTerminationHandler)) != 0;
+        int handlerFlags = flags & (UnwindFlagExceptionHandler | UnwindFlagTerminationHandler);
+        bool hasHandler = handlerFlags != 0;
         bool hasChain = (flags & UnwindFlagChainInfo) != 0;
-        if (hasChain && hasHandler)
+        // EHANDLER and UHANDLER are mutually exclusive, as is CHAININFO
+        // with either handler flag.
+        if (handlerFlags == (UnwindFlagExceptionHandler | UnwindFlagTerminationHandler) ||
+            (hasChain && hasHandler))
             return false;
 
         byte prologSize = image[headerOffset + 1];

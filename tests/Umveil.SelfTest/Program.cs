@@ -232,6 +232,28 @@ internal static class Program
                     !invalidUnwindHeaderListing.Contains("x64 runtime function RVA 0x00001040", StringComparison.Ordinal),
                 "A runtime function with an unsupported UNWIND_INFO version was accepted.");
 
+            string incompatibleUnwindFlagsPath = Path.Combine(tempDirectory, "runtime-function-incompatible-unwind-flags.exe");
+            byte[] incompatibleUnwindFlagsImage = BuildNativePeRuntimeFunctionSample();
+            incompatibleUnwindFlagsImage[0x320] = (byte)(1 | (1 << 3) | (2 << 3)); // version 1 + EHANDLER + UHANDLER (mutually exclusive)
+            await File.WriteAllBytesAsync(incompatibleUnwindFlagsPath, incompatibleUnwindFlagsImage);
+            var incompatibleUnwindFlagsResult = await analyzer.AnalyzeAsync(incompatibleUnwindFlagsPath);
+            string incompatibleUnwindFlagsListing = await new NativeDisassembler().DisassembleAsync(
+                incompatibleUnwindFlagsPath, incompatibleUnwindFlagsResult);
+            Require(incompatibleUnwindFlagsListing.Contains("x64 exception directory: 1 bounded RUNTIME_FUNCTION", StringComparison.Ordinal) &&
+                    !incompatibleUnwindFlagsListing.Contains("x64 runtime function RVA 0x00001040", StringComparison.Ordinal),
+                "A runtime function with mutually exclusive EHANDLER and UHANDLER flags was accepted.");
+
+            string malformedExceptionDirectoryPath = Path.Combine(tempDirectory, "runtime-function-directory-out-of-range.exe");
+            byte[] malformedExceptionDirectoryImage = BuildNativePeRuntimeFunctionSample();
+            WriteUInt32(malformedExceptionDirectoryImage, 0x98 + 112 + 3 * 8 + 4, 0x100000);
+            await File.WriteAllBytesAsync(malformedExceptionDirectoryPath, malformedExceptionDirectoryImage);
+            var malformedExceptionDirectoryResult = await analyzer.AnalyzeAsync(malformedExceptionDirectoryPath);
+            string malformedExceptionDirectoryListing = await new NativeDisassembler().DisassembleAsync(
+                malformedExceptionDirectoryPath, malformedExceptionDirectoryResult);
+            Require(malformedExceptionDirectoryListing.Contains("exception directory does not map to a complete file-backed PE section", StringComparison.Ordinal) &&
+                    !malformedExceptionDirectoryListing.Contains("x64 runtime function RVA 0x00001040", StringComparison.Ordinal),
+                "An out-of-range x64 exception directory was accepted.");
+
             string outOfVirtualRangePath = Path.Combine(tempDirectory, "runtime-function-outside-virtual-section.exe");
             byte[] outOfVirtualRangeImage = BuildNativePeRuntimeFunctionSample();
             WriteUInt32(outOfVirtualRangeImage, 0x300 + 4, 0x1101); // outside .text VirtualSize, though still raw-backed
