@@ -27,6 +27,26 @@ internal static class Program
                 Require(result.BinaryStrings.Engine == "Rust native engine",
                     "The native DLL was deployed but the Rust scanner was not used.");
 
+            // Verify that the scanner continues beyond the former 64 MiB ceiling.
+            string largePath = Path.Combine(tempDirectory, "large-native-sample.exe");
+            const long markerOffset = 64L * 1024 * 1024 + 4096;
+            await using (var largeStream = new FileStream(
+                largePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                await largeStream.WriteAsync(BuildNativePeSample());
+                largeStream.SetLength(markerOffset + 64);
+                largeStream.Position = markerOffset;
+                await largeStream.WriteAsync(System.Text.Encoding.ASCII.GetBytes("UMVEIL_LARGE_FILE_SCAN_MARKER"));
+            }
+
+            var largeResult = await analyzer.AnalyzeAsync(largePath);
+            Require(largeResult.BinaryStrings is not null &&
+                    largeResult.BinaryStrings.ScannedBytes > 64L * 1024 * 1024,
+                "Binary string scanning stopped at the former 64 MiB limit.");
+            Require(largeResult.BinaryStrings!.Strings.Any(item =>
+                    item.Value == "UMVEIL_LARGE_FILE_SCAN_MARKER" && item.Offset == markerOffset),
+                "A printable string located beyond 64 MiB was not extracted.");
+
             Require(result.DetectedFormat == "Windows Portable Executable (PE)",
                 "Valid PE image was not identified.");
             Require(result.IsManaged == false,

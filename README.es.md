@@ -22,7 +22,7 @@ Reúne inspección segura de archivos, identificación de formatos, análisis de
 - [x] Desensamblado nativo limitado x86/x64 de Windows PE para el punto de entrada y funciones exportadas, con indicios de referencias a llamadas. No es un grafo de flujo de control completo.
 - [x] Análisis ELF32/ELF64 de solo lectura: orden de bytes, ABI, arquitectura, tipo de archivo, punto de entrada, secciones y cabeceras de programa.
 - [x] Comprobaciones ELF para secciones/segmentos W+X, solicitudes de pila ejecutable y rangos fuera del archivo.
-- [x] Extracción limitada de cadenas ASCII incrustadas en PE/ELF mediante un módulo nativo Rust multihilo, con alternativa en C# si falta la DLL (límite de 64 MiB y 2.000 resultados).
+- [x] Extracción limitada de cadenas ASCII incrustadas en PE/ELF mediante un módulo nativo Rust multihilo, con alternativa en C# si falta la DLL (límite de 64 MiB y 2.000 resultados) Límite: 50 GiB por archivo (lectura en flujo en bloques de 8 MiB con Rust; C# usa un búfer de 128 KiB) y hasta 2.000 resultados. Los archivos de más de 50 GiB se analizan parcialmente y se marcan como truncados.
 - [x] Detección de cabecera CLR y descompilación a C# de ensamblados .NET administrados mediante ILSpy.
 - [x] Revisión heurística para C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL y scripts shell. Los resultados incluyen ID de regla, gravedad, línea, evidencia, confianza y recomendación.
 - [x] Listado de entradas ZIP/JAR/APK sin extraerlas; avisos sobre path traversal y compresión inusualmente alta.

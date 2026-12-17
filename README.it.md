@@ -22,7 +22,7 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 - [x] Disassemblaggio nativo limitato x86/x64 dei file Windows PE per il punto di ingresso e le funzioni esportate, con indizi sui riferimenti alle chiamate. Non è un grafo completo del flusso di controllo.
 - [x] Analisi ELF32/ELF64 in sola lettura: ordine dei byte, ABI, architettura, tipo di file, punto di ingresso, sezioni e intestazioni dei programmi.
 - [x] Controlli ELF per sezioni/segmenti W+X, richieste di stack eseguibile e intervalli oltre la fine del file.
-- [x] Estrazione limitata di stringhe ASCII incorporate nei file PE/ELF tramite un modulo nativo Rust multithread, con fallback C# se la DLL non è disponibile (limite di 64 MiB e 2.000 risultati).
+- [x] Estrazione limitata di stringhe ASCII incorporate nei file PE/ELF tramite un modulo nativo Rust multithread, con fallback C# se la DLL non è disponibile (limite di 64 MiB e 2.000 risultati) Limite: 50 GiB per file (lettura in streaming in blocchi da 8 MiB con Rust; C# usa un buffer da 128 KiB), fino a 2.000 risultati. I file oltre 50 GiB vengono analizzati parzialmente e contrassegnati come troncati.
 - [x] Rilevamento dell'intestazione CLR e decompilazione in C# degli assembly .NET gestiti tramite ILSpy.
 - [x] Revisione euristica del codice sorgente per C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL e script shell. I risultati includono ID della regola, gravità, riga, estratto di prova, livello di affidabilità e raccomandazione.
 - [x] Elenco delle voci ZIP/JAR/APK senza estrazione, con avvisi per path traversal e rapporti di compressione insoliti.
