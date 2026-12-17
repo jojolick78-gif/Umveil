@@ -35,6 +35,14 @@ public sealed class NativeDisassembler
 
     private sealed record Target(string Name, uint Rva);
 
+    private sealed record DecodedNativeInstruction(
+        ulong Ip,
+        int Offset,
+        int Length,
+        string Text,
+        FlowControl FlowControl,
+        ulong? DirectBranchTarget);
+
     public Task<string> DisassembleAsync(
         string path,
         AnalysisResult analysis,
@@ -218,6 +226,7 @@ public sealed class NativeDisassembler
             builder.AppendLine($"RVA 0x{target.Rva:X8}  |  VA 0x{ip:X}");
             builder.AppendLine("ADDRESS           BYTES                 INSTRUCTION");
 
+            var decodedInstructions = new List<DecodedNativeInstruction>(MaximumInstructionsPerTarget);
             var reader = new ByteArrayCodeReader(code);
             var decoder = Iced.Intel.Decoder.Create(pe.Bitness, reader);
             decoder.IP = ip;
@@ -311,11 +320,19 @@ public sealed class NativeDisassembler
                     }
                 }
 
+                string renderedInstruction = output.ToStringAndReset();
+                ulong? directBranchTarget = hasDirectRelativeTarget
+                    ? instruction.NearBranchTarget
+                    : null;
+                decodedInstructions.Add(new DecodedNativeInstruction(
+                    instructionIp, byteOffset, instruction.Length, renderedInstruction,
+                    instruction.FlowControl, directBranchTarget));
+
                 builder.Append(instructionIp.ToString("X16"));
                 builder.Append("  ");
                 builder.Append(bytes.PadRight(20));
                 builder.Append("  ");
-                builder.AppendLine(output.ToStringAndReset());
+                builder.AppendLine(renderedInstruction);
                 instructionCount++;
             }
 
@@ -323,9 +340,14 @@ public sealed class NativeDisassembler
                 builder.AppendLine($"... instruction limit reached ({MaximumInstructionsPerTarget}).");
 
             if (instructionCount > 0)
+            {
                 decodedTargets++;
+                AppendControlFlowBlocks(builder, target.Name, decodedInstructions);
+            }
             else
+            {
                 builder.AppendLine("(No instructions decoded.)");
+            }
 
             builder.AppendLine();
         }
@@ -364,6 +386,108 @@ public sealed class NativeDisassembler
             builder.AppendLine($"... branch-reference limit reached ({MaximumCallReferences}).");
 
         return builder.ToString();
+    }
+
+    private static void AppendControlFlowBlocks(
+        StringBuilder builder,
+        string targetName,
+        IReadOnlyList<DecodedNativeInstruction> instructions)
+    {
+        builder.AppendLine($"CONTROL FLOW BLOCKS [{targetName}]");
+        builder.AppendLine("Block range (end exclusive)                 | Terminator / last instruction | Successors");
+        builder.AppendLine("NOTE: Blocks are derived only from this bounded linear-sweep slice; post-terminator bytes may be unreachable or data.");
+
+        if (instructions.Count == 0)
+        {
+            builder.AppendLine("(No decoded instructions.)");
+            return;
+        }
+
+        var instructionIps = instructions.Select(item => item.Ip).ToHashSet();
+        var leaders = new SortedSet<ulong> { instructions[0].Ip };
+
+        foreach (DecodedNativeInstruction instruction in instructions)
+        {
+            bool isConditional = instruction.FlowControl == FlowControl.ConditionalBranch;
+            bool isUnconditional = instruction.FlowControl == FlowControl.UnconditionalBranch;
+            bool isIndirectBranch = instruction.FlowControl == FlowControl.IndirectBranch;
+            bool isReturn = instruction.FlowControl is FlowControl.Return or FlowControl.Exception;
+
+            if ((isConditional || isUnconditional) &&
+                instruction.DirectBranchTarget is ulong branchTarget &&
+                instructionIps.Contains(branchTarget))
+            {
+                leaders.Add(branchTarget);
+            }
+
+            if (isConditional || isUnconditional || isIndirectBranch || isReturn)
+            {
+                ulong fallThrough = instruction.Ip + (uint)instruction.Length;
+                if (instructionIps.Contains(fallThrough))
+                    leaders.Add(fallThrough);
+            }
+        }
+
+        ulong[] leaderArray = leaders.ToArray();
+        var blockIndexByIp = leaderArray
+            .Select((ip, index) => (ip, index))
+            .ToDictionary(item => item.ip, item => item.index);
+        int instructionCursor = 0;
+
+        for (int blockIndex = 0; blockIndex < leaderArray.Length; blockIndex++)
+        {
+            ulong startIp = leaderArray[blockIndex];
+            ulong endIp = blockIndex + 1 < leaderArray.Length
+                ? leaderArray[blockIndex + 1]
+                : instructions[^1].Ip + (uint)instructions[^1].Length;
+
+            DecodedNativeInstruction? last = null;
+            while (instructionCursor < instructions.Count && instructions[instructionCursor].Ip < endIp)
+                last = instructions[instructionCursor++];
+
+            if (last is null)
+                continue;
+
+            var successors = new SortedSet<int>();
+            var externalTargets = new List<string>();
+
+            bool conditional = last.FlowControl == FlowControl.ConditionalBranch;
+            bool unconditional = last.FlowControl == FlowControl.UnconditionalBranch;
+            bool indirect = last.FlowControl == FlowControl.IndirectBranch;
+            bool terminal = last.FlowControl is FlowControl.Return or FlowControl.Exception;
+
+            if (conditional || unconditional)
+            {
+                if (last.DirectBranchTarget is ulong branchTarget)
+                {
+                    if (blockIndexByIp.TryGetValue(branchTarget, out int targetBlock))
+                        successors.Add(targetBlock);
+                    else
+                        externalTargets.Add($"VA 0x{branchTarget:X} (outside this decoded slice or not an instruction boundary)");
+                }
+            }
+            else if (indirect)
+            {
+                externalTargets.Add("indirect branch target");
+            }
+
+            if (conditional || (!unconditional && !indirect && !terminal))
+            {
+                ulong fallThrough = last.Ip + (uint)last.Length;
+                if (blockIndexByIp.TryGetValue(fallThrough, out int nextBlock))
+                    successors.Add(nextBlock);
+            }
+
+            var successorLabels = successors.Select(index => $"B{index}").ToList();
+            successorLabels.AddRange(externalTargets);
+            string successorText = successorLabels.Count == 0
+                ? "(none)"
+                : string.Join(", ", successorLabels);
+
+            string endLabel = endIp.ToString("X16");
+            builder.AppendLine(
+                $"B{blockIndex} 0x{startIp:X16}..0x{endLabel} | {last.Text} | {successorText}");
+        }
     }
 
     private static void AddTarget(List<Target> targets, HashSet<uint> seen, Target target)

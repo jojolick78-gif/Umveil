@@ -188,6 +188,12 @@ internal static class Program
                     !callReferenceSection.Contains("RVA 0x00001014", StringComparison.Ordinal) &&
                     branchReferenceSection.Contains("RVA 0x00001014", StringComparison.Ordinal),
                 "Native direct calls and conditional branch targets were not classified separately.");
+            Require(nativeListing.Contains("CONTROL FLOW BLOCKS [PE entry point]", StringComparison.Ordinal) &&
+                    nativeListing.Contains("| B1, B3", StringComparison.Ordinal),
+                "Native control-flow recovery did not emit the expected conditional branch and fall-through successor edges.");
+            Require(nativeListing.Contains("CONTROL FLOW BLOCKS [PE entry point]", StringComparison.Ordinal) &&
+                    nativeListing.Contains("| B1, B3", StringComparison.Ordinal),
+                "Native control-flow recovery did not emit the expected conditional branch and fall-through successor edges.");
 
             string rwxPath = Path.Combine(tempDirectory, "rwx-section.exe");
             byte[] rwxImage = BuildNativePeCodeSample();
