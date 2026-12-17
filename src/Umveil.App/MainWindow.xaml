@@ -876,6 +876,7 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColPyBlockStart}" Binding="{Binding StartOffset}" Width="80" />
                                                 <DataGridTextColumn Header="{DynamicResource ColPyBlockEnd}" Binding="{Binding EndOffset}" Width="80" />
                                                 <DataGridTextColumn Header="{DynamicResource ColPyBlockTerminator}" Binding="{Binding Terminator}" Width="1.3*" />
+                                                <DataGridCheckBoxColumn Header="{DynamicResource ColPyBlockReachable}" Binding="{Binding IsReachable}" IsReadOnly="True" Width="95" />
                                                 <DataGridTextColumn Header="{DynamicResource ColPyBlockSuccessors}" Binding="{Binding Successors}" Width="1.2*" />
                                             </DataGrid.Columns>
                                         </DataGrid>

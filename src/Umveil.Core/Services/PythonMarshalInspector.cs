@@ -446,6 +446,10 @@ public static class PythonMarshalInspector
 
         int[] starts = leaders.ToArray();
         var blocks = new List<PythonBasicBlockInfo>(starts.Length);
+        var blockEdges = new List<int[]>(starts.Length);
+        var blockIndexByOffset = starts
+            .Select((offset, index) => (offset, index))
+            .ToDictionary(item => item.offset, item => item.index);
         for (int blockIndex = 0; blockIndex < starts.Length; blockIndex++)
         {
             int start = starts[blockIndex];
@@ -454,7 +458,10 @@ public static class PythonMarshalInspector
                 .Where(item => item.Offset >= start && item.Offset < nextStart)
                 .ToArray();
             if (blockInstructions.Length == 0)
+            {
+                blockEdges.Add(Array.Empty<int>());
                 continue;
+            }
 
             PythonInstructionInfo last = blockInstructions[^1];
             var successors = new SortedSet<int>();
@@ -479,6 +486,19 @@ public static class PythonMarshalInspector
                     exceptionalTargets.Add(handler.TargetOffset);
             }
 
+            var graphSuccessors = new SortedSet<int>();
+            foreach (int successorOffset in successors)
+            {
+                if (blockIndexByOffset.TryGetValue(successorOffset, out int successorIndex))
+                    graphSuccessors.Add(successorIndex);
+            }
+            foreach (int exceptionalOffset in exceptionalTargets)
+            {
+                if (blockIndexByOffset.TryGetValue(exceptionalOffset, out int successorIndex))
+                    graphSuccessors.Add(successorIndex);
+            }
+            blockEdges.Add(graphSuccessors.ToArray());
+
             string successorText = string.Join(", ", successors);
             if (exceptionalTargets.Count > 0)
             {
@@ -495,8 +515,41 @@ public static class PythonMarshalInspector
                 successorText));
         }
 
-        if (instructions[^1].Offset + 2 < codeLength)
-            notes.Add($"The bytecode view for {codeObjectName} was truncated before the end of its code array; the final basic block may have incomplete successors.");
+        bool hasCompleteInstructionView = instructions[^1].Offset + 2 == codeLength;
+        if (!hasCompleteInstructionView)
+        {
+            notes.Add($"The bytecode view for {codeObjectName} was truncated before the end of its code array; reachability is unknown because successor edges may be missing.");
+            return blocks.Select(block => block with { IsReachable = null }).ToArray();
+        }
+
+        var reachableBlocks = new bool[blocks.Count];
+        if (blocks.Count > 0)
+        {
+            var pendingBlocks = new Queue<int>();
+            reachableBlocks[0] = true;
+            pendingBlocks.Enqueue(0);
+            while (pendingBlocks.Count > 0)
+            {
+                int currentBlock = pendingBlocks.Dequeue();
+                foreach (int successor in blockEdges[currentBlock])
+                {
+                    if ((uint)successor >= (uint)reachableBlocks.Length || reachableBlocks[successor])
+                        continue;
+                    reachableBlocks[successor] = true;
+                    pendingBlocks.Enqueue(successor);
+                }
+            }
+        }
+
+        for (int index = 0; index < blocks.Count; index++)
+            blocks[index] = blocks[index] with { IsReachable = reachableBlocks[index] };
+
+        int unreachableBlockCount = reachableBlocks.Count(isReachable => !isReachable);
+        if (unreachableBlockCount > 0)
+        {
+            notes.Add(
+                $"Code object {codeObjectName}: {unreachableBlockCount} basic block(s) are unreachable from bytecode offset 0 in the modeled CFG; conservative exception edges are included.");
+        }
 
         return blocks;
     }

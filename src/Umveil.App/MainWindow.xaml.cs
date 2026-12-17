@@ -213,7 +213,7 @@ public partial class MainWindow : Window
         SetGridHeaders(PythonCodeObjectsGrid, "ColPyCodeName", "ColPyCodeFile", "ColPyCodeLine", "ColPyCodeArgs", "ColPyCodeBytes", "ColPyCodeInstructions");
         SetGridHeaders(PythonPseudocodeGrid, "ColPyCodeName", "ColPyPseudoCode");
         SetGridHeaders(PythonInstructionsGrid, "ColPyInstructionCode", "ColPyInstructionOffset", "ColPyInstructionOpcode", "ColPyInstructionArgument", "ColPyInstructionOperand");
-        SetGridHeaders(PythonBasicBlocksGrid, "ColPyBlockCode", "ColPyBlockIndex", "ColPyBlockStart", "ColPyBlockEnd", "ColPyBlockTerminator", "ColPyBlockSuccessors");
+        SetGridHeaders(PythonBasicBlocksGrid, "ColPyBlockCode", "ColPyBlockIndex", "ColPyBlockStart", "ColPyBlockEnd", "ColPyBlockTerminator", "ColPyBlockReachable", "ColPyBlockSuccessors");
         SetGridHeaders(PythonCallSitesGrid, "ColPyCallCode", "ColPyCallOffset", "ColPyCallOpcode", "ColPyCallTarget", "ColPyCallEvidence");
         SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
         SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");

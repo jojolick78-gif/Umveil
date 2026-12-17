@@ -832,8 +832,22 @@ internal static class Program
                     controlFlow.BasicBlocks.Single(block => block.StartOffset == 10).Successors == "16" &&
                     controlFlow.BasicBlocks.Single(block => block.StartOffset == 14).Successors == "16" &&
                     controlFlow.BasicBlocks.Single(block => block.StartOffset == 16).Successors.Length == 0 &&
-                    controlFlow.BasicBlocks.Single(block => block.StartOffset == 18).Terminator == "RETURN_VALUE",
-                "Python basic-block leaders or successor edges were not constructed correctly.");
+                    controlFlow.BasicBlocks.Single(block => block.StartOffset == 18).Terminator == "RETURN_VALUE" &&
+                    controlFlow.BasicBlocks.All(block => block.IsReachable == true),
+                "Python basic-block leaders, successor edges or exception-aware reachability were not constructed correctly.");
+
+            string deadPythonFlowPath = Path.Combine(tempDirectory, "dead-python-flow.pyc");
+            byte[] deadPythonFlowBytes = BuildPycControlFlowSample(includeUnreachableBlock: true);
+            await File.WriteAllBytesAsync(deadPythonFlowPath, deadPythonFlowBytes);
+            var deadPythonFlowResult = await analyzer.AnalyzeAsync(deadPythonFlowPath);
+            PythonCodeInspection deadPythonFlow = deadPythonFlowResult.PythonCode ??
+                throw new InvalidOperationException("The CPython unreachable-block fixture was not decoded.");
+            Require(deadPythonFlow.BasicBlocks.Count == 2 &&
+                    deadPythonFlow.BasicBlocks[0].IsReachable == true &&
+                    deadPythonFlow.BasicBlocks[1].IsReachable == false &&
+                    deadPythonFlow.Notes.Any(note =>
+                        note.Contains("1 basic block(s) are unreachable", StringComparison.Ordinal)),
+                "CPython bytecode after RETURN_VALUE was not marked unreachable.");
             Require(controlFlow.CallSites.Count == 1 &&
                     controlFlow.CallSites[0].Opcode == "CALL" &&
                     controlFlow.CallSites[0].TargetHint.Contains("print", StringComparison.Ordinal) &&
@@ -857,6 +871,9 @@ internal static class Program
                     flowHtml.Contains("<h2>Python call-site hints</h2>", StringComparison.Ordinal) &&
                     flowHtml.Contains("POP_JUMP_FORWARD_IF_FALSE", StringComparison.Ordinal),
                 "HTML report did not include Python control-flow blocks and call-site hints.");
+            Require(flowHtml.Contains("<th>Reachable</th>", StringComparison.Ordinal) &&
+                    flowHtml.Contains("Reachable", StringComparison.Ordinal),
+                "HTML report did not include Python block reachability.");
 
 
 
@@ -869,7 +886,7 @@ internal static class Program
             Console.WriteLine("PASS: PEP 552 Python .pyc magic, flags, timestamp/hash metadata and root marshal tag.");
             Console.WriteLine("PASS: Invalid and truncated Python bytecode headers are rejected without unmarshalling.");
             Console.WriteLine("PASS: CPython 3.11 marshal code-object metadata and base bytecode disassembly.");
-            Console.WriteLine("PASS: CPython 3.11 basic blocks, branch successors, exception tables and low-confidence call-site hints.");
+            Console.WriteLine("PASS: CPython 3.11 basic blocks, branch successors, exception-aware reachability and low-confidence call-site hints.");
             Console.WriteLine("PASS: Bounded Python-like pseudocode for supported CPython 3.11 wordcode patterns.");
             Console.WriteLine("PASS: Malformed marshal payloads are rejected without losing valid PEP 552 header data.");
             string machOHtml = new ReportExporter().CreateHtml(machO64Result);
@@ -1607,7 +1624,7 @@ internal static class Program
         return bytes;
     }
 
-    private static byte[] BuildPycControlFlowSample(bool malformedExceptionTable = false)
+    private static byte[] BuildPycControlFlowSample(bool malformedExceptionTable = false, bool includeUnreachableBlock = false)
     {
         var bytes = new List<byte>();
         void U1(byte value) => bytes.Add(value);
@@ -1638,8 +1655,10 @@ internal static class Program
 
         U1(0xE3); // TYPE_CODE | FLAG_REF
         I4(0); I4(0); I4(0); I4(2); I4(0);
-        MarshalBytes([151, 0, 116, 1, 166, 0, 171, 0, 114, 2, 100, 0, 110, 1, 100, 0, 83, 0,
-            35, 0, 1, 0, 89, 0, 100, 0, 83, 0]);
+        MarshalBytes(includeUnreachableBlock
+            ? [151, 0, 83, 0, 100, 0, 83, 0] // RESUME; RETURN_VALUE; LOAD_CONST; RETURN_VALUE
+            : [151, 0, 116, 1, 166, 0, 171, 0, 114, 2, 100, 0, 110, 1, 100, 0, 83, 0,
+                35, 0, 1, 0, 89, 0, 100, 0, 83, 0]);
         U1((byte)'('); I4(1); // co_consts
         U1((byte)'i'); I4(42);
         U1((byte)')'); U1(1); // co_names
@@ -1651,9 +1670,11 @@ internal static class Program
         ShortAscii("module");
         I4(1);
         MarshalBytes([]); // co_linetable
-        MarshalBytes(malformedExceptionTable
-            ? [0x01, 0x04, 0x09, 0x00]
-            : [0x81, 0x04, 0x09, 0x03]); // protect [2, 10), jump to handler 18; depth=1, push_lasti=true
+        MarshalBytes(includeUnreachableBlock
+            ? []
+            : malformedExceptionTable
+                ? [0x01, 0x04, 0x09, 0x00]
+                : [0x81, 0x04, 0x09, 0x03]); // protect [2, 10), jump to handler 18; depth=1, push_lasti=true
         return bytes.ToArray();
     }
 

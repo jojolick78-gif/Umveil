@@ -260,9 +260,17 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td><code>{E(item.QualifiedName)}</code></td><td><pre>{E(item.PseudoCode)}</pre></td></tr>");
             html.AppendLine("</tbody></table>");
 
-            html.AppendLine("<h2>Python control-flow blocks</h2><table><thead><tr><th>Code object</th><th>Block</th><th>Start</th><th>End</th><th>Terminator</th><th>Successors</th></tr></thead><tbody>");
+            html.AppendLine("<h2>Python control-flow blocks</h2><table><thead><tr><th>Code object</th><th>Block</th><th>Start</th><th>End</th><th>Terminator</th><th>Reachable</th><th>Successors</th></tr></thead><tbody>");
             foreach (PythonBasicBlockInfo item in pythonCode.BasicBlocks)
-                html.AppendLine($"<tr><td>{E(item.CodeObjectName)}</td><td>{item.BlockIndex}</td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td><code>{E(item.Terminator)}</code></td><td>{E(item.Successors)}</td></tr>");
+            {
+                string reachability = item.IsReachable switch
+                {
+                    true => "Reachable",
+                    false => "Unreachable",
+                    null => "Unknown"
+                };
+                html.AppendLine($"<tr><td>{E(item.CodeObjectName)}</td><td>{item.BlockIndex}</td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td><code>{E(item.Terminator)}</code></td><td>{reachability}</td><td>{E(item.Successors)}</td></tr>");
+            }
             html.AppendLine("</tbody></table>");
 
             html.AppendLine("<h2>Python exception handlers (CPython 3.11)</h2><table><thead><tr><th>Code object</th><th>Start (inclusive)</th><th>End (exclusive)</th><th>Handler target</th><th>Stack depth</th><th>Push lasti</th></tr></thead><tbody>");

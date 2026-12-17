@@ -362,7 +362,8 @@ public sealed record PythonBasicBlockInfo(
     int StartOffset,
     int EndOffset,
     string Terminator,
-    string Successors);
+    string Successors,
+    bool? IsReachable = null);
 
 public sealed record PythonExceptionHandlerInfo(
     string CodeObjectName,
