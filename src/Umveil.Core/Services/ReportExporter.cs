@@ -207,6 +207,23 @@ public sealed class ReportExporter
             html.AppendLine("</ul>");
         }
 
+        if (result.PythonCode is { } pythonCode)
+        {
+            html.AppendLine("<h2>Python code objects</h2><table><thead><tr><th>Parent</th><th>Name</th><th>Qualified name</th><th>File</th><th>First line</th><th>Arguments</th><th>Stack</th><th>Code bytes</th><th>Constants</th><th>Names</th><th>Locals</th><th>Instructions</th></tr></thead><tbody>");
+            foreach (PythonCodeObjectInfo item in pythonCode.CodeObjects)
+                html.AppendLine($"<tr><td>{E(item.ParentName)}</td><td><code>{E(item.Name)}</code></td><td>{E(item.QualifiedName)}</td><td>{E(item.FileName)}</td><td>{item.FirstLine}</td><td>{item.ArgCount} / {item.PosOnlyArgCount} / {item.KwOnlyArgCount}</td><td>{item.StackSize}</td><td>{item.CodeBytes}</td><td>{item.ConstantCount}</td><td>{item.NameCount}</td><td>{item.LocalNameCount}</td><td>{item.Instructions.Count}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Python instructions</h2><table><thead><tr><th>Code object</th><th>Offset</th><th>Opcode</th><th>Argument</th><th>Resolved operand</th></tr></thead><tbody>");
+            foreach (PythonInstructionInfo item in pythonCode.Instructions)
+                html.AppendLine($"<tr><td>{E(item.CodeObjectName)}</td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{item.Argument?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—"}</td><td><code>{E(item.Operand)}</code></td></tr>");
+            html.AppendLine("</tbody></table>");
+            html.AppendLine("<h2>Python marshal inspection notes</h2><ul>");
+            foreach (string note in pythonCode.Notes)
+                html.AppendLine($"<li>{E(note)}</li>");
+            html.AppendLine("</ul>");
+        }
+
         html.AppendLine("<h2>PE imports</h2><table><thead><tr><th>Library</th><th>Function</th><th>Resolution</th><th>IAT RVA</th></tr></thead><tbody>");
         foreach (PeImportInfo item in result.Imports)
             html.AppendLine($"<tr><td>{E(item.Library)}</td><td>{E(item.Function)}</td><td>{E(item.Resolution)}</td><td>0x{item.IatRva:X8}</td></tr>");

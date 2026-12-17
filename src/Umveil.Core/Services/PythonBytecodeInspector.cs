@@ -71,9 +71,9 @@ public static class PythonBytecodeInspector
 
             var notes = new List<string>
             {
-                "Only the 16-byte PEP 552 header and the root marshal type marker were inspected.",
-                "The marshal payload was not deserialized, verified or executed. Code-object layouts are Python-version-specific.",
-                "This is not Python bytecode disassembly or source decompilation."
+                "The 16-byte PEP 552 header and root marshal type marker were inspected before any deeper parsing.",
+                "The marshal payload is never passed to a Python runtime or standard marshal loader; a separate bounded reader handles only explicitly supported code-object layouts.",
+                "Code-object metadata and the CPython 3.11 base wordcode view are not source decompilation or bytecode verification."
             };
 
             if (rootTag == (MarshalCodeObject | MarshalFlagReference))

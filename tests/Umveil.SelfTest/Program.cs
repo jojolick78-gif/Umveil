@@ -440,6 +440,42 @@ internal static class Program
                     pythonHtml.Contains("marshal payload", StringComparison.Ordinal),
                 "HTML report did not include Python bytecode header metadata and safety notes.");
 
+            string detailedPycPath = Path.Combine(tempDirectory, "sample-python-311.pyc");
+            byte[] detailedPyc = BuildPycMarshalSample();
+            await File.WriteAllBytesAsync(detailedPycPath, detailedPyc);
+            var detailedPycResult = await analyzer.AnalyzeAsync(detailedPycPath);
+            PythonCodeInspection pythonCode = detailedPycResult.PythonCode ??
+                throw new InvalidOperationException("The CPython 3.11 marshal code object was not decoded.");
+            Require(pythonCode.RootName == "module" &&
+                    pythonCode.RootQualifiedName == "module" &&
+                    pythonCode.RootFileName == "sample.py" &&
+                    pythonCode.RootFirstLine == 1 &&
+                    pythonCode.CodeObjects.Count == 1 &&
+                    pythonCode.CodeObjects[0].CodeBytes == 6 &&
+                    pythonCode.Instructions.Count == 3,
+                "CPython 3.11 code-object metadata or instruction boundaries were not decoded.");
+            Require(pythonCode.Instructions[0].Opcode == "RESUME" &&
+                    pythonCode.Instructions[1].Opcode == "LOAD_CONST" &&
+                    pythonCode.Instructions[1].Operand == "42" &&
+                    pythonCode.Instructions[2].Opcode == "RETURN_VALUE",
+                "CPython 3.11 bytecode instruction names or constant operands were not resolved.");
+
+            string badMarshalPath = Path.Combine(tempDirectory, "bad-marshal.pyc");
+            byte[] badMarshal = (byte[])detailedPyc.Clone();
+            Array.Fill(badMarshal, (byte)0xFF, 17, 4); // negative argcount is invalid, while the header and root tag remain valid
+            await File.WriteAllBytesAsync(badMarshalPath, badMarshal);
+            var badMarshalResult = await analyzer.AnalyzeAsync(badMarshalPath);
+            Require(badMarshalResult.PythonBytecode is not null && badMarshalResult.PythonCode is null &&
+                    badMarshalResult.Notes.Any(note => note.Contains("marshal payload", StringComparison.OrdinalIgnoreCase)),
+                "Malformed marshal payload was not rejected while preserving header metadata.");
+
+            string detailedPythonHtml = new ReportExporter().CreateHtml(detailedPycResult);
+            Require(detailedPythonHtml.Contains("<h2>Python code objects</h2>", StringComparison.Ordinal) &&
+                    detailedPythonHtml.Contains("<h2>Python instructions</h2>", StringComparison.Ordinal) &&
+                    detailedPythonHtml.Contains("LOAD_CONST", StringComparison.Ordinal),
+                "HTML report did not include decoded Python code-object and instruction tables.");
+
+
 
             Console.WriteLine("PASS: Mach-O32/64 thin images, endianness, segments, sections and LC_MAIN entry point.");
             Console.WriteLine("PASS: Fat/universal Mach-O slices and Java CAFEBABE signature disambiguation.");
@@ -447,6 +483,8 @@ internal static class Program
             Console.WriteLine("PASS: Truncated Java class files and invalid constant-pool references are rejected.");
             Console.WriteLine("PASS: PEP 552 Python .pyc magic, flags, timestamp/hash metadata and root marshal tag.");
             Console.WriteLine("PASS: Invalid and truncated Python bytecode headers are rejected without unmarshalling.");
+            Console.WriteLine("PASS: CPython 3.11 marshal code-object metadata and base bytecode disassembly.");
+            Console.WriteLine("PASS: Malformed marshal payloads are rejected without losing valid PEP 552 header data.");
             Console.WriteLine("PASS: Mach-O malformed load-command bounds and HTML report export.");
 
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
@@ -983,6 +1021,55 @@ internal static class Program
         WriteUInt32(bytes, section + 20, 0x200);
         WriteUInt32(bytes, section + 36, 0x60000020);
         return bytes;
+    }
+
+    private static byte[] BuildPycMarshalSample()
+    {
+        var bytes = new List<byte>();
+        void U1(byte value) => bytes.Add(value);
+        void I4(int value)
+        {
+            Span<byte> data = stackalloc byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data, value);
+            bytes.AddRange(data.ToArray());
+        }
+        void Raw(byte[] value) => bytes.AddRange(value);
+        void MarshalBytes(byte[] value)
+        {
+            U1((byte)'s'); I4(value.Length); Raw(value);
+        }
+        void ShortAscii(string value)
+        {
+            byte[] data = System.Text.Encoding.ASCII.GetBytes(value);
+            U1((byte)'z'); U1(checked((byte)data.Length)); Raw(data);
+        }
+
+        // PEP 552 header: CPython 3.11 magic, timestamp-based cache, timestamp and source size.
+        Span<byte> header = stackalloc byte[16];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(header[..2], 3495);
+        header[2] = 0x0D; header[3] = 0x0A;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[4..8], 0);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[8..12], 1_700_000_000);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[12..16], 42);
+        Raw(header.ToArray());
+
+        // TYPE_CODE | FLAG_REF ('c' | 0x80), CPython 3.11 marshal code-object layout.
+        U1(0xE3);
+        I4(0); I4(0); I4(0); I4(1); I4(0); // argcount, posonly, kwonly, stacksize, flags
+        MarshalBytes([151, 0, 100, 0, 83, 0]); // RESUME 0; LOAD_CONST 0; RETURN_VALUE
+        U1((byte)'('); I4(2);             // co_consts tuple
+        U1((byte)'i'); I4(42);
+        U1((byte)'N');
+        U1((byte)')'); U1(0);             // co_names
+        U1((byte)')'); U1(0);             // co_localsplusnames
+        MarshalBytes([]);                  // co_localspluskinds
+        ShortAscii("sample.py");          // co_filename
+        ShortAscii("module");             // co_name
+        ShortAscii("module");             // co_qualname
+        I4(1);                              // co_firstlineno
+        MarshalBytes([]);                   // co_linetable
+        MarshalBytes([]);                   // co_exceptiontable
+        return bytes.ToArray();
     }
 
     private static byte[] BuildPycSample(uint flags)

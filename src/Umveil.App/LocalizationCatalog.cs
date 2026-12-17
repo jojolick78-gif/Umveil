@@ -301,10 +301,26 @@ internal static class LocalizationCatalog
         ["ColJavaLength"] = "LENGTH",
 
         ["PythonBytecodeTitle"] = "Python bytecode header",
-        ["PythonBytecodeDescription"] = "Read-only .pyc header inspection. The marshal payload is not decoded or executed; full bytecode disassembly and source decompilation are not implemented.",
         ["PythonBytecodeEmpty"] = "Select a modern CPython .pyc file to inspect its PEP 552 header.",
         ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
         ["PythonBytecodeDetails"] = "Hash based: {0} · check source: {1} · source hash: {2} · timestamp: {3} · source size: {4} bytes · root: {5} · marshal payload: {6} bytes (not decoded).",
+
+        ["PythonBytecodeDescription"] = "Read-only .pyc header inspection plus bounded CPython 3.11 code-object decoding and wordcode disassembly. Other supported header versions remain header-only until their opcode tables are added; no Python code is executed.",
+        ["PythonCodeEmpty"] = "Detailed marshal code-object inspection is available for supported CPython versions with a recognized marshal layout.",
+        ["PythonCodeSummary"] = "Root: {0} · code objects: {1} · instruction records: {2} · marshal objects: {3}.",
+        ["PythonCodeObjectsTitle"] = "Python code objects",
+        ["PythonInstructionsTitle"] = "Python 3.11 wordcode instructions",
+        ["ColPyCodeName"] = "QUALIFIED NAME",
+        ["ColPyCodeFile"] = "SOURCE FILE",
+        ["ColPyCodeLine"] = "FIRST LINE",
+        ["ColPyCodeArgs"] = "ARGUMENTS",
+        ["ColPyCodeBytes"] = "CODE BYTES",
+        ["ColPyCodeInstructions"] = "INSTRUCTIONS",
+        ["ColPyInstructionCode"] = "CODE OBJECT",
+        ["ColPyInstructionOffset"] = "OFFSET",
+        ["ColPyInstructionOpcode"] = "OPCODE",
+        ["ColPyInstructionArgument"] = "ARGUMENT",
+        ["ColPyInstructionOperand"] = "RESOLVED OPERAND",
 
     };
 
@@ -600,10 +616,26 @@ internal static class LocalizationCatalog
         ["ColJavaLength"] = "ДЛИНА",
 
         ["PythonBytecodeTitle"] = "Заголовок байткода Python",
-        ["PythonBytecodeDescription"] = "Чтение заголовка .pyc без выполнения. Marshal-содержимое не декодируется; полноценное дизассемблирование и декомпиляция пока не реализованы.",
         ["PythonBytecodeEmpty"] = "Выберите современный CPython .pyc для анализа заголовка PEP 552.",
         ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
         ["PythonBytecodeDetails"] = "Хешовый формат: {0} · проверка исходника: {1} · хеш: {2} · время: {3} · размер исходника: {4} байт · корневой объект: {5} · marshal-данные: {6} байт (не декодированы).",
+
+        ["PythonBytecodeDescription"] = "Чтение заголовка .pyc и ограниченный разбор code object CPython 3.11 с дизассемблированием wordcode. Для других поддерживаемых версий пока доступны только заголовки; Python-код не выполняется.",
+        ["PythonCodeEmpty"] = "Структурный разбор marshal code object доступен для поддерживаемых версий CPython с известной схемой marshal.",
+        ["PythonCodeSummary"] = "Корневой объект: {0} · code objects: {1} · инструкций: {2} · marshal-объектов: {3}.",
+        ["PythonCodeObjectsTitle"] = "Объекты кода Python",
+        ["PythonInstructionsTitle"] = "Инструкции wordcode Python 3.11",
+        ["ColPyCodeName"] = "ПОЛНОЕ ИМЯ",
+        ["ColPyCodeFile"] = "ФАЙЛ ИСХОДНИКА",
+        ["ColPyCodeLine"] = "ПЕРВАЯ СТРОКА",
+        ["ColPyCodeArgs"] = "АРГУМЕНТЫ",
+        ["ColPyCodeBytes"] = "БАЙТ КОДА",
+        ["ColPyCodeInstructions"] = "ИНСТРУКЦИИ",
+        ["ColPyInstructionCode"] = "CODE OBJECT",
+        ["ColPyInstructionOffset"] = "СМЕЩЕНИЕ",
+        ["ColPyInstructionOpcode"] = "ОПКОД",
+        ["ColPyInstructionArgument"] = "АРГУМЕНТ",
+        ["ColPyInstructionOperand"] = "ОПЕРАНД",
 
     };
 
@@ -899,10 +931,26 @@ internal static class LocalizationCatalog
         ["ColJavaLength"] = "LUNGHEZZA",
 
         ["PythonBytecodeTitle"] = "Intestazione bytecode Python",
-        ["PythonBytecodeDescription"] = "Ispezione in sola lettura dell'intestazione .pyc. Il payload marshal non viene decodificato né eseguito; disassemblaggio e decompilazione completi non sono implementati.",
         ["PythonBytecodeEmpty"] = "Seleziona un file CPython .pyc moderno per esaminare l'intestazione PEP 552.",
         ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
         ["PythonBytecodeDetails"] = "Basato su hash: {0} · verifica sorgente: {1} · hash: {2} · timestamp: {3} · dimensione sorgente: {4} byte · radice: {5} · payload marshal: {6} byte (non decodificato).",
+
+        ["PythonBytecodeDescription"] = "Ispezione in sola lettura dell'intestazione .pyc e decodifica limitata degli oggetti code CPython 3.11 con disassemblaggio wordcode. Le altre versioni supportate restano a livello di intestazione; il codice Python non viene eseguito.",
+        ["PythonCodeEmpty"] = "L'ispezione strutturale degli oggetti code marshal è disponibile per le versioni CPython supportate con layout noto.",
+        ["PythonCodeSummary"] = "Radice: {0} · oggetti code: {1} · istruzioni: {2} · oggetti marshal: {3}.",
+        ["PythonCodeObjectsTitle"] = "Oggetti code Python",
+        ["PythonInstructionsTitle"] = "Istruzioni wordcode Python 3.11",
+        ["ColPyCodeName"] = "NOME COMPLETO",
+        ["ColPyCodeFile"] = "FILE SORGENTE",
+        ["ColPyCodeLine"] = "PRIMA RIGA",
+        ["ColPyCodeArgs"] = "ARGOMENTI",
+        ["ColPyCodeBytes"] = "BYTE CODICE",
+        ["ColPyCodeInstructions"] = "ISTRUZIONI",
+        ["ColPyInstructionCode"] = "OGGETTO CODE",
+        ["ColPyInstructionOffset"] = "OFFSET",
+        ["ColPyInstructionOpcode"] = "OPCODE",
+        ["ColPyInstructionArgument"] = "ARGOMENTO",
+        ["ColPyInstructionOperand"] = "OPERANDO RISOLTO",
 
     };
 
@@ -1198,10 +1246,26 @@ internal static class LocalizationCatalog
         ["ColJavaLength"] = "LONGUEUR",
 
         ["PythonBytecodeTitle"] = "En-tête du bytecode Python",
-        ["PythonBytecodeDescription"] = "Inspection en lecture seule de l'en-tête .pyc. Le contenu marshal n'est ni décodé ni exécuté ; le désassemblage et la décompilation complets ne sont pas implémentés.",
         ["PythonBytecodeEmpty"] = "Sélectionnez un fichier CPython .pyc récent pour examiner son en-tête PEP 552.",
         ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
         ["PythonBytecodeDetails"] = "Basé sur un hash : {0} · vérifier la source : {1} · hash : {2} · horodatage : {3} · taille source : {4} octets · racine : {5} · contenu marshal : {6} octets (non décodé).",
+
+        ["PythonBytecodeDescription"] = "Inspection en lecture seule de l'en-tête .pyc et décodage borné des objets code CPython 3.11 avec désassemblage wordcode. Les autres versions prises en charge restent au niveau de l'en-tête ; aucun code Python n'est exécuté.",
+        ["PythonCodeEmpty"] = "L'inspection structurelle des objets code marshal est disponible pour les versions CPython prises en charge dont le format est connu.",
+        ["PythonCodeSummary"] = "Racine : {0} · objets code : {1} · instructions : {2} · objets marshal : {3}.",
+        ["PythonCodeObjectsTitle"] = "Objets code Python",
+        ["PythonInstructionsTitle"] = "Instructions wordcode Python 3.11",
+        ["ColPyCodeName"] = "NOM QUALIFIÉ",
+        ["ColPyCodeFile"] = "FICHIER SOURCE",
+        ["ColPyCodeLine"] = "PREMIÈRE LIGNE",
+        ["ColPyCodeArgs"] = "ARGUMENTS",
+        ["ColPyCodeBytes"] = "OCTETS DE CODE",
+        ["ColPyCodeInstructions"] = "INSTRUCTIONS",
+        ["ColPyInstructionCode"] = "OBJET CODE",
+        ["ColPyInstructionOffset"] = "DÉCALAGE",
+        ["ColPyInstructionOpcode"] = "OPCODE",
+        ["ColPyInstructionArgument"] = "ARGUMENT",
+        ["ColPyInstructionOperand"] = "OPÉRANDE RÉSOLUE",
 
     };
 
@@ -1402,10 +1466,26 @@ internal static class LocalizationCatalog
         ["ColJavaLength"] = "LONGITUD",
 
         ["PythonBytecodeTitle"] = "Cabecera de bytecode Python",
-        ["PythonBytecodeDescription"] = "Inspección de solo lectura de la cabecera .pyc. El contenido marshal no se decodifica ni ejecuta; el desensamblado y la descompilación completos aún no están implementados.",
         ["PythonBytecodeEmpty"] = "Selecciona un archivo CPython .pyc moderno para examinar su cabecera PEP 552.",
         ["PythonBytecodeSummary"] = "{0} · magic {1} · flags 0x{2:X8} · {3}.",
         ["PythonBytecodeDetails"] = "Basado en hash: {0} · comprobar fuente: {1} · hash: {2} · marca temporal: {3} · tamaño de fuente: {4} bytes · raíz: {5} · contenido marshal: {6} bytes (no decodificado).",
+
+        ["PythonBytecodeDescription"] = "Inspección de solo lectura de la cabecera .pyc y decodificación limitada de objetos code de CPython 3.11 con desensamblado wordcode. Las otras versiones compatibles permanecen en el nivel de cabecera; no se ejecuta código Python.",
+        ["PythonCodeEmpty"] = "La inspección estructural de objetos code marshal está disponible para las versiones CPython compatibles con un diseño conocido.",
+        ["PythonCodeSummary"] = "Raíz: {0} · objetos code: {1} · instrucciones: {2} · objetos marshal: {3}.",
+        ["PythonCodeObjectsTitle"] = "Objetos code de Python",
+        ["PythonInstructionsTitle"] = "Instrucciones wordcode de Python 3.11",
+        ["ColPyCodeName"] = "NOMBRE COMPLETO",
+        ["ColPyCodeFile"] = "ARCHIVO FUENTE",
+        ["ColPyCodeLine"] = "PRIMERA LÍNEA",
+        ["ColPyCodeArgs"] = "ARGUMENTOS",
+        ["ColPyCodeBytes"] = "BYTES DE CÓDIGO",
+        ["ColPyCodeInstructions"] = "INSTRUCCIONES",
+        ["ColPyInstructionCode"] = "OBJETO CODE",
+        ["ColPyInstructionOffset"] = "DESPLAZAMIENTO",
+        ["ColPyInstructionOpcode"] = "OPCODE",
+        ["ColPyInstructionArgument"] = "ARGUMENTO",
+        ["ColPyInstructionOperand"] = "OPERANDO RESUELTO",
 
     };
 

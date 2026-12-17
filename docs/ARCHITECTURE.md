@@ -60,11 +60,15 @@ The parser reports class access flags, superclass, interfaces, bounded field and
 
 This is a structural JVM parser, not a Java decompiler or verifier. It does not reconstruct Java/Kotlin source, resolve invokedynamic bootstrap semantics, verify stack-map frames or prove bytecode validity. Malformed or truncated structures are reported as a damaged class-file candidate. JSON/HTML reports and the WPF structure panel expose the parsed metadata.
 
-### CPython .pyc header inspection
+### CPython .pyc header and code-object inspection
 
 `PythonBytecodeInspector` implements a bounded, read-only reader for the modern 16-byte PEP 552 `.pyc` header (CPython 3.7 and newer). It validates the four-byte magic signature, the allowed flag bits and the relationship between the hash-based and source-check flags. It reports the magic number/version mapping, timestamp and source size or the embedded source hash, and checks that the first marshal object has the code-object type marker (with or without `FLAG_REF`).
 
-The inspector does not deserialize the marshal payload, decode code-object fields, disassemble Python instructions or reconstruct source code. This is deliberate: Python documents the marshal format as version-dependent and explicitly not secure against malformed or malicious input. See the [official marshal documentation](https://docs.python.org/3/library/marshal.html) and [CPython's PEP 552 header validation](https://github.com/python/cpython/blob/main/Lib/importlib/_bootstrap_external.py). The panel and reports expose header metadata and state these limitations. Unknown future magic values are reported numerically instead of being assigned an unsupported interpreter version.
+A separate custom marshal reader decodes the code-object layout used by CPython 3.11, 3.12 and 3.13. It uses explicit limits: 32 MiB maximum marshal payload, 8 MiB per byte/string object, 100,000 objects/references, 65,536 container entries, depth 64, 256 displayed code objects and 8,192 displayed instructions. It supports primitive values, strings/bytes, tuples, lists, dictionaries, sets, object references and nested code objects. Code-object metadata includes argument counts, stack size, flags, source filename, qualified name, first line, bytecode bytes, constants, names and local-variable names.
+
+The base opcode table and 2-byte wordcode disassembly are currently enabled only for CPython 3.11 magic 3495. It resolves common constant/name/local operands and relative jump targets, and shows nested code objects. For CPython 3.12/3.13, code-object metadata is decoded but instruction names are intentionally omitted until matching per-version opcode tables are added. This output is not source reconstruction, CFG recovery, a bytecode verifier or proof of behavior.
+
+The payload is never passed to a Python runtime, `marshal.loads`, `pickle` or any execution engine. The parser treats every value as untrusted and rejects malformed structures. Python documents marshal as version-dependent and not safe against malformed or malicious input; see the [official marshal documentation](https://docs.python.org/3/library/marshal.html) and [CPython's PEP 552 header validation](https://github.com/python/cpython/blob/main/Lib/importlib/_bootstrap_external.py). Unknown magic values are shown numerically rather than assigned an unsupported interpreter version.
 
 ### .NET Decompiler
 

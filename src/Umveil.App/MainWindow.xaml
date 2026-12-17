@@ -730,7 +730,31 @@
                                         <TextBlock Text="{DynamicResource PythonBytecodeTitle}" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="{DynamicResource PythonBytecodeDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
                                         <TextBlock x:Name="PythonBytecodeStatusText" Text="{DynamicResource PythonBytecodeEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
-                                        <TextBlock x:Name="PythonBytecodeDetailsText" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="PythonBytecodeDetailsText" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                        <TextBlock x:Name="PythonCodeStatusText" Text="{DynamicResource PythonCodeEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                        <TextBlock Text="{DynamicResource PythonCodeObjectsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="PythonCodeObjectsGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="190" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCodeName}" Binding="{Binding QualifiedName}" Width="1.6*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCodeFile}" Binding="{Binding FileName}" Width="1.4*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCodeLine}" Binding="{Binding FirstLine}" Width="80" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCodeArgs}" Binding="{Binding ArgCount}" Width="70" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCodeBytes}" Binding="{Binding CodeBytes}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCodeInstructions}" Binding="{Binding Instructions.Count}" Width="100" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource PythonInstructionsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="PythonInstructionsGrid" AutoGenerateColumns="False" MinHeight="65" MaxHeight="270"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColPyInstructionCode}" Binding="{Binding CodeObjectName}" Width="1.5*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyInstructionOffset}" Binding="{Binding Offset}" Width="75" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyInstructionOpcode}" Binding="{Binding Opcode}" Width="1.4*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyInstructionArgument}" Binding="{Binding Argument}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyInstructionOperand}" Binding="{Binding Operand}" Width="2*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="BinaryStringsPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">

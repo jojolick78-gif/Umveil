@@ -26,7 +26,8 @@ public sealed record AnalysisResult(
     BinaryStringScanInfo? BinaryStrings = null,
     MachOMetadata? MachO = null,
     JavaClassMetadata? JavaClass = null,
-    PythonBytecodeMetadata? PythonBytecode = null);
+    PythonBytecodeMetadata? PythonBytecode = null,
+    PythonCodeInspection? PythonCode = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -236,3 +237,38 @@ public sealed record PythonBytecodeMetadata(
     string MarshalRootType,
     long MarshalPayloadBytes,
     IReadOnlyList<string> Notes);
+
+
+public sealed record PythonCodeInspection(
+    string RootName,
+    string RootQualifiedName,
+    string RootFileName,
+    int RootFirstLine,
+    IReadOnlyList<PythonCodeObjectInfo> CodeObjects,
+    IReadOnlyList<PythonInstructionInfo> Instructions,
+    int MarshalObjectsRead,
+    IReadOnlyList<string> Notes);
+
+public sealed record PythonCodeObjectInfo(
+    string ParentName,
+    string Name,
+    string QualifiedName,
+    string FileName,
+    int FirstLine,
+    int ArgCount,
+    int PosOnlyArgCount,
+    int KwOnlyArgCount,
+    int StackSize,
+    int Flags,
+    int CodeBytes,
+    int ConstantCount,
+    int NameCount,
+    int LocalNameCount,
+    IReadOnlyList<PythonInstructionInfo> Instructions);
+
+public sealed record PythonInstructionInfo(
+    string CodeObjectName,
+    int Offset,
+    string Opcode,
+    int? Argument,
+    string Operand);

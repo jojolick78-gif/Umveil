@@ -113,6 +113,7 @@ public sealed class FileAnalyzer
         }
 
         PythonBytecodeMetadata? pythonBytecode = null;
+        PythonCodeInspection? pythonCode = null;
         if (format.StartsWith("Python bytecode", StringComparison.Ordinal))
         {
             stream.Position = 0;
@@ -125,6 +126,23 @@ public sealed class FileAnalyzer
             else
             {
                 format = $"CPython bytecode (.pyc) — {pythonBytecode.PythonVersion}";
+                stream.Position = PythonBytecodeInspector.HeaderSize;
+                pythonCode = PythonMarshalInspector.TryInspect(stream, size, pythonBytecode.MagicNumber);
+                if (pythonCode is null)
+                {
+                    string detail = pythonBytecode.MagicNumber == 3495
+                        ? "The marshal payload is truncated, malformed, too large or uses an unsupported marshal type; only the PEP 552 header was retained."
+                        : "Detailed marshal code-object inspection is currently available for CPython 3.11 only; this file was retained as a valid header-level result.";
+                    pythonBytecode = pythonBytecode with { Notes = pythonBytecode.Notes.Append(detail).ToArray() };
+                }
+                else
+                {
+                    pythonBytecode = pythonBytecode with
+                    {
+                        Notes = pythonBytecode.Notes.Append(
+                            $"Marshal inspection decoded {pythonCode.CodeObjects.Count} code object(s) and {pythonCode.Instructions.Count} instruction record(s) without execution.").ToArray()
+                    };
+                }
             }
         }
 
@@ -197,6 +215,12 @@ public sealed class FileAnalyzer
             notes.Add($"CPython magic number: {pythonBytecode.MagicNumber}; cache mode: {pythonBytecode.CacheMode}; marshal root: {pythonBytecode.MarshalRootType}.");
         }
 
+        if (pythonCode is not null)
+        {
+            notes.AddRange(pythonCode.Notes);
+            notes.Add($"Python root code object: {pythonCode.RootQualifiedName} in {pythonCode.RootFileName}, first line {pythonCode.RootFirstLine}.");
+        }
+
         if (binaryStrings is not null)
         {
             notes.Add($"Embedded printable strings extracted: {binaryStrings.Strings.Count} using {binaryStrings.Engine}.");
@@ -263,7 +287,8 @@ public sealed class FileAnalyzer
             binaryStrings,
             machO,
             javaClass,
-            pythonBytecode);
+            pythonBytecode,
+            pythonCode);
     }
 
     private static async Task<string> ComputeSha256WithProgressAsync(
