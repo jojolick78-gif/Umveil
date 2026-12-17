@@ -14,7 +14,7 @@ internal static class SourceFlowAnalyzer
     private const int MaximumLineLength = 32 * 1024;
     private const int MaximumPathLength = 900;
 
-    private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(35);
+    private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
 
     private static readonly Regex SourcePattern = CreateRegex(
         @"\b(?:request|req)\s*\.\s*(?:args|query|form|values|body|params|headers)\b" +
@@ -47,9 +47,6 @@ internal static class SourceFlowAnalyzer
 
     private static readonly Regex IdentifierPattern = CreateRegex(@"\b[A-Za-z_$][A-Za-z0-9_$]*\b");
     private static readonly Regex PythonFunctionPattern = CreateRegex(@"^\s*(?:async\s+)?def\s+[A-Za-z_]\w*\s*\(");
-    private static readonly Regex CStyleFunctionPattern = CreateRegex(
-        @"^\s*(?:(?:public|private|protected|internal|static|async|virtual|override|final|synchronized|extern|inline|constexpr|export|default|function)\s+)*" +
-        @"(?:[A-Za-z_][\w:<>,*&\[\]\.?]*\s+)+(?<name>[A-Za-z_$][\w$]*)\s*\([^;]*\)\s*(?:\{|$)");
     private static readonly HashSet<string> ControlKeywords = new(StringComparer.Ordinal)
     {
         "if", "for", "foreach", "while", "switch", "catch", "using", "return",
@@ -113,9 +110,7 @@ internal static class SourceFlowAnalyzer
             }
             else
             {
-                Match functionMatch = CStyleFunctionPattern.Match(code);
-                if (functionMatch.Success &&
-                    !ControlKeywords.Contains(functionMatch.Groups["name"].Value))
+                if (IsLikelyFunctionDeclaration(code))
                 {
                     taintedVariables.Clear();
                     pendingMethodBody = true;
@@ -340,6 +335,91 @@ internal static class SourceFlowAnalyzer
         }
 
         return output.ToString();
+    }
+
+    private static bool IsLikelyFunctionDeclaration(string code)
+    {
+        ReadOnlySpan<char> line = code.AsSpan().Trim();
+        if (line.Length == 0 || !(line[^1] == '{' || line.EndsWith("=>", StringComparison.Ordinal)))
+            return false;
+
+        int open = line.IndexOf('(');
+        int close = line.LastIndexOf(')');
+        if (open <= 0 || close < open)
+            return false;
+
+        ReadOnlySpan<char> prefix = line[..open].TrimEnd();
+        int nameStart = prefix.Length;
+        while (nameStart > 0 &&
+               (char.IsLetterOrDigit(prefix[nameStart - 1]) || prefix[nameStart - 1] is '_' or '        extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".java", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".kt", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".py", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".js", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".mjs", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".cjs", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".ts", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".php", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".go", StringComparison.OrdinalIgnoreCase) ||
+        extension.Equals(".ps1", StringComparison.OrdinalIgnoreCase);
+
+    private static Regex CreateRegex(string pattern) =>
+        new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, MatchTimeout);
+
+    private static int CountIndentation(string value)
+    {
+        int count = 0;
+        foreach (char character in value)
+        {
+            if (character == ' ')
+                count++;
+            else if (character == '\t')
+                count += 4;
+            else
+                break;
+        }
+        return count;
+    }
+
+    private static int CountCharacter(string value, char target)
+    {
+        int count = 0;
+        foreach (char character in value)
+            if (character == target)
+                count++;
+        return count;
+    }
+
+    private static string AppendPath(string current, string next)
+    {
+        string combined = $"{current} -> {next}";
+        return combined.Length <= MaximumPathLength
+            ? combined
+            : combined[..(MaximumPathLength - 1)] + "…";
+    }
+
+    private static string TrimEvidence(string value)
+    {
+        string compact = Regex.Replace(value.Trim(), @"\s+", " ");
+        return compact.Length <= 180 ? compact : compact[..179] + "…";
+    }
+}
+))
+        {
+            nameStart--;
+        }
+
+        if (nameStart == prefix.Length)
+            return false;
+
+        ReadOnlySpan<char> name = prefix[nameStart..];
+        if (ControlKeywords.Contains(name.ToString()))
+            return false;
+
+        // A declaration needs a return type/modifier or an explicit function keyword.
+        ReadOnlySpan<char> beforeName = prefix[..nameStart].TrimEnd();
+        return beforeName.Length > 0 ||
+               prefix.StartsWith("function ", StringComparison.Ordinal);
     }
 
     private static bool SupportsFlowAnalysis(string extension) =>
