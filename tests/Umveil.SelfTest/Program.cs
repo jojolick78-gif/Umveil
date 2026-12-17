@@ -1084,6 +1084,37 @@ internal static class Program
                     finding.Description.Contains("Request.Query", StringComparison.OrdinalIgnoreCase)),
                 "C# request-to-Process.Start data-flow was not detected.");
 
+            string interproceduralCSharpPath = Path.Combine(tempDirectory, "interprocedural-command-flow.cs");
+            await File.WriteAllTextAsync(interproceduralCSharpPath, """
+                public sealed class InterproceduralHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Execute(command);
+                    }
+
+                    private static void Execute(string suppliedCommand)
+                    {
+                        Launch(suppliedCommand);
+                    }
+
+                    private static void Launch(string argument)
+                    {
+                        Process.Start(argument);
+                    }
+                }
+                """);
+            var interproceduralCSharpResult = new SourceCodeAnalyzer().Analyze(interproceduralCSharpPath);
+            SourceFinding interproceduralFinding = interproceduralCSharpResult.Findings.SingleOrDefault(finding =>
+                finding.RuleId == "UMV-SRC-009" && finding.LineNumber == 15) ??
+                throw new InvalidOperationException("C# request taint was not propagated through two local method calls to Process.Start.");
+            Require(interproceduralFinding.Description.Contains("HttpContext.Request.Query", StringComparison.Ordinal) &&
+                    interproceduralFinding.Description.Contains("Execute(suppliedCommand)", StringComparison.Ordinal) &&
+                    interproceduralFinding.Description.Contains("Launch(argument)", StringComparison.Ordinal) &&
+                    interproceduralFinding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal),
+                "C# interprocedural evidence did not preserve the source, parameter and call-chain path.");
+
             string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");
             await File.WriteAllTextAsync(branchFlowPath, """
                 public sealed class BranchHandler
