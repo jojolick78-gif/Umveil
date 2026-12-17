@@ -304,7 +304,8 @@ public sealed record PythonCodeObjectInfo(
     int NameCount,
     int LocalNameCount,
     IReadOnlyList<PythonBasicBlockInfo> BasicBlocks,
-    IReadOnlyList<PythonInstructionInfo> Instructions);
+    IReadOnlyList<PythonInstructionInfo> Instructions,
+    string? PseudoCode = null);
 
 public sealed record PythonInstructionInfo(
     string CodeObjectName,

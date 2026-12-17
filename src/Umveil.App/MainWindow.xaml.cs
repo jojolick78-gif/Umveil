@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         JavaBasicBlocksGrid.ItemsSource = Array.Empty<JavaBasicBlockInfo>();
         JavaCallSitesGrid.ItemsSource = Array.Empty<JavaCallSiteInfo>();
         PythonCodeObjectsGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
+        PythonPseudocodeGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonInstructionsGrid.ItemsSource = Array.Empty<PythonInstructionInfo>();
         PythonBasicBlocksGrid.ItemsSource = Array.Empty<PythonBasicBlockInfo>();
         PythonCallSitesGrid.ItemsSource = Array.Empty<PythonCallSiteInfo>();
@@ -204,6 +205,7 @@ public partial class MainWindow : Window
         SetGridHeaders(JavaBasicBlocksGrid, "ColJavaFlowMethod", "ColJavaFlowBlock", "ColJavaFlowStart", "ColJavaFlowEnd", "ColJavaFlowTerminator", "ColJavaFlowSuccessors");
         SetGridHeaders(JavaCallSitesGrid, "ColJavaFlowMethod", "ColJavaFlowOffset", "ColJavaFlowOpcode", "ColJavaFlowTarget", "ColJavaFlowEvidence");
         SetGridHeaders(PythonCodeObjectsGrid, "ColPyCodeName", "ColPyCodeFile", "ColPyCodeLine", "ColPyCodeArgs", "ColPyCodeBytes", "ColPyCodeInstructions");
+        SetGridHeaders(PythonPseudocodeGrid, "ColPyCodeName", "ColPyPseudoCode");
         SetGridHeaders(PythonInstructionsGrid, "ColPyInstructionCode", "ColPyInstructionOffset", "ColPyInstructionOpcode", "ColPyInstructionArgument", "ColPyInstructionOperand");
         SetGridHeaders(PythonBasicBlocksGrid, "ColPyBlockCode", "ColPyBlockIndex", "ColPyBlockStart", "ColPyBlockEnd", "ColPyBlockTerminator", "ColPyBlockSuccessors");
         SetGridHeaders(PythonCallSitesGrid, "ColPyCallCode", "ColPyCallOffset", "ColPyCallOpcode", "ColPyCallTarget", "ColPyCallEvidence");
@@ -583,6 +585,7 @@ public partial class MainWindow : Window
         JavaCallSitesGrid.ItemsSource = Array.Empty<JavaCallSiteInfo>();
         JavaStatusText.Text = T("JavaEmpty");
         PythonCodeObjectsGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
+        PythonPseudocodeGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonInstructionsGrid.ItemsSource = Array.Empty<PythonInstructionInfo>();
         PythonBasicBlocksGrid.ItemsSource = Array.Empty<PythonBasicBlockInfo>();
         PythonCallSitesGrid.ItemsSource = Array.Empty<PythonCallSiteInfo>();
@@ -694,6 +697,7 @@ public partial class MainWindow : Window
                     pythonDetails.MarshalRootType, pythonDetails.MarshalPayloadBytes)
                 : string.Empty;
             PythonCodeObjectsGrid.ItemsSource = result.PythonCode?.CodeObjects ?? Array.Empty<PythonCodeObjectInfo>();
+            PythonPseudocodeGrid.ItemsSource = result.PythonCode?.CodeObjects.Where(item => !string.IsNullOrWhiteSpace(item.PseudoCode)).ToArray() ?? Array.Empty<PythonCodeObjectInfo>();
             PythonInstructionsGrid.ItemsSource = result.PythonCode?.Instructions ?? Array.Empty<PythonInstructionInfo>();
             PythonBasicBlocksGrid.ItemsSource = result.PythonCode?.BasicBlocks ?? Array.Empty<PythonBasicBlockInfo>();
             PythonCallSitesGrid.ItemsSource = result.PythonCode?.CallSites ?? Array.Empty<PythonCallSiteInfo>();

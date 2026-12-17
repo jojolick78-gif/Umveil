@@ -539,6 +539,32 @@ internal static class Program
                     pythonCode.Instructions[1].Operand == "42" &&
                     pythonCode.Instructions[2].Opcode == "RETURN_VALUE",
                 "CPython 3.11 bytecode instruction names or constant operands were not resolved.");
+            Require(pythonCode.CodeObjects[0].PseudoCode?.Contains("return 42", StringComparison.Ordinal) == true,
+                "CPython 3.11 method did not produce a best-effort Python-like pseudocode preview.");
+
+            string pythonPseudo = PythonPseudoDecompiler.Build([
+                new PythonInstructionInfo("module", 0, "RESUME", 0, string.Empty),
+                new PythonInstructionInfo("module", 2, "LOAD_CONST", 0, "42"),
+                new PythonInstructionInfo("module", 4, "RETURN_VALUE", null, string.Empty)
+            ]) ?? throw new InvalidOperationException("Python pseudocode preview was not generated.");
+            Require(pythonPseudo.Contains("return 42", StringComparison.Ordinal) &&
+                    pythonPseudo.Contains("not original source", StringComparison.Ordinal),
+                "Python-like pseudocode did not render a simple return or include the source disclaimer.");
+
+            string emptyStackPseudo = PythonPseudoDecompiler.Build([
+                new PythonInstructionInfo("module", 0, "COPY", 1, string.Empty),
+                new PythonInstructionInfo("module", 2, "RETURN_VALUE", null, string.Empty)
+            ]) ?? throw new InvalidOperationException("Python empty-stack pseudocode was not generated.");
+            Require(emptyStackPseudo.Contains("return <unknown>", StringComparison.Ordinal),
+                "Python pseudocode failed to handle a malformed stack copy conservatively.");
+
+            string oversizedPythonPseudo = PythonPseudoDecompiler.Build([
+                new PythonInstructionInfo("module", 0, "LOAD_CONST", 0, new string('x', 20_000)),
+                new PythonInstructionInfo("module", 2, "RETURN_VALUE", null, string.Empty)
+            ]) ?? throw new InvalidOperationException("Bounded Python pseudocode was not generated.");
+            Require(oversizedPythonPseudo.Length <= 12 * 1024 &&
+                    oversizedPythonPseudo.Contains("expression-size limit", StringComparison.Ordinal),
+                "Python pseudocode did not enforce its expression/output size bounds.");
 
             string badMarshalPath = Path.Combine(tempDirectory, "bad-marshal.pyc");
             byte[] badMarshal = (byte[])detailedPyc.Clone();
@@ -551,6 +577,8 @@ internal static class Program
 
             string detailedPythonHtml = new ReportExporter().CreateHtml(detailedPycResult);
             Require(detailedPythonHtml.Contains("<h2>Python code objects</h2>", StringComparison.Ordinal) &&
+                    detailedPythonHtml.Contains("<h2>Python-like pseudocode preview", StringComparison.Ordinal) &&
+                    detailedPythonHtml.Contains("return 42", StringComparison.Ordinal) &&
                     detailedPythonHtml.Contains("<h2>Python instructions</h2>", StringComparison.Ordinal) &&
                     detailedPythonHtml.Contains("LOAD_CONST", StringComparison.Ordinal),
                 "HTML report did not include decoded Python code-object and instruction tables.");
@@ -578,6 +606,9 @@ internal static class Program
                     controlFlow.CallSites[0].TargetHint.Contains("print", StringComparison.Ordinal) &&
                     controlFlow.CallSites[0].Evidence.Contains("not a resolved call edge", StringComparison.Ordinal),
                 "Python call-site name hints were not produced with an explicit uncertainty label.");
+            Require(controlFlow.CodeObjects[0].PseudoCode?.Contains("goto L14", StringComparison.Ordinal) == true &&
+                    controlFlow.CodeObjects[0].PseudoCode.Contains("stack state at this control-flow boundary", StringComparison.Ordinal),
+                "Python-like pseudocode did not show branch targets and explicitly mark unknown stack state at block boundaries.");
 
             string flowHtml = new ReportExporter().CreateHtml(controlFlowResult);
             Require(flowHtml.Contains("<h2>Python control-flow blocks</h2>", StringComparison.Ordinal) &&
@@ -596,6 +627,7 @@ internal static class Program
             Console.WriteLine("PASS: Invalid and truncated Python bytecode headers are rejected without unmarshalling.");
             Console.WriteLine("PASS: CPython 3.11 marshal code-object metadata and base bytecode disassembly.");
             Console.WriteLine("PASS: CPython 3.11 basic blocks, branch successors and low-confidence call-site hints.");
+            Console.WriteLine("PASS: Bounded Python-like pseudocode for supported CPython 3.11 wordcode patterns.");
             Console.WriteLine("PASS: Malformed marshal payloads are rejected without losing valid PEP 552 header data.");
             Console.WriteLine("PASS: Mach-O malformed load-command bounds and HTML report export.");
 

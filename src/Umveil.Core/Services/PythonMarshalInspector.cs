@@ -22,6 +22,7 @@ public static class PythonMarshalInspector
     private const int MaximumCodeObjects = 256;
     private const int MaximumInstructions = 8192;
     private const int MaximumInstructionsPerCodeObject = 4096;
+    private const int MaximumPseudoCodeCharacters = 64 * 1024;
 
     public static PythonCodeInspection? TryInspect(Stream stream, long fileLength, ushort magicNumber)
     {
@@ -50,10 +51,13 @@ public static class PythonMarshalInspector
             var visited = new HashSet<CodeData>();
             var notes = new List<string>();
             int remainingInstructions = MaximumInstructions;
+            int remainingPseudoCodeCharacters = MaximumPseudoCodeCharacters;
 
             bool decodeKnownOpcodes = magicNumber == 3495;
             VisitCodeObject(root.Code, string.Empty, codeObjects, allInstructions, allBasicBlocks, allCallSites, visited,
-                ref remainingInstructions, notes, decodeKnownOpcodes);
+                ref remainingInstructions, ref remainingPseudoCodeCharacters, notes, decodeKnownOpcodes);
+            if (remainingPseudoCodeCharacters == 0)
+                notes.Add($"Python-like pseudocode output reached the {MaximumPseudoCodeCharacters:N0}-character per-file limit.");
 
 
             if (reader.Position < fileLength)
@@ -96,6 +100,7 @@ public static class PythonMarshalInspector
         List<PythonCallSiteInfo> allCallSites,
         HashSet<CodeData> visited,
         ref int remainingInstructions,
+        ref int remainingPseudoCodeCharacters,
         List<string> notes,
         bool decodeKnownOpcodes)
     {
@@ -122,6 +127,20 @@ public static class PythonMarshalInspector
         allBasicBlocks.AddRange(basicBlocks);
         allCallSites.AddRange(callSites);
 
+        string? pseudoCode = null;
+        if (decodeKnownOpcodes && instructions.Count > 0 && remainingPseudoCodeCharacters > 0)
+        {
+            string? generated = PythonPseudoDecompiler.Build(instructions);
+            if (generated is not null)
+            {
+                int used = Math.Min(generated.Length, remainingPseudoCodeCharacters);
+                pseudoCode = generated[..used];
+                remainingPseudoCodeCharacters -= used;
+                if (used < generated.Length)
+                    notes.Add($"Code object {code.QualifiedName}: pseudocode was truncated by the per-file character limit.");
+            }
+        }
+
         codeObjects.Add(new PythonCodeObjectInfo(
             parentName,
             code.Name,
@@ -138,7 +157,8 @@ public static class PythonMarshalInspector
             code.Names.Items?.Count ?? 0,
             code.LocalsPlusNames.Items?.Count ?? 0,
             basicBlocks,
-            instructions));
+            instructions,
+            pseudoCode));
 
         List<MarshalValue>? constants = code.Constants.Items;
         if (constants is null)
@@ -148,7 +168,8 @@ public static class PythonMarshalInspector
         {
             if (value.Code is { } nested)
                 VisitCodeObject(nested, code.QualifiedName, codeObjects, allInstructions,
-                    allBasicBlocks, allCallSites, visited, ref remainingInstructions, notes, decodeKnownOpcodes);
+                    allBasicBlocks, allCallSites, visited, ref remainingInstructions,
+                    ref remainingPseudoCodeCharacters, notes, decodeKnownOpcodes);
         }
     }
 

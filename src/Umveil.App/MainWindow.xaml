@@ -793,6 +793,21 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColPyCodeInstructions}" Binding="{Binding Instructions.Count}" Width="100" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource PythonPseudocodeTitle}" Style="{StaticResource CardTitle}" Margin="0,8,0,6" />
+                                        <DataGrid x:Name="PythonPseudocodeGrid" AutoGenerateColumns="False" MinHeight="60" MaxHeight="220" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColPyCodeName}" Binding="{Binding QualifiedName}" Width="1.4*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColPyPseudoCode}" Binding="{Binding PseudoCode}" Width="3*">
+                                                    <DataGridTextColumn.ElementStyle>
+                                                        <Style TargetType="{x:Type TextBlock}">
+                                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                                            <Setter Property="MaxHeight" Value="180" />
+                                                        </Style>
+                                                    </DataGridTextColumn.ElementStyle>
+                                                </DataGridTextColumn>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                         <TextBlock Text="{DynamicResource PythonInstructionsTitle}" Style="{StaticResource CardTitle}" />
                                         <DataGrid x:Name="PythonInstructionsGrid" AutoGenerateColumns="False" MinHeight="65" MaxHeight="270"
                                                   ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
