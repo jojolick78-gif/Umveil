@@ -24,6 +24,7 @@ public sealed class NativeDisassembler
 
     private sealed record Section(
         uint VirtualAddress,
+        uint VirtualSize,
         uint RawSize,
         uint RawPointer,
         uint Characteristics);
@@ -160,6 +161,7 @@ public sealed class NativeDisassembler
             int offset = (int)headerOffset;
             sections.Add(new Section(
                 ReadUInt32(image, offset + 12),
+                ReadUInt32(image, offset + 8),
                 ReadUInt32(image, offset + 16),
                 ReadUInt32(image, offset + 20),
                 ReadUInt32(image, offset + 36)));
@@ -596,12 +598,16 @@ public sealed class NativeDisassembler
                 continue;
 
             ulong delta = (ulong)beginRva - section.VirtualAddress;
-            ulong virtualLength = section.RawSize == 0
-                ? 0
-                : (section.VirtualAddress == 0 ? section.RawSize : section.RawSize);
-            // Prefer the declared virtual extent when available; the raw extent must also
-            // contain all bytes before the disassembler can read the function.
-            if (delta >= virtualLength || endRva <= beginRva)
+            ulong virtualLength = section.VirtualSize == 0
+                ? section.RawSize
+                : section.VirtualSize;
+
+            // A function must fit both the section's mapped virtual extent and its
+            // file-backed raw extent. This prevents padding/data beyond VirtualSize
+            // from being accepted as executable function bytes.
+            if (endRva <= beginRva ||
+                delta >= virtualLength ||
+                delta >= section.RawSize)
                 continue;
 
             ulong functionLength = (ulong)endRva - beginRva;

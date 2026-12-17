@@ -211,6 +211,17 @@ internal static class Program
                     runtimeFunctionListing.Contains("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]", StringComparison.Ordinal),
                 "x64 .pdata runtime function discovery or per-function byte-range bounds were not applied.");
 
+            string outOfVirtualRangePath = Path.Combine(tempDirectory, "runtime-function-outside-virtual-section.exe");
+            byte[] outOfVirtualRangeImage = BuildNativePeRuntimeFunctionSample();
+            WriteUInt32(outOfVirtualRangeImage, 0x300 + 4, 0x1101); // outside .text VirtualSize, though still raw-backed
+            await File.WriteAllBytesAsync(outOfVirtualRangePath, outOfVirtualRangeImage);
+            var outOfVirtualRangeResult = await analyzer.AnalyzeAsync(outOfVirtualRangePath);
+            string outOfVirtualRangeListing = await new NativeDisassembler().DisassembleAsync(
+                outOfVirtualRangePath, outOfVirtualRangeResult);
+            Require(outOfVirtualRangeListing.Contains("x64 exception directory: 1 bounded RUNTIME_FUNCTION", StringComparison.Ordinal) &&
+                    !outOfVirtualRangeListing.Contains("x64 runtime function RVA 0x00001040", StringComparison.Ordinal),
+                "A runtime function extending beyond the executable section's VirtualSize was accepted.");
+
             string rwxPath = Path.Combine(tempDirectory, "rwx-section.exe");
             byte[] rwxImage = BuildNativePeCodeSample();
             WriteUInt32(rwxImage, 0x188 + 36, 0xE0000020);
