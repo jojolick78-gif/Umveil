@@ -279,7 +279,7 @@ internal static class LocalizationCatalog
 
         ["JavaTitle"] = "Java class structure",
         ["JavaDescription"] = "Read-only JVM class-file parsing: versions, constant pool, interfaces, fields, methods, attributes and bounded bytecode instruction counts. Bytecode is never executed.",
-        ["JavaEmpty"] = "Select a Java .class file or a JAR entry extracted separately to inspect its JVM structure.",
+        ["JavaEmpty"] = "Select a Java .class file to inspect its JVM structure.",
         ["JavaSummary"] = "{0} · class version {1} · {2} field(s) · {3} method(s) · {4} displayed constant-pool item(s).",
         ["JavaInterfacesTitle"] = "Implemented interfaces",
         ["JavaFieldsTitle"] = "Fields",
@@ -299,10 +299,8 @@ internal static class LocalizationCatalog
         ["ColJavaScope"] = "SCOPE",
         ["ColJavaAttribute"] = "ATTRIBUTE",
         ["ColJavaLength"] = "LENGTH",
-        
-    };
 
-    private static readonly Dictionary<string, string> Russian    };
+    };
 
     private static readonly Dictionary<string, string> Russian = new(English, StringComparer.Ordinal)
     {
@@ -594,10 +592,8 @@ internal static class LocalizationCatalog
         ["ColJavaScope"] = "ОБЛАСТЬ",
         ["ColJavaAttribute"] = "АТРИБУТ",
         ["ColJavaLength"] = "ДЛИНА",
-        
-    };
 
-    private static readonly Dictionary<string, string> Italian    };
+    };
 
     private static readonly Dictionary<string, string> Italian = new(English, StringComparer.Ordinal)
     {
@@ -889,10 +885,8 @@ internal static class LocalizationCatalog
         ["ColJavaScope"] = "AMBITO",
         ["ColJavaAttribute"] = "ATTRIBUTO",
         ["ColJavaLength"] = "LUNGHEZZA",
-        
-    };
 
-    private static readonly Dictionary<string, string> French    };
+    };
 
     private static readonly Dictionary<string, string> French = new(English, StringComparer.Ordinal)
     {
@@ -1184,10 +1178,8 @@ internal static class LocalizationCatalog
         ["ColJavaScope"] = "PORTÉE",
         ["ColJavaAttribute"] = "ATTRIBUT",
         ["ColJavaLength"] = "LONGUEUR",
-        
-    };
 
-    private static readonly Dictionary<string, string> Spanish    };
+    };
 
     private static readonly Dictionary<string, string> Spanish = new(English, StringComparer.Ordinal)
     {
@@ -1384,10 +1376,8 @@ internal static class LocalizationCatalog
         ["ColJavaScope"] = "ÁMBITO",
         ["ColJavaAttribute"] = "ATRIBUTO",
         ["ColJavaLength"] = "LONGITUD",
-        
-    };
 
-    public static IReadOnlyDictionary<string, string> Get    };
+    };
 
     public static IReadOnlyDictionary<string, string> Get(string languageCode) =>
         languageCode switch
