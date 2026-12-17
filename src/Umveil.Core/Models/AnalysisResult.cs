@@ -24,7 +24,8 @@ public sealed record AnalysisResult(
     string? EntryPointDisplay = null,
     ElfMetadata? Elf = null,
     BinaryStringScanInfo? BinaryStrings = null,
-    MachOMetadata? MachO = null,\n    JavaClassMetadata? JavaClass = null);
+    MachOMetadata? MachO = null,
+    JavaClassMetadata? JavaClass = null);
 
 public sealed record PeSectionInfo(
     string Name,

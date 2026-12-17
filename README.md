@@ -23,7 +23,7 @@ Implemented capabilities:
 - [x] ELF dynamic metadata: `DT_NEEDED` shared-library dependencies and bounded dynamic-symbol decoding through validated `SHT_DYNSYM` or `PT_DYNAMIC` / `DT_SYMTAB`, with symbol counts discovered through `DT_HASH` or bounded `DT_GNU_HASH` traversal.
 - [x] Read-only Mach-O32/64 inspection in both byte orders, including thin and fat/universal binaries, CPU architecture slices, load commands, segments, sections and `LC_MAIN` entry-point mapping. Universal files list up to 32 slices; detailed command/segment/section tables show the first valid slice. Full `nlist` symbol tables, dyld export tries and code-signature verification are not implemented yet.
 - [x] ELF structural signals for writable/executable load segments or sections, executable-stack requests, file-backed ranges outside the file, malformed table layouts, load-segment size inconsistencies and entry points outside executable load segments.
-- [x] Streaming extraction of printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
+- [x] Streaming extraction of printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O/Java class files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
 - [x] Streaming binary-content profile: Shannon entropy (bits per byte), printable-ASCII ratio, and zero-byte ratio. The profile is included in JSON and HTML reports; these are triage indicators, not proof of packing or maliciousness.
 - [x] Live analysis phase and percentage in the status bar, separate progress for SHA-256 hashing and string extraction, and a Cancel button. Rust checks cancellation between read windows; the C# fallback checks between buffer reads.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
@@ -58,7 +58,7 @@ The desktop application and shared core are currently written in C#/.NET. Umveil
 
 The language used to implement an Umveil module is separate from the languages of the programs being analyzed. Support for each target format will be added through a dedicated engine and marked as implemented only after it has been tested.
 
-Planned directions include Java/Kotlin bytecode, Python bytecode, native C/C++/Rust/Go binaries, and other formats.
+Planned directions include Java/Kotlin source decompilation, Python bytecode, native C/C++/Rust/Go pseudocode recovery, and other formats.
 
 ## Technologies
 
