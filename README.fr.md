@@ -2,7 +2,7 @@
 
 🌐 [Русский](README.md) · [English](README.en.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md)
 
-**Umveil** est un environnement de bureau Windows pour l'analyse statique des logiciels. Il inspecte les fichiers PE/ELF/Mach-O, extrait en flux les chaînes ASCII et UTF-16LE jusqu'à 50 Gio par fichier et calcule l'entropie de Shannon et la distribution des octets. Il affiche la progression, permet l'annulation coopérative et n'exécute pas les fichiers analysés.
+**Umveil** est un environnement de bureau Windows pour l'analyse statique des logiciels. Il inspecte les fichiers PE/ELF/Mach-O, extrait en flux les chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE jusqu'à 50 Gio par fichier et calcule l'entropie de Shannon et la distribution des octets. Il affiche la progression, permet l'annulation coopérative et n'exécute pas les fichiers analysés.
 
 Il réunit l'inspection sûre des fichiers, l'identification des formats, l'analyse PE/ELF, la décompilation .NET, l'examen heuristique du code source et la génération de rapports. Les fichiers analysés ne sont pas exécutés lors d'une inspection normale.
 
@@ -22,7 +22,7 @@ Il réunit l'inspection sûre des fichiers, l'identification des formats, l'anal
 - [x] Désassemblage natif limité x86/x64 des fichiers Windows PE pour le point d'entrée et les fonctions exportées, avec des indices de références d'appels. Ce n'est pas un graphe de flot de contrôle complet.
 - [x] Analyse ELF32/ELF64 en lecture seule : ordre des octets, ABI, architecture, type de fichier, point d'entrée, sections et en-têtes de programme.
 - [x] Vérifications ELF des sections/segments W+X, demandes de pile exécutable et plages dépassant les limites du fichier.
-- [x] Extraction en flux de chaînes ASCII et UTF-16LE imprimables depuis les fichiers PE/ELF/Mach-O. Le moteur Rust multithread facultatif dispose d'un repli C# ; les deux prennent en charge la progression et l'annulation coopérative. Limite : 50 Gio par fichier (fenêtres Rust de 8 Mio ou tampon C# fixe de 128 Kio), jusqu'à 2 000 résultats. Lorsque la limite d'octets ou de résultats est atteinte, l'analyse est signalée comme incomplète.
+- [x] Extraction en flux de chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE imprimables depuis les fichiers PE/ELF/Mach-O. Le moteur Rust multithread facultatif dispose d'un repli C# ; les deux prennent en charge la progression et l'annulation coopérative. Limite : 50 Gio par fichier (fenêtres Rust de 8 Mio ou tampon C# fixe de 128 Kio), jusqu'à 2 000 résultats. Lorsque la limite d'octets ou de résultats est atteinte, l'analyse est signalée comme incomplète.
 - [x] Profil binaire en flux : entropie de Shannon (bits par octet), proportion d'ASCII imprimable et proportion d'octets nuls. Le profil figure dans les rapports JSON/HTML ; ces mesures sont des indices de tri, pas une preuve de compression ou de comportement malveillant.
 - [x] Étape et pourcentage de l'analyse en temps réel dans la barre d'état, progression distincte pour le hachage SHA-256 et l'extraction des chaînes, et bouton Annuler. Rust vérifie l'annulation entre les fenêtres de lecture ; le repli C# entre les lectures du tampon.
 - [x] Détection de l'en-tête CLR et décompilation en C# des assemblys .NET gérés avec ILSpy.
