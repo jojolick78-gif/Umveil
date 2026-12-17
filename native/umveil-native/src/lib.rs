@@ -139,7 +139,6 @@ fn scan_file(path: PathBuf, max_results: usize) -> Result<String, String> {
     let result_limit = max_results.clamp(1, 10_000);
     let mut strings: Vec<FoundString> = Vec::new();
     let mut scanned = 0u64;
-    let mut previous_byte: Option<u8> = None;
     let mut data = Vec::with_capacity(CHUNK_BYTES + MAX_STRING_LENGTH + 2);
     let mut result_limit_reached = false;
 
@@ -161,9 +160,6 @@ fn scan_file(path: PathBuf, max_results: usize) -> Result<String, String> {
         data.truncate(filled);
 
         let prefix = usize::from(scanned > 0);
-        if prefix == 1 {
-            previous_byte = data.first().copied();
-        }
         let owned_end_in_data = (prefix + owned_len).min(data.len());
         let absolute_start = read_start;
         let found = scan_bytes(
@@ -179,7 +175,6 @@ fn scan_file(path: PathBuf, max_results: usize) -> Result<String, String> {
             result_limit_reached = scanned < scan_limit || strings.len() >= result_limit;
         }
         if owned_end_in_data == prefix { break; }
-        let _ = previous_byte;
     }
 
     let truncated = scanned < file_size || result_limit_reached;
@@ -258,7 +253,7 @@ mod tests {
     fn preserves_chunk_boundary_context_and_offsets() {
         let mut data = vec![0u8; CHUNK_BYTES + 32];
         let start = CHUNK_BYTES - 7;
-        data[start..start + 23].copy_from_slice(b"crosses chunk boundary");
+        data[start..start + b"crosses chunk boundary".len()].copy_from_slice(b"crosses chunk boundary");
         let first = scan_partition(&data[..CHUNK_BYTES + 1], 0, 0, CHUNK_BYTES as u64, 20, false);
         let second = scan_partition(&data[CHUNK_BYTES - 1..], (CHUNK_BYTES - 1) as u64, CHUNK_BYTES as u64, data.len() as u64, 20, false);
         let mut combined = first;
