@@ -1443,6 +1443,41 @@ internal static class Program
                     machOHtmlReport.Contains("__text", StringComparison.Ordinal),
                 "HTML report did not include Mach-O slices, load commands, segments and sections.");
 
+            // Deterministic mutation smoke corpus: preserve each format signature while
+            // mutating bounded structural fields. This is not a substitute for coverage-guided fuzzing.
+            var mutationRandom = new Random(0x554D564C);
+            var mutationSeeds = new (string Name, byte[] Bytes, int SignatureLength)[]
+            {
+                ("pe", BuildNativePeSample(), 2),
+                ("elf", BuildElf64Sample(), 4),
+                ("macho", BuildMachO64Sample(0x01000007), 4),
+                ("java", BuildJavaClassSample(), 4),
+                ("pyc", BuildPycMarshalSample(), 16)
+            };
+            for (int sampleIndex = 0; sampleIndex < 60; sampleIndex++)
+            {
+                var seed = mutationSeeds[sampleIndex % mutationSeeds.Length];
+                byte[] mutated = (byte[])seed.Bytes.Clone();
+                int mutationCount = 1 + mutationRandom.Next(4);
+                for (int mutation = 0; mutation < mutationCount && mutated.Length > seed.SignatureLength; mutation++)
+                {
+                    int offset = mutationRandom.Next(seed.SignatureLength, mutated.Length);
+                    mutated[offset] = (byte)mutationRandom.Next(256);
+                }
+
+                string mutatedPath = Path.Combine(tempDirectory, $"mutation-{seed.Name}-{sampleIndex:D2}.{seed.Name switch
+                {
+                    "pe" => "exe",
+                    "elf" => "elf",
+                    "macho" => "macho",
+                    "java" => "class",
+                    _ => "pyc"
+                }}");
+                await File.WriteAllBytesAsync(mutatedPath, mutated);
+                _ = await analyzer.AnalyzeAsync(mutatedPath);
+            }
+
+            Console.WriteLine("PASS: Deterministic malformed-input mutation smoke corpus completed without parser exceptions.");
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
             Console.WriteLine("PASS: ZIP/JAR/APK listing, unsafe paths, and bounded Java class parsing from nested JAR entries.");
             Console.WriteLine("PASS: Classic ZIP and ZIP64 entry-count preflight rejects oversized root and nested archives before central-directory materialization.");
