@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::slice;
 use std::thread;
 
+mod pe_security;
+
 const MAX_SCAN_BYTES: u64 = 50 * 1024 * 1024 * 1024;
 const CHUNK_BYTES: usize = 8 * 1024 * 1024;
 const MAX_STRING_LENGTH: usize = 512;
@@ -136,7 +138,7 @@ fn scan_window(bytes: &[u8], start: u64, owned_from: u64, owned_until: u64, limi
     result
 }
 
-fn json_escape(value: &str) -> String {
+pub(crate) fn json_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 8);
     for ch in value.chars() {
         match ch {
@@ -246,7 +248,7 @@ pub unsafe extern "C" fn umveil_extract_ascii_strings(
     unsafe { umveil_extract_ascii_strings_controlled(path,path_length,max_results,None,None,std::ptr::null_mut()) }
 }
 #[no_mangle]
-pub extern "C" fn umveil_native_version() -> u32 { 1_002 }
+pub extern "C" fn umveil_native_version() -> u32 { 1_003 }
 #[no_mangle]
 pub unsafe extern "C" fn umveil_free_string(value: *mut c_char) {
     if !value.is_null() { let _ = unsafe { CString::from_raw(value) }; }

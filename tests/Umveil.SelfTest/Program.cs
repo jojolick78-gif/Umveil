@@ -92,6 +92,14 @@ internal static class Program
                 "PE mitigation and embedded-certificate observations were not generated.");
             Require(result.PeSecurityFindings.Any(f => f.RuleId == "UMV-PE-006"),
                 "An entry point outside an executable section was not flagged.");
+
+            string malformedHeaderRangePath = Path.Combine(tempDirectory, "malformed-headers.exe");
+            byte[] malformedHeaderRange = BuildNativePeSample();
+            WriteUInt32(malformedHeaderRange, 0x98 + 60, 0x700);
+            await File.WriteAllBytesAsync(malformedHeaderRangePath, malformedHeaderRange);
+            var malformedHeaderRangeResult = await analyzer.AnalyzeAsync(malformedHeaderRangePath);
+            Require(malformedHeaderRangeResult.PeSecurityFindings.Any(finding => finding.RuleId == "UMV-PE-015"),
+                "A PE SizeOfHeaders value extending beyond the file was not reported.");
             Require(result.Architecture == "x64 (64-bit)",
                 "PE machine type was not decoded.");
             Require(result.Sections.Count == 1 && result.Sections[0].Name == ".rdata",

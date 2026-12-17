@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
 using Umveil.Core.Models;
 
 namespace Umveil.Core.Services;
@@ -11,15 +15,31 @@ internal static class PeSecurityAnalyzer
     private const ushort NxCompatible = 0x0100;
     private const ushort GuardCf = 0x4000;
 
+    private static readonly Lazy<NativeFunctions?> Native = new(LoadNative);
+
     public static IReadOnlyList<PeSecurityFinding> Analyze(PeInspection image, long fileLength)
     {
         ArgumentNullException.ThrowIfNull(image);
+        if (Native.Value is { } native && native.TryAnalyze(image, fileLength) is { } findings)
+            return findings;
+
+        return AnalyzeManaged(image, fileLength);
+    }
+
+    private static IReadOnlyList<PeSecurityFinding> AnalyzeManaged(PeInspection image, long fileLength)
+    {
         var findings = new List<PeSecurityFinding>();
         void Add(string id, string severity, string title, string evidence, string description, string recommendation, string confidence)
         {
             if (findings.Count < 128)
                 findings.Add(new PeSecurityFinding(id, severity, title, evidence, description, recommendation, confidence));
         }
+
+        if (image.SizeOfHeaders > (ulong)fileLength)
+            Add("UMV-PE-015", "High", "PE headers extend beyond end of file",
+                $"SizeOfHeaders 0x{image.SizeOfHeaders:X}; file size 0x{fileLength:X}.",
+                "The optional header declares a header range larger than the inspected file.",
+                "Treat the image as truncated or malformed and verify SizeOfHeaders and the section table.", "High");
 
         if (image.DeclaredSectionCount != image.SectionLayouts.Count)
             Add("UMV-PE-012", "Medium", "Section table is incomplete",
@@ -159,4 +179,128 @@ internal static class PeSecurityAnalyzer
         }
         return findings;
     }
+
+    private static NativeFunctions? LoadNative()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        string libraryPath = Path.Combine(AppContext.BaseDirectory, "umveil_native.dll");
+        if (!NativeLibrary.TryLoad(libraryPath, out IntPtr library))
+            return null;
+
+        try
+        {
+            var analyze = Marshal.GetDelegateForFunctionPointer<AnalyzePeDelegate>(
+                NativeLibrary.GetExport(library, "umveil_analyze_pe_security"));
+            var free = Marshal.GetDelegateForFunctionPointer<FreeDelegate>(
+                NativeLibrary.GetExport(library, "umveil_free_string"));
+            return new NativeFunctions(library, analyze, free);
+        }
+        catch
+        {
+            NativeLibrary.Free(library);
+            return null;
+        }
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate IntPtr AnalyzePeDelegate(
+        IntPtr sections, nuint sectionCount, uint declaredSectionCount,
+        uint entryPointRva, ushort dllCharacteristics, uint sizeOfHeaders,
+        uint sizeOfImage, uint certificateTableOffset, uint certificateTableSize,
+        ulong fileLength);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void FreeDelegate(IntPtr value);
+
+    private sealed class NativeFunctions(IntPtr library, AnalyzePeDelegate analyze, FreeDelegate free)
+    {
+        private readonly IntPtr _library = library;
+
+        public IReadOnlyList<PeSecurityFinding>? TryAnalyze(PeInspection image, long fileLength)
+        {
+            if (fileLength < 0 || image.SectionLayouts.Count > 96)
+                return null;
+
+            const int stride = 28; // Eight-byte name followed by five little-endian u32 fields.
+            byte[] sectionBytes = new byte[image.SectionLayouts.Count * stride];
+            for (int index = 0; index < image.SectionLayouts.Count; index++)
+            {
+                PeSectionLayout section = image.SectionLayouts[index];
+                int offset = index * stride;
+                byte[] name = Encoding.ASCII.GetBytes(section.Name);
+                Array.Copy(name, 0, sectionBytes, offset, Math.Min(name.Length, 8));
+                BinaryPrimitives.WriteUInt32LittleEndian(sectionBytes.AsSpan(offset + 8, 4), section.VirtualAddress);
+                BinaryPrimitives.WriteUInt32LittleEndian(sectionBytes.AsSpan(offset + 12, 4), section.VirtualSize);
+                BinaryPrimitives.WriteUInt32LittleEndian(sectionBytes.AsSpan(offset + 16, 4), section.RawSize);
+                BinaryPrimitives.WriteUInt32LittleEndian(sectionBytes.AsSpan(offset + 20, 4), section.RawPointer);
+                BinaryPrimitives.WriteUInt32LittleEndian(sectionBytes.AsSpan(offset + 24, 4), section.Characteristics);
+            }
+
+            IntPtr sectionPointer = IntPtr.Zero;
+            IntPtr jsonPointer = IntPtr.Zero;
+            try
+            {
+                if (sectionBytes.Length > 0)
+                {
+                    sectionPointer = Marshal.AllocHGlobal(sectionBytes.Length);
+                    Marshal.Copy(sectionBytes, 0, sectionPointer, sectionBytes.Length);
+                }
+
+                jsonPointer = analyze(
+                    sectionPointer,
+                    (nuint)image.SectionLayouts.Count,
+                    image.DeclaredSectionCount,
+                    image.EntryPointRva,
+                    image.DllCharacteristics,
+                    image.SizeOfHeaders,
+                    image.SizeOfImage,
+                    image.CertificateTableOffset,
+                    image.CertificateTableSize,
+                    (ulong)fileLength);
+
+                if (jsonPointer == IntPtr.Zero)
+                    return null;
+
+                string? json = Marshal.PtrToStringUTF8(jsonPointer);
+                if (string.IsNullOrWhiteSpace(json))
+                    return null;
+
+                using JsonDocument document = JsonDocument.Parse(json);
+                JsonElement root = document.RootElement;
+                if (root.TryGetProperty("error", out _))
+                    return null;
+
+                var findings = new List<PeSecurityFinding>();
+                foreach (JsonElement item in root.GetProperty("findings").EnumerateArray())
+                {
+                    findings.Add(new PeSecurityFinding(
+                        item.GetProperty("ruleId").GetString() ?? string.Empty,
+                        item.GetProperty("severity").GetString() ?? string.Empty,
+                        item.GetProperty("title").GetString() ?? string.Empty,
+                        item.GetProperty("evidence").GetString() ?? string.Empty,
+                        item.GetProperty("description").GetString() ?? string.Empty,
+                        item.GetProperty("recommendation").GetString() ?? string.Empty,
+                        item.GetProperty("confidence").GetString() ?? string.Empty));
+                }
+
+                return findings;
+            }
+            catch
+            {
+                // Any ABI or JSON failure falls back to the managed implementation.
+                return null;
+            }
+            finally
+            {
+                if (jsonPointer != IntPtr.Zero)
+                    free(jsonPointer);
+                if (sectionPointer != IntPtr.Zero)
+                    Marshal.FreeHGlobal(sectionPointer);
+                GC.KeepAlive(_library);
+            }
+        }
+    }
+
 }
