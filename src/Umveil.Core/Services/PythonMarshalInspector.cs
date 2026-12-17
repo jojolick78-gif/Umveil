@@ -52,8 +52,7 @@ public static class PythonMarshalInspector
             bool decodeKnownOpcodes = magicNumber == 3495;
             VisitCodeObject(root.Code, string.Empty, codeObjects, allInstructions, visited,
                 ref remainingInstructions, notes, decodeKnownOpcodes);
-            if (!decodeKnownOpcodes)
-                notes.Add("Code-object metadata was decoded, but instruction names are not shown for this CPython release because a matching opcode table is not yet implemented.");
+
 
             if (reader.Position < fileLength)
                 notes.Add($"The marshal payload has {fileLength - reader.Position:N0} trailing byte(s) after the root object.");
@@ -61,7 +60,10 @@ public static class PythonMarshalInspector
                 throw new InvalidDataException("The marshal reader crossed the declared file boundary.");
 
             notes.Add("Marshal code-object fields were decoded by the bounded Umveil reader; Python code was never loaded or executed.");
-            notes.Add("Instruction names and operands use the CPython 3.11-3.13 base opcode table. Inline CACHE entries are retained as raw code units.");
+            if (decodeKnownOpcodes)
+                notes.Add("Instruction names and operands use the CPython 3.11 base opcode table. Inline CACHE entries are retained as raw code units.");
+            else
+                notes.Add("Code-object metadata was decoded, but instruction names are omitted because matching CPython 3.12/3.13 opcode tables are not yet implemented.");
             notes.Add("This output is bytecode inspection, not source reconstruction, bytecode verification or proof of runtime behavior.");
 
             return new PythonCodeInspection(
@@ -238,10 +240,49 @@ public static class PythonMarshalInspector
         return FormatValue(items[(int)index]);
     }
 
-    private static string FormatValue(MarshalValue value)
+    private static string FormatValue(MarshalValue value, int depth = 0)
     {
+        if (depth >= 4)
+            return "…";
         if (value.Code is { } code)
             return $"<code object {code.QualifiedName}>";
+
+        if (value.Items is { } items)
+        {
+            if (value.Tag == (byte)'{')
+            {
+                var pairs = new List<string>();
+                for (int index = 0; index + 1 < items.Count && pairs.Count < 8; index += 2)
+                    pairs.Add($"{FormatValue(items[index], depth + 1)}: {FormatValue(items[index + 1], depth + 1)}");
+                return "{" + string.Join(", ", pairs) + (items.Count / 2 > pairs.Count ? ", …" : string.Empty) + "}";
+            }
+
+            string open = value.Tag switch
+            {
+                (byte)'(' or (byte)')' => "(",
+                (byte)'[' => "[",
+                (byte)'<' => "{",
+                (byte)'>' => "frozenset({",
+                _ => "["
+            };
+            string close = value.Tag switch
+            {
+                (byte)'(' or (byte)')' => ")",
+                (byte)'[' => "]",
+                (byte)'<' => "}",
+                (byte)'>' => "})",
+                _ => "]"
+            };
+            string contents = string.Join(", ", items.Take(8).Select(item => FormatValue(item, depth + 1)));
+            if (items.Count > 8)
+                contents += string.IsNullOrEmpty(contents) ? "…" : ", …";
+            if ((value.Tag == (byte)'(' || value.Tag == (byte)')') && items.Count == 1)
+                contents += ",";
+            if ((value.Tag == (byte)'<' || value.Tag == (byte)'>') && items.Count == 0)
+                return value.Tag == (byte)'>' ? "frozenset()" : "set()";
+            return open + contents + close;
+        }
+
         return value.Scalar switch
         {
             null => "None",
