@@ -208,8 +208,10 @@ internal static class Program
             Require(runtimeFunctionListing.Contains("x64 exception directory: 2 bounded RUNTIME_FUNCTION", StringComparison.Ordinal) &&
                     runtimeFunctionListing.Contains("Function range: [0x00001040, 0x00001046)", StringComparison.Ordinal) &&
                     runtimeFunctionListing.Contains("Function range: [0x00001080, 0x00001083)", StringComparison.Ordinal) &&
-                    runtimeFunctionListing.Contains("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]", StringComparison.Ordinal),
-                "x64 .pdata runtime function discovery or per-function byte-range bounds were not applied.");
+                    runtimeFunctionListing.Contains("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]", StringComparison.Ordinal) &&
+                    runtimeFunctionListing.Contains("x64 runtime function RVA 0x00001040 -> x64 runtime function RVA 0x00001080", StringComparison.Ordinal) &&
+                    runtimeFunctionListing.Contains("Resolved direct call edges: 1 / 1.", StringComparison.Ordinal),
+                "x64 .pdata function discovery, per-function bounds or direct-call graph resolution failed.");
 
             string invalidUnwindHeaderPath = Path.Combine(tempDirectory, "runtime-function-invalid-unwind-header.exe");
             byte[] invalidUnwindHeaderImage = BuildNativePeRuntimeFunctionSample();
@@ -1490,8 +1492,8 @@ internal static class Program
         bytes[0x320] = 1;
         bytes[0x328] = 1;
 
-        // Private functions which are not exported: mov eax, 42; ret / xor eax, eax; ret.
-        bytes[0x240] = 0xB8; bytes[0x241] = 0x2A;
+        // Private function at RVA 0x1040 calls the second function at RVA 0x1080, then returns.
+        bytes[0x240] = 0xE8; bytes[0x241] = 0x3B;
         bytes[0x242] = 0; bytes[0x243] = 0; bytes[0x244] = 0; bytes[0x245] = 0xC3;
         bytes[0x280] = 0x31; bytes[0x281] = 0xC0; bytes[0x282] = 0xC3;
         return bytes;

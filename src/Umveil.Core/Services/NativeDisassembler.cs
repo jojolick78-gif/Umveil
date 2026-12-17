@@ -215,6 +215,7 @@ public sealed class NativeDisassembler
         var output = new StringOutput();
         var callReferences = new List<string>();
         var branchReferences = new List<string>();
+        var directCallEdges = new List<(string Caller, ulong CallSite, ulong Destination)>();
         int decodedTargets = 0;
 
         foreach (Target target in targets)
@@ -311,6 +312,7 @@ public sealed class NativeDisassembler
                         ulong callTarget = instruction.NearBranchTarget;
                         string destination = FormatDestination(callTarget);
                         callReferences.Add($"0x{instructionIp:X16} -> 0x{callTarget:X16} ({destination})");
+                        directCallEdges.Add((target.Name, instructionIp, callTarget));
                     }
                     else if (instruction.FlowControl == FlowControl.IndirectCall)
                     {
@@ -406,6 +408,34 @@ public sealed class NativeDisassembler
         }
         if (branchReferences.Count == MaximumCallReferences)
             builder.AppendLine($"... branch-reference limit reached ({MaximumCallReferences}).");
+
+        builder.AppendLine();
+        builder.AppendLine("CALL GRAPH");
+        builder.AppendLine("Observed direct calls matched against discovered entry-point, export and x64 RUNTIME_FUNCTION starts.");
+        var knownFunctions = targets.ToDictionary(item => item.Rva, item => item.Name);
+        int resolvedCallEdges = 0;
+        foreach ((string caller, ulong callSite, ulong destination) in directCallEdges)
+        {
+            string callee;
+            if (destination >= pe.ImageBase &&
+                destination - pe.ImageBase <= uint.MaxValue &&
+                knownFunctions.TryGetValue((uint)(destination - pe.ImageBase), out string? knownName))
+            {
+                callee = knownName;
+                resolvedCallEdges++;
+            }
+            else
+            {
+                callee = $"unresolved VA 0x{destination:X}";
+            }
+
+            builder.AppendLine($"{caller} -> {callee} (call at VA 0x{callSite:X})");
+        }
+        if (directCallEdges.Count == 0)
+            builder.AppendLine("(No direct calls observed.)");
+        else if (resolvedCallEdges == 0)
+            builder.AppendLine("No direct call target matched a discovered function start.");
+        builder.AppendLine($"Resolved direct call edges: {resolvedCallEdges} / {directCallEdges.Count}.");
 
         return builder.ToString();
     }
