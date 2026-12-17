@@ -84,6 +84,7 @@ public partial class MainWindow : Window
         JavaBasicBlocksGrid.ItemsSource = Array.Empty<JavaBasicBlockInfo>();
         JavaCallSitesGrid.ItemsSource = Array.Empty<JavaCallSiteInfo>();
         JavaExceptionHandlersGrid.ItemsSource = Array.Empty<JavaExceptionHandlerInfo>();
+        JavaResolvedCallGraphGrid.ItemsSource = Array.Empty<JavaResolvedCallInfo>();
         PythonCodeObjectsGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonPseudocodeGrid.ItemsSource = Array.Empty<PythonCodeObjectInfo>();
         PythonInstructionsGrid.ItemsSource = Array.Empty<PythonInstructionInfo>();
@@ -690,6 +691,7 @@ public partial class MainWindow : Window
             JavaBasicBlocksGrid.ItemsSource = result.JavaClass?.BasicBlocks ?? Array.Empty<JavaBasicBlockInfo>();
             JavaCallSitesGrid.ItemsSource = result.JavaClass?.CallSites ?? Array.Empty<JavaCallSiteInfo>();
             JavaExceptionHandlersGrid.ItemsSource = result.JavaClass?.ExceptionHandlers ?? Array.Empty<JavaExceptionHandlerInfo>();
+            JavaResolvedCallGraphGrid.ItemsSource = result.JavaClass?.ResolvedCallGraph ?? Array.Empty<JavaResolvedCallInfo>();
             JavaStatusText.Text = result.JavaClass is { } javaClass
                 ? string.Format(T("JavaSummary"), javaClass.ClassName, $"{javaClass.MajorVersion}.{javaClass.MinorVersion}",
                     javaClass.Fields.Count, javaClass.Methods.Count, javaClass.ConstantPool.Count,
