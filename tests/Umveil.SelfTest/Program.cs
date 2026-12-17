@@ -541,9 +541,6 @@ internal static class Program
             Require(changedElfRejected,
                 "Portable native disassembly did not reject an ELF file that changed after initial analysis.");
 
-            Require(!PortableNativeDisassembler.CanDisassemble(fatMachOResult),
-                "A universal Mach-O image was incorrectly enabled for the thin-slice disassembler.");
-
             string machO32Path = Path.Combine(tempDirectory, "sample-macho32-big-endian");
             await File.WriteAllBytesAsync(machO32Path, BuildMachO32BigEndianSample());
             var machO32Result = await analyzer.AnalyzeAsync(machO32Path);
@@ -558,6 +555,8 @@ internal static class Program
             string fatMachOPath = Path.Combine(tempDirectory, "sample-fat-macho");
             await File.WriteAllBytesAsync(fatMachOPath, BuildFatMachOSample());
             var fatMachOResult = await analyzer.AnalyzeAsync(fatMachOPath);
+            Require(!PortableNativeDisassembler.CanDisassemble(fatMachOResult),
+                "A universal Mach-O image was incorrectly enabled for the thin-slice disassembler.");
             MachOMetadata? fatMachO = fatMachOResult.MachO;
             Require(fatMachOResult.DetectedFormat == "Mach-O Universal Binary" &&
                     fatMachO is { IsUniversal: true, Class: "Fat32" } &&
