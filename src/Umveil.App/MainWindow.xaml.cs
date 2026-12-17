@@ -208,7 +208,7 @@ public partial class MainWindow : Window
         SetGridHeaders(JavaAttributesGrid, "ColJavaScope", "ColJavaAttribute", "ColJavaLength");
         SetGridHeaders(JavaPseudocodeGrid, "ColJavaFlowMethod", "ColJavaPseudoCode");
         SetGridHeaders(JavaInstructionsGrid, "ColJavaFlowMethod", "ColJavaFlowOffset", "ColJavaFlowOpcode", "ColJavaFlowOperand", "ColJavaFlowTargets");
-        SetGridHeaders(JavaBasicBlocksGrid, "ColJavaFlowMethod", "ColJavaFlowBlock", "ColJavaFlowStart", "ColJavaFlowEnd", "ColJavaFlowTerminator", "ColJavaFlowSuccessors");
+        SetGridHeaders(JavaBasicBlocksGrid, "ColJavaFlowMethod", "ColJavaFlowBlock", "ColJavaFlowStart", "ColJavaFlowEnd", "ColJavaFlowTerminator", "ColJavaFlowReachable", "ColJavaFlowSuccessors");
         SetGridHeaders(JavaCallSitesGrid, "ColJavaFlowMethod", "ColJavaFlowOffset", "ColJavaFlowOpcode", "ColJavaFlowTarget", "ColJavaFlowEvidence");
         SetGridHeaders(PythonCodeObjectsGrid, "ColPyCodeName", "ColPyCodeFile", "ColPyCodeLine", "ColPyCodeArgs", "ColPyCodeBytes", "ColPyCodeInstructions");
         SetGridHeaders(PythonPseudocodeGrid, "ColPyCodeName", "ColPyPseudoCode");

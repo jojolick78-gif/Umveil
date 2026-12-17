@@ -193,9 +193,9 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.Offset}</td><td>{item.Size}</td><td><code>{E(item.Opcode)}</code></td><td><code>{E(item.Operand)}</code></td><td>{E(item.BranchTargets)}</td></tr>");
             html.AppendLine("</tbody></table>");
 
-            html.AppendLine("<h2>Java basic blocks</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Block</th><th>Start</th><th>End (exclusive)</th><th>Terminator</th><th>Successors</th></tr></thead><tbody>");
+            html.AppendLine("<h2>Java basic blocks</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Block</th><th>Start</th><th>End (exclusive)</th><th>Terminator</th><th>Reachable</th><th>Successors</th></tr></thead><tbody>");
             foreach (JavaBasicBlockInfo item in javaClass.BasicBlocks)
-                html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.BlockIndex}</td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td><code>{E(item.Terminator)}</code></td><td>{E(item.Successors)}</td></tr>");
+                html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.BlockIndex}</td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td><code>{E(item.Terminator)}</code></td><td>{(item.IsReachable ? "Reachable" : "Unreachable")}</td><td>{E(item.Successors)}</td></tr>");
             html.AppendLine("</tbody></table>");
 
             html.AppendLine("<h2>Java exception handlers</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Protected start</th><th>Protected end (exclusive)</th><th>Handler offset</th><th>Catch type</th></tr></thead><tbody>");

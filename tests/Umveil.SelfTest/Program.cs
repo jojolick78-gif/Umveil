@@ -569,8 +569,18 @@ internal static class Program
                     branchFlow.BasicBlocks.Count == 4 &&
                     branchFlow.Instructions.Any(item => item.Offset == 1 && item.Opcode == "ifeq" && item.BranchTargets == "8") &&
                     branchFlow.BasicBlocks[0].Successors == "1, 2" &&
-                    branchFlow.BasicBlocks[^1].Successors.Length == 0,
-                "JVM conditional branch targets or basic-block successors were not constructed correctly.");
+                    branchFlow.BasicBlocks[^1].Successors.Length == 0 &&
+                    branchFlow.BasicBlocks.All(block => block.IsReachable),
+                "JVM conditional branch targets, successors or CFG reachability were not constructed correctly.");
+
+            JavaCodeFlowResult deadCodeFlow = JavaBytecodeFlowAnalyzer.Inspect(
+                [0xB1, 0x03, 0x57, 0xB1], "deadCode", "()V", _ => null);
+            Require(deadCodeFlow.BasicBlocks.Count == 2 &&
+                    deadCodeFlow.BasicBlocks[0].IsReachable &&
+                    !deadCodeFlow.BasicBlocks[1].IsReachable &&
+                    deadCodeFlow.Notes.Any(note =>
+                        note.Contains("1 basic block(s) are unreachable", StringComparison.Ordinal)),
+                "JVM code after a terminal return was not marked unreachable.");
 
             JavaCodeFlowResult fieldFlow = JavaBytecodeFlowAnalyzer.Inspect(
                 [0xB2, 0x00, 0x01, 0xAC], "read", "()I", _ => null, null,
@@ -854,6 +864,7 @@ internal static class Program
             Console.WriteLine("PASS: Mach-O32/64 thin images, endianness, segments, sections and LC_MAIN entry point.");
             Console.WriteLine("PASS: Fat/universal Mach-O slices and Java CAFEBABE signature disambiguation.");
             Console.WriteLine("PASS: Java class version, constant pool, members, attributes and bounded bytecode decoding.");
+            Console.WriteLine("PASS: JVM CFG reachability marks unreachable blocks and includes conservative exception edges.");
             Console.WriteLine("PASS: Truncated Java class files and invalid constant-pool references are rejected.");
             Console.WriteLine("PASS: PEP 552 Python .pyc magic, flags, timestamp/hash metadata and root marshal tag.");
             Console.WriteLine("PASS: Invalid and truncated Python bytecode headers are rejected without unmarshalling.");
@@ -1011,6 +1022,7 @@ internal static class Program
                 "HTML report did not include PE sections, structural review, imports and exports.");
             string javaHtmlReport = reportExporter.CreateHtml(javaClassResult);
             Require(javaHtmlReport.Contains("<h2>Java class metadata</h2>", StringComparison.Ordinal) &&
+                    javaHtmlReport.Contains("<th>Reachable</th>", StringComparison.Ordinal) &&
                     javaHtmlReport.Contains("<h2>Java methods and bytecode</h2>", StringComparison.Ordinal) &&
                     javaHtmlReport.Contains("<h2>Java same-class symbolic call graph</h2>", StringComparison.Ordinal) &&
                     javaHtmlReport.Contains("callHelper", StringComparison.Ordinal) &&

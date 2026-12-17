@@ -55,7 +55,7 @@ Lavori pianificati:
 - [ ] Raccolta facoltativa di telemetria di rete ed eventi di sistema all'interno della VM.
 - [ ] Assistente IA che fonda le spiegazioni sulle prove dell'analisi.
 
-I file Java .class includono analisi strutturale, istruzioni, blocchi di base, suggerimenti di chiamata e un'anteprima sperimentale di pseudocodice Java e la convalida delle tabelle delle eccezioni rispetto ai confini delle istruzioni, con archi eccezionali nel CFG per metodo. L'anteprima non è il sorgente originale, potrebbe non compilare e non sostituisce un decompilatore Java/Kotlin o un verificatore del bytecode. I file Python `.pyc` supportano l'analisi limitata degli oggetti code per CPython 3.11–3.13 e una vista wordcode/CFG per CPython 3.11; ricostruzione del sorgente e verifica approfondita restano da implementare.
+I file Java .class includono analisi strutturale, istruzioni, blocchi di base, suggerimenti di chiamata e un'anteprima sperimentale di pseudocodice Java e la convalida delle tabelle delle eccezioni rispetto ai confini delle istruzioni, con archi eccezionali nel CFG per metodo. L'anteprima non è il sorgente originale, potrebbe non compilare e non sostituisce un decompilatore Java/Kotlin o un verificatore del bytecode. Il CFG contrassegna anche i blocchi non raggiunti dall'offset 0 tramite gli archi normali modellati e quelli eccezionali conservativi; è un'analisi statica limitata, non una prova di validità del verificatore JVM. I file Python `.pyc` supportano l'analisi limitata degli oggetti code per CPython 3.11–3.13 e una vista wordcode/CFG per CPython 3.11; ricostruzione del sorgente e verifica approfondita restano da implementare.
 
 ## Tecnologie
 

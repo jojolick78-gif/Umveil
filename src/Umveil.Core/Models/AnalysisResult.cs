@@ -246,7 +246,8 @@ public sealed record JavaBasicBlockInfo(
     int StartOffset,
     int EndOffset,
     string Terminator,
-    string Successors);
+    string Successors,
+    bool IsReachable = true);
 
 public sealed record JavaCallSiteInfo(
     string MethodName,

@@ -55,7 +55,7 @@ Travaux prévus :
 - [ ] Collecte facultative de télémétrie réseau et d'événements système dans la VM.
 - [ ] Assistant IA dont les explications s'appuient sur les preuves de l'analyse.
 
-Les fichiers Java .class disposent d'une analyse structurelle, d'instructions, de blocs de base, d'indices d'appels et d'un aperçu expérimental de pseudocode Java et une validation des tables d'exceptions par rapport aux limites des instructions, avec des arêtes exceptionnelles dans le CFG par méthode. Cet aperçu n'est pas le code source d'origine, peut ne pas compiler et ne remplace ni un décompilateur Java/Kotlin ni un vérificateur de bytecode. Les fichiers Python `.pyc` disposent d'une analyse bornée des objets code pour CPython 3.11–3.13 et d'une vue wordcode/CFG pour CPython 3.11 ; la reconstruction source et la vérification approfondie restent à faire.
+Les fichiers Java .class disposent d'une analyse structurelle, d'instructions, de blocs de base, d'indices d'appels et d'un aperçu expérimental de pseudocode Java et une validation des tables d'exceptions par rapport aux limites des instructions, avec des arêtes exceptionnelles dans le CFG par méthode. Cet aperçu n'est pas le code source d'origine, peut ne pas compiler et ne remplace ni un décompilateur Java/Kotlin ni un vérificateur de bytecode. Le CFG marque aussi les blocs non atteints depuis l'offset 0 via les arêtes normales modélisées et les arêtes d'exception conservatrices ; il s'agit d'une analyse statique bornée, pas d'une preuve de validité par un vérificateur JVM. Les fichiers Python `.pyc` disposent d'une analyse bornée des objets code pour CPython 3.11–3.13 et d'une vue wordcode/CFG pour CPython 3.11 ; la reconstruction source et la vérification approfondie restent à faire.
 
 ## Technologies
 

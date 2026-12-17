@@ -765,6 +765,7 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColJavaFlowStart}" Binding="{Binding StartOffset}" Width="85" />
                                                 <DataGridTextColumn Header="{DynamicResource ColJavaFlowEnd}" Binding="{Binding EndOffset}" Width="85" />
                                                 <DataGridTextColumn Header="{DynamicResource ColJavaFlowTerminator}" Binding="{Binding Terminator}" Width="1.2*" />
+                                                <DataGridCheckBoxColumn Header="{DynamicResource ColJavaFlowReachable}" Binding="{Binding IsReachable}" IsReadOnly="True" Width="95" />
                                                 <DataGridTextColumn Header="{DynamicResource ColJavaFlowSuccessors}" Binding="{Binding Successors}" Width="1.2*" />
                                             </DataGrid.Columns>
                                         </DataGrid>

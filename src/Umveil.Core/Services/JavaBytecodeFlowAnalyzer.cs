@@ -343,6 +343,7 @@ public static class JavaBytecodeFlowAnalyzer
             .Select((offset, index) => (offset, index))
             .ToDictionary(pair => pair.offset, pair => pair.index);
         var blocks = new List<JavaBasicBlockInfo>(leaderArray.Length);
+        var blockEdges = new List<int[]>(leaderArray.Length);
 
         int instructionCursor = 0;
         for (int blockIndex = 0; blockIndex < leaderArray.Length; blockIndex++)
@@ -354,7 +355,10 @@ public static class JavaBytecodeFlowAnalyzer
                 last = decoded[instructionCursor++];
 
             if (last is null)
+            {
+                blockEdges.Add(Array.Empty<int>());
                 continue;
+            }
             var successors = new SortedSet<int>();
             foreach (int target in last.Targets)
             {
@@ -381,6 +385,10 @@ public static class JavaBytecodeFlowAnalyzer
                 }
             }
 
+            var graphTargets = new SortedSet<int>(successors);
+            graphTargets.UnionWith(exceptionalSuccessors);
+            blockEdges.Add(graphTargets.ToArray());
+
             string successorText = string.Join(", ", successors);
             if (exceptionalSuccessors.Count > 0)
             {
@@ -391,6 +399,35 @@ public static class JavaBytecodeFlowAnalyzer
             blocks.Add(new JavaBasicBlockInfo(
                 methodName, methodDescriptor, blockIndex, startOffset, endOffset,
                 last.Name, successorText));
+        }
+
+        var reachableBlocks = new bool[blocks.Count];
+        if (blocks.Count > 0)
+        {
+            var pendingBlocks = new Queue<int>();
+            reachableBlocks[0] = true;
+            pendingBlocks.Enqueue(0);
+            while (pendingBlocks.Count > 0)
+            {
+                int currentBlock = pendingBlocks.Dequeue();
+                foreach (int successor in blockEdges[currentBlock])
+                {
+                    if ((uint)successor >= (uint)reachableBlocks.Length || reachableBlocks[successor])
+                        continue;
+                    reachableBlocks[successor] = true;
+                    pendingBlocks.Enqueue(successor);
+                }
+            }
+        }
+
+        for (int index = 0; index < blocks.Count; index++)
+            blocks[index] = blocks[index] with { IsReachable = reachableBlocks[index] };
+
+        int unreachableBlockCount = reachableBlocks.Count(isReachable => !isReachable);
+        if (unreachableBlockCount > 0)
+        {
+            notes.Add(
+                $"Method {methodName}: {unreachableBlockCount} basic block(s) are unreachable from bytecode offset 0 in the modeled CFG; conservative exception edges are included.");
         }
 
         var instructionRows = decoded.Select(item => new JavaInstructionInfo(
