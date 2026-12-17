@@ -551,7 +551,7 @@ internal static class Program
         WriteUInt32BigEndian(bytes, 20, 1);
         WriteUInt32BigEndian(bytes, 24, 0x1000);
         WriteUInt32BigEndian(bytes, 28, programHeaderOffset);
-        WriteUInt32BigEndian(bytes, 32, sectionHeaderOffset);
+        WriteUInt32BigEndian(bytes, 32, checked((uint)sectionHeaderOffset));
         WriteUInt16BigEndian(bytes, 40, 52);
         WriteUInt16BigEndian(bytes, 42, programHeaderEntrySize);
         WriteUInt16BigEndian(bytes, 44, ushort.MaxValue);
