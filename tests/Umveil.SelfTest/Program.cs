@@ -1148,8 +1148,11 @@ internal static class Program
                 }
                 """);
             var interproceduralSwitchResult = new SourceCodeAnalyzer().Analyze(interproceduralSwitchPath);
-            Require(interproceduralSwitchResult.Findings.Count(finding => finding.RuleId == "UMV-SRC-009") == 2 &&
-                    interproceduralSwitchResult.Findings.All(finding =>
+            SourceFinding[] interproceduralSwitchFindings = interproceduralSwitchResult.Findings
+                .Where(finding => finding.RuleId == "UMV-SRC-009")
+                .ToArray();
+            Require(interproceduralSwitchFindings.Length == 2 &&
+                    interproceduralSwitchFindings.All(finding =>
                         finding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal)),
                 "C# taint did not reach sinks in separate switch branches inside a called helper method.");
 
