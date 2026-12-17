@@ -12,7 +12,9 @@ public sealed class SourceCodeAnalyzer
 {
     private const long MaximumSourceBytes = 8L * 1024 * 1024;
     private const int MaximumFindings = 2000;
+    private const int MaximumSourceLines = 250_000;
     private const int MaximumEvidenceLength = 180;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private const string SecretAssignmentPattern =
         @"\b(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|[A-Za-z_]*token|secret)\b\s*[:=]\s*(?<quote>[""'])(?<value>[^""']{6,})\k<quote>";
     private static readonly Regex SecretAssignmentRegex = new(
@@ -101,7 +103,13 @@ public sealed class SourceCodeAnalyzer
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            if (stream.Length > MaximumSourceBytes)
+            {
+                return new SourceScanResult(DescribeLanguage(extension), Array.Empty<SourceFinding>(),
+                    $"Source scan skipped: file exceeds the {MaximumSourceBytes / 1024 / 1024} MiB limit.");
+            }
+
+            using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: true);
             source = reader.ReadToEnd();
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -121,64 +129,78 @@ public sealed class SourceCodeAnalyzer
                 "Source scan skipped: binary data was detected.");
 
         var findings = new List<SourceFinding>();
-        string[] lines = source.Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n').Split('\n');
-
-        for (int lineIndex = 0; lineIndex < lines.Length && findings.Count < MaximumFindings; lineIndex++)
+        int lineIndex = 0;
+        bool lineLimitReached = false;
+        using (var lineReader = new StringReader(source))
         {
-            if ((lineIndex & 63) == 0)
-                cancellationToken.ThrowIfCancellationRequested();
-
-            string line = lines[lineIndex];
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
-            foreach (Rule rule in Rules)
+            string? line;
+            while ((line = lineReader.ReadLine()) is not null)
             {
-                if (rule.Extensions is not null &&
-                    !rule.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
-                    continue;
-
-                bool matched;
-                try
+                if (lineIndex >= MaximumSourceLines)
                 {
-                    matched = Regex.IsMatch(line, rule.Pattern,
-                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                        TimeSpan.FromMilliseconds(40));
-                }
-                catch (RegexMatchTimeoutException)
-                {
-                    // A pathological line must not prevent the rest of the file from being reviewed.
-                    continue;
+                    lineLimitReached = true;
+                    break;
                 }
 
-                if (!matched)
-                    continue;
+                if ((lineIndex & 63) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
 
-                if (rule.Id == "UMV-SRC-005" && IsSecretPlaceholder(line))
-                    continue;
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    foreach (Rule rule in Rules)
+                    {
+                        if (rule.Extensions is not null &&
+                            !rule.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                            continue;
 
-                findings.Add(new SourceFinding(
-                    rule.Id,
-                    rule.Severity,
-                    rule.Title,
-                    lineIndex + 1,
-                    TrimEvidence(line),
-                    rule.Description,
-                    rule.Recommendation,
-                    rule.Confidence));
+                        bool matched;
+                        try
+                        {
+                            matched = Regex.IsMatch(line, rule.Pattern,
+                                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                                TimeSpan.FromMilliseconds(40));
+                        }
+                        catch (RegexMatchTimeoutException)
+                        {
+                            // A pathological line must not prevent the rest of the file from being reviewed.
+                            continue;
+                        }
+
+                        if (!matched)
+                            continue;
+
+                        if (rule.Id == "UMV-SRC-005" && IsSecretPlaceholder(line))
+                            continue;
+
+                        findings.Add(new SourceFinding(
+                            rule.Id,
+                            rule.Severity,
+                            rule.Title,
+                            lineIndex + 1,
+                            TrimEvidence(line),
+                            rule.Description,
+                            rule.Recommendation,
+                            rule.Confidence));
+
+                        if (findings.Count >= MaximumFindings)
+                            break;
+                    }
+                }
 
                 if (findings.Count >= MaximumFindings)
                     break;
+
+                lineIndex++;
             }
         }
 
-        return new SourceScanResult(
-            DescribeLanguage(extension),
-            findings,
-            findings.Count == MaximumFindings
+        string note = lineLimitReached
+            ? $"Line limit reached ({MaximumSourceLines}); remaining source lines were not inspected."
+            : findings.Count == MaximumFindings
                 ? $"Finding limit reached ({MaximumFindings}); additional matches were omitted."
-                : "Heuristic scan completed. Findings require manual review and are not confirmed vulnerabilities.");
+                : "Heuristic scan completed. Findings require manual review and are not confirmed vulnerabilities.";
+
+        return new SourceScanResult(DescribeLanguage(extension), findings, note);
     }
 
     private static bool IsSecretPlaceholder(string line)

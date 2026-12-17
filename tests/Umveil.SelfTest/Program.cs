@@ -285,6 +285,19 @@ internal static class Program
             Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-007"),
                 "Dynamic SQL heuristic was not triggered.");
 
+            string invalidUtf8Path = Path.Combine(tempDirectory, "invalid-encoding.py");
+            await File.WriteAllBytesAsync(invalidUtf8Path, [0x66, 0x80, 0x67]);
+            var invalidEncodingResult = new SourceCodeAnalyzer().Analyze(invalidUtf8Path);
+            Require(invalidEncodingResult.Note?.Contains("could not be decoded", StringComparison.Ordinal) == true &&
+                    invalidEncodingResult.Findings.Count == 0,
+                "Invalid UTF-8 source was not rejected with a clear diagnostic.");
+
+            string lineFloodPath = Path.Combine(tempDirectory, "line-flood.py");
+            await File.WriteAllTextAsync(lineFloodPath, new string('\n', 250_001));
+            var lineFloodResult = new SourceCodeAnalyzer().Analyze(lineFloodPath);
+            Require(lineFloodResult.Note?.Contains("Line limit reached", StringComparison.Ordinal) == true,
+                "A newline-heavy source file was not stopped at the configured line limit.");
+
             string javascriptPath = Path.Combine(tempDirectory, "review-sample.js");
             await File.WriteAllTextAsync(javascriptPath, "const result = eval(untrustedInput);");
             var javascriptResult = await analyzer.AnalyzeAsync(javascriptPath);
