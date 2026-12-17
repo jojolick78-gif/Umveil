@@ -20,6 +20,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Rust native engine
+        run: cargo test --manifest-path .\native\umveil-native\Cargo.toml
+
+      - name: Build Rust native engine
+        run: cargo build --release --manifest-path .\native\umveil-native\Cargo.toml
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:

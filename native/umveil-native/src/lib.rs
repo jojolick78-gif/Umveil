@@ -89,7 +89,7 @@ fn scan_bytes(bytes: &[u8], result_limit: usize) -> Vec<FoundString> {
                 break;
             }
             let owned_end = (start + chunk_size).min(bytes.len());
-            let scan_end = (owned_end + MAX_STRING_LENGTH).min(bytes.len());
+            let scan_end = (owned_end + MAX_STRING_LENGTH + 1).min(bytes.len());
             let slice = &bytes[start..scan_end];
             let skip_leading_continuation = start > 0 && is_printable_ascii(bytes[start - 1]);
             handles.push(scope.spawn(move || scan_partition(
