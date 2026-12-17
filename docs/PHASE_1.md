@@ -4,6 +4,8 @@
 
 This document defines the first-stage acceptance boundary for Umveil. It is deliberately stricter than a feature inventory: a parser or preview is not considered a complete decompiler, and a local heuristic is not considered interprocedural analysis.
 
+See the [format and language support matrix](SUPPORT_MATRIX.md) for the current implemented/partial/unsupported boundaries.
+
 ## Scope
 
 Phase 1 is the read-only static-analysis foundation: bounded format inspection, useful control-flow and data-flow evidence, initial source-to-sink analysis, partial code reconstruction where the implementation can support it, reliable reports, and repeatable regression tests. Dynamic execution in a disposable VM, telemetry collection and an evidence-grounded AI assistant are later-stage work and are not prerequisites for Phase 1.
