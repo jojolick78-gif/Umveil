@@ -207,11 +207,19 @@ internal static class Program
                 runtimeFunctionPath, runtimeFunctionResult);
             Require(runtimeFunctionListing.Contains("x64 exception directory: 2 bounded RUNTIME_FUNCTION", StringComparison.Ordinal) &&
                     runtimeFunctionListing.Contains("Function range: [0x00001040, 0x00001046)", StringComparison.Ordinal) &&
-                    runtimeFunctionListing.Contains("Function range: [0x00001080, 0x00001083)", StringComparison.Ordinal) &&
-                    runtimeFunctionListing.Contains("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]", StringComparison.Ordinal) &&
-                    runtimeFunctionListing.Contains("x64 runtime function RVA 0x00001040 -> x64 runtime function RVA 0x00001080", StringComparison.Ordinal) &&
-                    runtimeFunctionListing.Contains("Resolved direct call edges: 1 / 1.", StringComparison.Ordinal),
-                "x64 .pdata function discovery, per-function bounds or direct-call graph resolution failed.");
+                    runtimeFunctionListing.Contains("Function range: [0x00001080, 0x00001083)", StringComparison.Ordinal),
+                "x64 .pdata function discovery or per-function bounds failed.");
+            Require(runtimeFunctionListing.Contains("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]", StringComparison.Ordinal),
+                "Native pseudocode preview was not generated for a discovered x64 runtime function.");
+            string[] callGraphDiagnostics = runtimeFunctionListing.Split('\n')
+                .Where(line => line.Contains("CALL GRAPH", StringComparison.Ordinal) ||
+                    line.Contains("x64 runtime function RVA", StringComparison.Ordinal) ||
+                    line.Contains("Resolved direct call edges", StringComparison.Ordinal))
+                .ToArray();
+            Require(runtimeFunctionListing.Contains("x64 runtime function RVA 0x00001040 -> x64 runtime function RVA 0x00001080", StringComparison.Ordinal),
+                "Direct call did not resolve to the second discovered PE function. " + string.Join(" | ", callGraphDiagnostics));
+            Require(runtimeFunctionListing.Contains("Resolved direct call edges: 1 / 1.", StringComparison.Ordinal),
+                "Resolved direct call graph edge count was incorrect. " + string.Join(" | ", callGraphDiagnostics));
 
             string invalidUnwindHeaderPath = Path.Combine(tempDirectory, "runtime-function-invalid-unwind-header.exe");
             byte[] invalidUnwindHeaderImage = BuildNativePeRuntimeFunctionSample();
