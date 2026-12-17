@@ -2,7 +2,7 @@
 
 🌐 [Русский](README.md) · **English** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
-**Umveil** is a desktop software analysis laboratory for Windows.
+**Umveil** is a Windows desktop environment for static software analysis. It inspects PE/ELF/Mach-O files, streams printable ASCII and UTF-16LE extraction up to 50 GiB per file, reports analysis progress and supports cooperative cancellation. Analyzed files are not executed.
 
 The goal is to bring safe file inspection, format identification, decompilation, static security analysis, and controlled dynamic analysis together in one application.
 
@@ -21,7 +21,8 @@ Initial project foundation:
 - [x] Initial parsing of Windows PE headers.
 - [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers.
 - [x] ELF structural signals for writable/executable memory, executable-stack requests and out-of-file ranges.
-- [x] Embedded printable ASCII-string extraction for PE/ELF through a multithreaded Rust native module, with a C# fallback when the DLL is unavailable. Limit: 50 GiB per file (streamed in 8 MiB chunks by Rust; C# uses a 128 KiB buffer), up to 2,000 results. Files larger than 50 GiB are scanned partially and marked as truncated.
+- [x] Streaming extraction of printable ASCII and UTF-16LE strings from PE/ELF/Mach-O files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
+- [x] Live analysis phase and percentage in the status bar, separate progress for SHA-256 hashing and string extraction, and a Cancel button. Rust checks cancellation between read windows; the C# fallback checks between buffer reads.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] PE import/export parsing and static API review indicators.
 - [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, embedded certificate metadata and trailing overlay data.
