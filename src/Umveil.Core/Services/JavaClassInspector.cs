@@ -233,7 +233,8 @@ public static class JavaClassInspector
                         (instructions.Count < 16384 || basicBlocks.Count < 4096 || callSites.Count < 2048))
                     {
                         JavaCodeFlowResult flow = JavaBytecodeFlowAnalyzer.Inspect(
-                            code, name, descriptor, index => ResolveInvocation(pool, index), methodExceptionHandlers);
+                            code, name, descriptor, index => ResolveInvocation(pool, index), methodExceptionHandlers,
+                            index => ResolveConstantPoolOperand(pool, index));
                         if (flow.InstructionCount != instructionCount)
                             throw new InvalidDataException("JVM bytecode instruction walker disagrees with structural count.");
                         int instructionBudget = Math.Max(0, 16384 - instructions.Count);
@@ -393,6 +394,28 @@ public static class JavaClassInspector
     {
         RequireTag(pool, index, 1);
         return pool[index].Text ?? string.Empty;
+    }
+
+    private static string? ResolveConstantPoolOperand(CpEntry[] pool, ushort index)
+    {
+        if (index == 0 || index >= pool.Length)
+            return null;
+
+        CpEntry entry = pool[index];
+        if (entry.Tag == 7)
+            return $"Class {ResolveClass(pool, index)}";
+
+        if (entry.Tag == 9)
+        {
+            string owner = ResolveClass(pool, entry.A);
+            RequireTag(pool, entry.B, 12);
+            CpEntry nameAndType = pool[entry.B];
+            string name = ResolveUtf8(pool, nameAndType.A);
+            string descriptor = ResolveUtf8(pool, nameAndType.B);
+            return $"Fieldref {owner}.{name}:{descriptor}";
+        }
+
+        return null;
     }
 
     private static string? ResolveInvocation(CpEntry[] pool, ushort index)

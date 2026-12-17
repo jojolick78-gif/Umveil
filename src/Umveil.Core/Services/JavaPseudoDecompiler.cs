@@ -188,14 +188,15 @@ public static class JavaPseudoDecompiler
             }
             if (op is "getstatic" or "getfield")
             {
-                string field = $"field_{ExtractIndex(operand)}";
+                string field = FieldReferenceName(operand, includeOwner: op == "getstatic");
                 Push(op == "getstatic" ? field : $"{Pop()}.{field}");
                 continue;
             }
             if (op is "putstatic" or "putfield")
             {
                 string value = Pop();
-                string target = op == "putstatic" ? $"field_{ExtractIndex(operand)}" : $"{Pop()}.field_{ExtractIndex(operand)}";
+                string field = FieldReferenceName(operand, includeOwner: op == "putstatic");
+                string target = op == "putstatic" ? field : $"{Pop()}.{field}";
                 Append($"  {target} = {value};");
                 continue;
             }
@@ -234,7 +235,7 @@ public static class JavaPseudoDecompiler
             }
             if (op == "new")
             {
-                Push($"new class_{ExtractIndex(operand)}");
+                Push($"new {ClassReferenceName(operand)}");
                 continue;
             }
             if (op is "newarray" or "anewarray")
@@ -242,7 +243,7 @@ public static class JavaPseudoDecompiler
                 string size = Pop();
                 string elementType = op == "newarray"
                     ? operand
-                    : $"class_{ExtractIndex(operand)}";
+                    : ClassReferenceName(operand);
                 Push($"new {elementType}[{size}]");
                 continue;
             }
@@ -252,7 +253,7 @@ public static class JavaPseudoDecompiler
                 var sizes = new string[dimensions];
                 for (int index = dimensions - 1; index >= 0; index--)
                     sizes[index] = Pop();
-                Push($"new array_{ExtractIndex(operand)}[{string.Join("][", sizes)}]");
+                Push($"new {ClassReferenceName(operand)}[{string.Join("][", sizes)}]");
                 continue;
             }
             if (op == "arraylength")
@@ -277,12 +278,12 @@ public static class JavaPseudoDecompiler
             }
             if (op == "checkcast")
             {
-                Push($"(({operand}){Pop()})");
+                Push($"(({ClassReferenceName(operand)}){Pop()})");
                 continue;
             }
             if (op == "instanceof")
             {
-                Push($"({Pop()} instanceof {operand})");
+                Push($"({Pop()} instanceof {ClassReferenceName(operand)})");
                 continue;
             }
             if (IsConditionalBranch(op))
@@ -428,6 +429,34 @@ public static class JavaPseudoDecompiler
                 int.TryParse(part[6..], out delta);
         }
         return $"local_{local} += {delta}";
+    }
+
+    private static string FieldReferenceName(string operand, bool includeOwner)
+    {
+        int marker = operand.IndexOf("Fieldref ", StringComparison.Ordinal);
+        if (marker < 0)
+            return $"field_{ExtractIndex(operand)}";
+
+        string target = operand[(marker + "Fieldref ".Length)..];
+        int descriptor = target.IndexOf(':');
+        if (descriptor >= 0)
+            target = target[..descriptor];
+        if (!includeOwner)
+        {
+            int separator = target.LastIndexOf('.');
+            if (separator >= 0)
+                target = target[(separator + 1)..];
+        }
+        return string.IsNullOrWhiteSpace(target) ? $"field_{ExtractIndex(operand)}" : target;
+    }
+
+    private static string ClassReferenceName(string operand)
+    {
+        int marker = operand.IndexOf("Class ", StringComparison.Ordinal);
+        if (marker < 0)
+            return $"class_{ExtractIndex(operand)}";
+        string name = operand[(marker + "Class ".Length)..].Trim();
+        return string.IsNullOrWhiteSpace(name) ? $"class_{ExtractIndex(operand)}" : name;
     }
 
     private static string InvocationTarget(string operand)

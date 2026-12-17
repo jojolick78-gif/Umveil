@@ -48,7 +48,8 @@ public static class JavaBytecodeFlowAnalyzer
         string methodName,
         string methodDescriptor,
         Func<ushort, string?> resolveInvocation,
-        IReadOnlyList<JavaExceptionHandlerInfo>? exceptionHandlers = null)
+        IReadOnlyList<JavaExceptionHandlerInfo>? exceptionHandlers = null,
+        Func<ushort, string?>? resolveConstantPoolOperand = null)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(methodName);
@@ -224,6 +225,20 @@ public static class JavaBytecodeFlowAnalyzer
                         operand += " " + target;
                         AddCall(methodName, methodDescriptor, start, name, target,
                             "Direct method reference in the constant pool; dynamic dispatch may change the runtime target.");
+                    }
+                    else if (opcode is >= 0xB2 and <= 0xB5)
+                    {
+                        string field = resolveConstantPoolOperand?.Invoke(cpIndex) ?? string.Empty;
+                        if (!field.StartsWith("Fieldref ", StringComparison.Ordinal))
+                            throw new InvalidDataException("JVM field access does not reference a Fieldref constant.");
+                        operand += " " + field;
+                    }
+                    else if (opcode is 0xBB or 0xBD or 0xC0 or 0xC1)
+                    {
+                        string className = resolveConstantPoolOperand?.Invoke(cpIndex) ?? string.Empty;
+                        if (!className.StartsWith("Class ", StringComparison.Ordinal))
+                            throw new InvalidDataException("JVM type instruction does not reference a Class constant.");
+                        operand += " " + className;
                     }
                 }
                 else if (opcode == 0xBC)

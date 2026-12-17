@@ -489,6 +489,22 @@ internal static class Program
                     branchFlow.BasicBlocks[^1].Successors.Length == 0,
                 "JVM conditional branch targets or basic-block successors were not constructed correctly.");
 
+            JavaCodeFlowResult fieldFlow = JavaBytecodeFlowAnalyzer.Inspect(
+                [0xB2, 0x00, 0x01, 0xAC], "read", "()I", _ => null, null,
+                index => index == 1 ? "Fieldref demo.Settings.count:I" : null);
+            string fieldPseudo = JavaPseudoDecompiler.Build(fieldFlow.Instructions) ?? string.Empty;
+            Require(fieldFlow.Instructions[0].Operand.Contains("demo.Settings.count:I", StringComparison.Ordinal) &&
+                    fieldPseudo.Contains("return demo.Settings.count;", StringComparison.Ordinal),
+                "JVM getstatic did not resolve the field owner/name/descriptor into pseudocode.");
+
+            JavaCodeFlowResult castFlow = JavaBytecodeFlowAnalyzer.Inspect(
+                [0x2A, 0xC0, 0x00, 0x01, 0xB0], "cast", "(Ljava/lang/Object;)Ldemo/Model;",
+                _ => null, null, index => index == 1 ? "Class demo.Model" : null);
+            string castPseudo = JavaPseudoDecompiler.Build(castFlow.Instructions) ?? string.Empty;
+            Require(castFlow.Instructions[1].Operand == "#1 Class demo.Model" &&
+                    castPseudo.Contains("((demo.Model)local_0)", StringComparison.Ordinal),
+                "JVM checkcast did not resolve its class name into pseudocode.");
+
             JavaCodeFlowResult callFlow = JavaBytecodeFlowAnalyzer.Inspect(
                 [0xB8, 0x00, 0x01, 0xB1], "call", "()V",
                 index => index == 1 ? "Methodref demo.Helper.work()V" : null);
