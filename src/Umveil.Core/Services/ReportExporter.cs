@@ -146,6 +146,47 @@ public sealed class ReportExporter
             html.AppendLine("</tbody></table>");
         }
 
+        if (result.JavaClass is { } javaClass)
+        {
+            html.AppendLine("<h2>Java class metadata</h2><table>");
+            html.Append(Row("Class", javaClass.ClassName));
+            html.Append(Row("Superclass", javaClass.SuperClassName));
+            html.Append(Row("Class access", javaClass.AccessFlags));
+            html.Append(Row("Class-file version", $"{javaClass.MajorVersion}.{javaClass.MinorVersion}"));
+            html.Append(Row("Source file", javaClass.SourceFile));
+            html.Append(Row("Interfaces", string.Join(", ", javaClass.Interfaces)));
+            html.AppendLine("</table>");
+
+            html.AppendLine("<h2>Java constant-pool tag counts</h2><table><thead><tr><th>Tag</th><th>Count</th></tr></thead><tbody>");
+            foreach (JavaConstantPoolTagCount item in javaClass.ConstantPoolTagCounts)
+                html.AppendLine($"<tr><td>{E(item.Tag)}</td><td>{item.Count}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Java fields</h2><table><thead><tr><th>Name</th><th>Descriptor</th><th>Access</th><th>Attributes</th></tr></thead><tbody>");
+            foreach (JavaMemberInfo item in javaClass.Fields)
+                html.AppendLine($"<tr><td><code>{E(item.Name)}</code></td><td><code>{E(item.Descriptor)}</code></td><td>{E(item.AccessFlags)}</td><td>{item.AttributeCount}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Java methods and bytecode</h2><table><thead><tr><th>Name</th><th>Descriptor</th><th>Access</th><th>Code bytes</th><th>Max stack</th><th>Max locals</th><th>Instructions</th><th>Attributes</th></tr></thead><tbody>");
+            foreach (JavaMemberInfo item in javaClass.Methods)
+                html.AppendLine($"<tr><td><code>{E(item.Name)}</code></td><td><code>{E(item.Descriptor)}</code></td><td>{E(item.AccessFlags)}</td><td>{item.CodeLength?.ToString() ?? "—"}</td><td>{item.MaxStack?.ToString() ?? "—"}</td><td>{item.MaxLocals?.ToString() ?? "—"}</td><td>{item.InstructionCount?.ToString() ?? "—"}</td><td>{item.AttributeCount}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Java constant pool</h2><table><thead><tr><th>Index</th><th>Tag</th><th>Value</th></tr></thead><tbody>");
+            foreach (JavaConstantPoolInfo item in javaClass.ConstantPool)
+                html.AppendLine($"<tr><td>{item.Index}</td><td>{E(item.Tag)}</td><td><code>{E(item.Value)}</code></td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Java attributes</h2><table><thead><tr><th>Scope</th><th>Name</th><th>Length</th></tr></thead><tbody>");
+            foreach (JavaAttributeInfo item in javaClass.Attributes)
+                html.AppendLine($"<tr><td>{E(item.Scope)}</td><td>{E(item.Name)}</td><td>{item.Length}</td></tr>");
+            html.AppendLine("</tbody></table>");
+            html.AppendLine("<h2>Java inspection notes</h2><ul>");
+            foreach (string note in javaClass.Notes)
+                html.AppendLine($"<li>{E(note)}</li>");
+            html.AppendLine("</ul>");
+        }
+
         html.AppendLine("<h2>PE imports</h2><table><thead><tr><th>Library</th><th>Function</th><th>Resolution</th><th>IAT RVA</th></tr></thead><tbody>");
         foreach (PeImportInfo item in result.Imports)
             html.AppendLine($"<tr><td>{E(item.Library)}</td><td>{E(item.Function)}</td><td>{E(item.Resolution)}</td><td>0x{item.IatRva:X8}</td></tr>");

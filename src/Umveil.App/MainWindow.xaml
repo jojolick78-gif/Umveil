@@ -672,6 +672,59 @@
                                         </DataGrid>
                                     </StackPanel>
                                 </Border>
+                                <Border x:Name="JavaClassPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource JavaTitle}" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="{DynamicResource JavaDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                        <TextBlock x:Name="JavaStatusText" Text="{DynamicResource JavaEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
+                                        <TextBlock Text="{DynamicResource JavaInterfacesTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="JavaInterfacesGrid" AutoGenerateColumns="False" MinHeight="45" MaxHeight="120" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaInterface}" Binding="{Binding}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaFieldsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="JavaFieldsGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaName}" Binding="{Binding Name}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaDescriptor}" Binding="{Binding Descriptor}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaAccess}" Binding="{Binding AccessFlags}" Width="*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaAttributes}" Binding="{Binding AttributeCount}" Width="85" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaMethodsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="JavaMethodsGrid" AutoGenerateColumns="False" MinHeight="65" MaxHeight="220" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaName}" Binding="{Binding Name}" Width="1.5*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaDescriptor}" Binding="{Binding Descriptor}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaCodeBytes}" Binding="{Binding CodeLength}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaInstructions}" Binding="{Binding InstructionCount}" Width="100" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaAccess}" Binding="{Binding AccessFlags}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaConstantPoolTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="JavaConstantPoolGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="260" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaIndex}" Binding="{Binding Index}" Width="70" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaTag}" Binding="{Binding Tag}" Width="145" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaValue}" Binding="{Binding Value}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaAttributesTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="JavaAttributesGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaScope}" Binding="{Binding Scope}" Width="100" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaAttribute}" Binding="{Binding Name}" Width="*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaLength}" Binding="{Binding Length}" Width="100" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="BinaryStringsPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource BinaryStringsTitle}" Style="{StaticResource CardTitle}" />

@@ -52,6 +52,14 @@ For the first valid slice, the parser reads bounded load commands, `LC_SEGMENT` 
 
 The parser validates the declared command area before applying limits (8,192 commands, 16 MiB command area, 1 MiB per command, 1,024 displayed segments and 8,192 displayed sections). Segment and section file ranges are checked against their slice, and virtual-address overflow is reported in notes. This is structural inspection only: `LC_UNIXTHREAD` register state, full `nlist` symbol tables, dyld export tries, chained fixups and Objective-C/Swift metadata are not decoded, and code-signature blobs are not cryptographically verified. The `CAFEBABE` overlap with Java class files is disambiguated by validating the fat-architecture table and known CPU types.
 
+### Java class-file inspection
+
+`JavaClassInspector` parses JVM class files as untrusted byte streams without defining or executing a class. It validates the magic, version fields, all supported constant-pool tags (including two-slot Long/Double entries), constant-pool references, class/superclass/interface indexes, member names and descriptors, and attribute bounds. Modified UTF-8 strings are decoded according to the class-file encoding rather than treated as ordinary UTF-8.
+
+The parser reports class access flags, superclass, interfaces, bounded field and method lists, constant-pool tag counts and a bounded constant-pool view. It reads method `Code` attributes, validates code and exception-table ranges, walks instruction boundaries (including `tableswitch`, `lookupswitch` and `wide`) and reports instruction counts, code lengths, max stack and max locals. Class attributes such as `SourceFile` and `BootstrapMethods` are summarized. Display lists are capped; the parser still validates the complete constant pool and declared member structures. Class files larger than 128 MiB are not parsed.
+
+This is a structural JVM parser, not a Java decompiler or verifier. It does not reconstruct Java/Kotlin source, resolve invokedynamic bootstrap semantics, verify stack-map frames or prove bytecode validity. Malformed or truncated structures are reported as a damaged class-file candidate. JSON/HTML reports and the WPF structure panel expose the parsed metadata.
+
 ### .NET Decompiler
 
 Для восстановления C# из управляемых .NET-сборок используется библиотека ICSharpCode.Decompiler из проекта ILSpy.
@@ -71,7 +79,7 @@ C#/.NET остаётся основой настольного приложен�
 Это позволяет использовать подходящий инструмент для конкретного формата, а не переписывать его на C#. Версия, лицензия, путь установки и ограничения каждого внешнего движка должны быть задокументированы.
 
 Планируемые направления:
-- Java/Kotlin — JVM bytecode и Android-пакеты.
+- Java/Kotlin — декомпиляция JVM bytecode и Android-пакеты; структурный парсер Java class уже реализован.
 - Python — bytecode и восстановление доступного исходного представления.
 - C/C++/Rust/Go — нативный анализ и декомпиляция.
 - JavaScript/TypeScript — анализ исходников и пакетов.

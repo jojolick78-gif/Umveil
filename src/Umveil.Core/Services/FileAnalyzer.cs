@@ -96,9 +96,26 @@ public sealed class FileAnalyzer
             }
         }
 
+        JavaClassMetadata? javaClass = null;
+        if (format.StartsWith("Java class", StringComparison.Ordinal))
+        {
+            stream.Position = 0;
+            javaClass = JavaClassInspector.TryInspect(stream, size);
+            if (javaClass is null)
+            {
+                format = "Java class candidate (incomplete, unsupported or damaged structure)";
+                confidence = "Medium";
+            }
+            else
+            {
+                format = $"Java Class File (major {javaClass.MajorVersion}, minor {javaClass.MinorVersion})";
+            }
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         BinaryStringScanInfo? binaryStrings = pe is not null || elf is not null || machO is not null ||
-            format.StartsWith("Mach-O", StringComparison.Ordinal)
+            javaClass is not null || format.StartsWith("Mach-O", StringComparison.Ordinal) ||
+            format.StartsWith("Java class", StringComparison.Ordinal)
             ? BinaryStringExtractor.Extract(fullPath, cancellationToken, progress)
             : null;
 
@@ -149,6 +166,13 @@ public sealed class FileAnalyzer
         if (machO is not null)
             notes.AddRange(machO.Notes);
 
+        if (javaClass is not null)
+        {
+            notes.AddRange(javaClass.Notes);
+            notes.Add($"Java class: {javaClass.ClassName}; superclass: {javaClass.SuperClassName ?? "(none)"}; fields: {javaClass.Fields.Count}; methods: {javaClass.Methods.Count}.");
+            notes.Add($"JVM constant-pool entries: {javaClass.ConstantPoolTagCounts.Sum(item => item.Count)}; class attributes: {javaClass.Attributes.Count}.");
+        }
+
         if (binaryStrings is not null)
         {
             notes.Add($"Embedded printable strings extracted: {binaryStrings.Strings.Count} using {binaryStrings.Engine}.");
@@ -182,7 +206,8 @@ public sealed class FileAnalyzer
 
         string? runtimeOrLanguage = pe?.RuntimeOrLanguage ??
             (elf is not null ? $"{elf.Class} · {elf.Endianness} · {elf.OsAbi}" :
-                (machO is not null ? $"{machO.Class} · {machO.Endianness}" : sourceScan.Language));
+                (machO is not null ? $"{machO.Class} · {machO.Endianness}" :
+                    (javaClass is not null ? $"Java Virtual Machine · class version {javaClass.MajorVersion}.{javaClass.MinorVersion}" : sourceScan.Language)));
         if (runtimeOrLanguage is null && format.StartsWith("Text", StringComparison.Ordinal))
             runtimeOrLanguage = GuessContainerLanguage(extension);
 
@@ -211,7 +236,8 @@ public sealed class FileAnalyzer
             entryPointDisplay,
             elf,
             binaryStrings,
-            machO);
+            machO,
+            javaClass);
     }
 
     private static async Task<string> ComputeSha256WithProgressAsync(

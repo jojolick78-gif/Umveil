@@ -277,7 +277,32 @@ internal static class LocalizationCatalog
         ["ColStringEncoding"] = "ENCODING",
         ["ColStringValue"] = "STRING",
 
+        ["JavaTitle"] = "Java class structure",
+        ["JavaDescription"] = "Read-only JVM class-file parsing: versions, constant pool, interfaces, fields, methods, attributes and bounded bytecode instruction counts. Bytecode is never executed.",
+        ["JavaEmpty"] = "Select a Java .class file or a JAR entry extracted separately to inspect its JVM structure.",
+        ["JavaSummary"] = "{0} · class version {1} · {2} field(s) · {3} method(s) · {4} displayed constant-pool item(s).",
+        ["JavaInterfacesTitle"] = "Implemented interfaces",
+        ["JavaFieldsTitle"] = "Fields",
+        ["JavaMethodsTitle"] = "Methods and bytecode",
+        ["JavaConstantPoolTitle"] = "Constant pool",
+        ["JavaAttributesTitle"] = "Class and member attributes",
+        ["ColJavaInterface"] = "INTERFACE",
+        ["ColJavaName"] = "NAME",
+        ["ColJavaDescriptor"] = "DESCRIPTOR",
+        ["ColJavaAccess"] = "ACCESS",
+        ["ColJavaAttributes"] = "ATTRIBUTES",
+        ["ColJavaCodeBytes"] = "CODE BYTES",
+        ["ColJavaInstructions"] = "INSTRUCTIONS",
+        ["ColJavaIndex"] = "INDEX",
+        ["ColJavaTag"] = "TAG",
+        ["ColJavaValue"] = "VALUE",
+        ["ColJavaScope"] = "SCOPE",
+        ["ColJavaAttribute"] = "ATTRIBUTE",
+        ["ColJavaLength"] = "LENGTH",
+        
     };
+
+    private static readonly Dictionary<string, string> Russian    };
 
     private static readonly Dictionary<string, string> Russian = new(English, StringComparer.Ordinal)
     {
@@ -547,7 +572,32 @@ internal static class LocalizationCatalog
         ["ColStringEncoding"] = "КОДИРОВКА",
         ["ColStringValue"] = "СТРОКА",
 
+        ["JavaTitle"] = "Структура Java-класса",
+        ["JavaDescription"] = "Структурный разбор JVM class-файла без выполнения: версии, constant pool, интерфейсы, поля, методы, атрибуты и ограниченный подсчёт инструкций байткода.",
+        ["JavaEmpty"] = "Выберите Java .class-файл для просмотра структуры JVM.",
+        ["JavaSummary"] = "{0} · версия класса {1} · полей: {2} · методов: {3} · записей constant pool: {4}.",
+        ["JavaInterfacesTitle"] = "Реализуемые интерфейсы",
+        ["JavaFieldsTitle"] = "Поля",
+        ["JavaMethodsTitle"] = "Методы и байткод",
+        ["JavaConstantPoolTitle"] = "Constant pool",
+        ["JavaAttributesTitle"] = "Атрибуты класса и членов",
+        ["ColJavaInterface"] = "ИНТЕРФЕЙС",
+        ["ColJavaName"] = "ИМЯ",
+        ["ColJavaDescriptor"] = "ДЕСКРИПТОР",
+        ["ColJavaAccess"] = "ДОСТУП",
+        ["ColJavaAttributes"] = "АТРИБУТЫ",
+        ["ColJavaCodeBytes"] = "БАЙТ КОДА",
+        ["ColJavaInstructions"] = "ИНСТРУКЦИИ",
+        ["ColJavaIndex"] = "ИНДЕКС",
+        ["ColJavaTag"] = "ТИП",
+        ["ColJavaValue"] = "ЗНАЧЕНИЕ",
+        ["ColJavaScope"] = "ОБЛАСТЬ",
+        ["ColJavaAttribute"] = "АТРИБУТ",
+        ["ColJavaLength"] = "ДЛИНА",
+        
     };
+
+    private static readonly Dictionary<string, string> Italian    };
 
     private static readonly Dictionary<string, string> Italian = new(English, StringComparer.Ordinal)
     {
@@ -817,7 +867,32 @@ internal static class LocalizationCatalog
         ["ColStringEncoding"] = "CODIFICA",
         ["ColStringValue"] = "STRINGA",
 
+        ["JavaTitle"] = "Struttura della classe Java",
+        ["JavaDescription"] = "Analisi in sola lettura dei file JVM: versioni, constant pool, interfacce, campi, metodi, attributi e conteggio limitato delle istruzioni bytecode. Il bytecode non viene eseguito.",
+        ["JavaEmpty"] = "Seleziona un file Java .class per esaminarne la struttura JVM.",
+        ["JavaSummary"] = "{0} · versione classe {1} · {2} campi · {3} metodi · {4} elementi constant pool visualizzati.",
+        ["JavaInterfacesTitle"] = "Interfacce implementate",
+        ["JavaFieldsTitle"] = "Campi",
+        ["JavaMethodsTitle"] = "Metodi e bytecode",
+        ["JavaConstantPoolTitle"] = "Constant pool",
+        ["JavaAttributesTitle"] = "Attributi di classe e membri",
+        ["ColJavaInterface"] = "INTERFACCIA",
+        ["ColJavaName"] = "NOME",
+        ["ColJavaDescriptor"] = "DESCRITTORE",
+        ["ColJavaAccess"] = "ACCESSO",
+        ["ColJavaAttributes"] = "ATTRIBUTI",
+        ["ColJavaCodeBytes"] = "BYTE CODICE",
+        ["ColJavaInstructions"] = "ISTRUZIONI",
+        ["ColJavaIndex"] = "INDICE",
+        ["ColJavaTag"] = "TAG",
+        ["ColJavaValue"] = "VALORE",
+        ["ColJavaScope"] = "AMBITO",
+        ["ColJavaAttribute"] = "ATTRIBUTO",
+        ["ColJavaLength"] = "LUNGHEZZA",
+        
     };
+
+    private static readonly Dictionary<string, string> French    };
 
     private static readonly Dictionary<string, string> French = new(English, StringComparer.Ordinal)
     {
@@ -1087,7 +1162,32 @@ internal static class LocalizationCatalog
         ["ColStringEncoding"] = "ENCODAGE",
         ["ColStringValue"] = "CHAÎNE",
 
+        ["JavaTitle"] = "Structure de classe Java",
+        ["JavaDescription"] = "Analyse en lecture seule des fichiers JVM : versions, constant pool, interfaces, champs, méthodes, attributs et comptage borné des instructions bytecode. Le bytecode n'est jamais exécuté.",
+        ["JavaEmpty"] = "Sélectionnez un fichier Java .class pour examiner sa structure JVM.",
+        ["JavaSummary"] = "{0} · version de classe {1} · {2} champ(s) · {3} méthode(s) · {4} entrée(s) de constant pool affichée(s).",
+        ["JavaInterfacesTitle"] = "Interfaces implémentées",
+        ["JavaFieldsTitle"] = "Champs",
+        ["JavaMethodsTitle"] = "Méthodes et bytecode",
+        ["JavaConstantPoolTitle"] = "Constant pool",
+        ["JavaAttributesTitle"] = "Attributs de classe et de membres",
+        ["ColJavaInterface"] = "INTERFACE",
+        ["ColJavaName"] = "NOM",
+        ["ColJavaDescriptor"] = "DESCRIPTEUR",
+        ["ColJavaAccess"] = "ACCÈS",
+        ["ColJavaAttributes"] = "ATTRIBUTS",
+        ["ColJavaCodeBytes"] = "OCTETS DE CODE",
+        ["ColJavaInstructions"] = "INSTRUCTIONS",
+        ["ColJavaIndex"] = "INDEX",
+        ["ColJavaTag"] = "TAG",
+        ["ColJavaValue"] = "VALEUR",
+        ["ColJavaScope"] = "PORTÉE",
+        ["ColJavaAttribute"] = "ATTRIBUT",
+        ["ColJavaLength"] = "LONGUEUR",
+        
     };
+
+    private static readonly Dictionary<string, string> Spanish    };
 
     private static readonly Dictionary<string, string> Spanish = new(English, StringComparer.Ordinal)
     {
@@ -1262,7 +1362,32 @@ internal static class LocalizationCatalog
         ["ColStringEncoding"] = "CODIFICACIÓN",
         ["ColStringValue"] = "CADENA",
 
+        ["JavaTitle"] = "Estructura de clase Java",
+        ["JavaDescription"] = "Análisis de solo lectura de archivos JVM: versiones, constant pool, interfaces, campos, métodos, atributos y recuento limitado de instrucciones bytecode. El bytecode nunca se ejecuta.",
+        ["JavaEmpty"] = "Selecciona un archivo Java .class para examinar su estructura JVM.",
+        ["JavaSummary"] = "{0} · versión de clase {1} · {2} campos · {3} métodos · {4} elementos de constant pool mostrados.",
+        ["JavaInterfacesTitle"] = "Interfaces implementadas",
+        ["JavaFieldsTitle"] = "Campos",
+        ["JavaMethodsTitle"] = "Métodos y bytecode",
+        ["JavaConstantPoolTitle"] = "Constant pool",
+        ["JavaAttributesTitle"] = "Atributos de clase y miembros",
+        ["ColJavaInterface"] = "INTERFAZ",
+        ["ColJavaName"] = "NOMBRE",
+        ["ColJavaDescriptor"] = "DESCRIPTOR",
+        ["ColJavaAccess"] = "ACCESO",
+        ["ColJavaAttributes"] = "ATRIBUTOS",
+        ["ColJavaCodeBytes"] = "BYTES DE CÓDIGO",
+        ["ColJavaInstructions"] = "INSTRUCCIONES",
+        ["ColJavaIndex"] = "ÍNDICE",
+        ["ColJavaTag"] = "ETIQUETA",
+        ["ColJavaValue"] = "VALOR",
+        ["ColJavaScope"] = "ÁMBITO",
+        ["ColJavaAttribute"] = "ATRIBUTO",
+        ["ColJavaLength"] = "LONGITUD",
+        
     };
+
+    public static IReadOnlyDictionary<string, string> Get    };
 
     public static IReadOnlyDictionary<string, string> Get(string languageCode) =>
         languageCode switch

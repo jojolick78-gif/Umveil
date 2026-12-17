@@ -23,6 +23,7 @@ Il réunit l'inspection sûre des fichiers, l'identification des formats, l'anal
 - [x] Analyse ELF32/ELF64 en lecture seule : ordre des octets, ABI, architecture, type de fichier, point d'entrée, sections et en-têtes de programme. Les nombres étendus de sections et d'en-têtes de programme, ainsi que l'index de la table des noms de sections, sont résolus via l'en-tête de section zéro. La taille complète déclarée des tables est vérifiée ; l'analyse est limitée à 4 096 sections et 1 024 en-têtes de programme. La table des noms de sections peut être lue même si son en-tête se trouve au-delà de la limite des sections affichées.
 - [x] Métadonnées dynamiques ELF : dépendances via `DT_NEEDED` et analyse bornée des symboles via `SHT_DYNSYM` validée ou `PT_DYNAMIC` / `DT_SYMTAB` ; le nombre de symboles est déterminé par `DT_HASH` ou un parcours limité de `DT_GNU_HASH`.
 - [x] Analyse en lecture seule de Mach-O32/64 dans les deux ordres d'octets : fichiers thin et fat/universels, tranches d'architecture, commandes de chargement, segments, sections et résolution du point d'entrée `LC_MAIN`. Les fichiers universels listent jusqu'à 32 tranches ; les tableaux détaillés affichent la première tranche valide. Les tables de symboles `nlist`, les dyld export tries et la vérification cryptographique des signatures de code ne sont pas encore implémentés.
+- [x] Analyse structurelle des fichiers Java .class : validation du constant pool et de ses références, version JVM, classe, superclasse, interfaces, champs, méthodes, attributs et SourceFile ; comptage des instructions Code sans exécuter le bytecode. Les listes sont bornées et les structures endommagées sont rejetées.
 - [x] Vérifications structurelles ELF des segments ou sections W+X, demandes de pile exécutable, plages adossées au fichier qui le dépassent, tables mal formées, incohérences de taille des segments LOAD et points d'entrée hors des segments LOAD exécutables.
 - [x] Extraction en flux de chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE imprimables depuis les fichiers PE/ELF/Mach-O. Le moteur Rust multithread facultatif dispose d'un repli C# ; les deux prennent en charge la progression et l'annulation coopérative. Limite : 50 Gio par fichier (fenêtres Rust de 8 Mio ou tampon C# fixe de 128 Kio), jusqu'à 2 000 résultats. Lorsque la limite d'octets ou de résultats est atteinte, l'analyse est signalée comme incomplète.
 - [x] Profil binaire en flux : entropie de Shannon (bits par octet), proportion d'ASCII imprimable et proportion d'octets nuls. Le profil figure dans les rapports JSON/HTML ; ces mesures sont des indices de tri, pas une preuve de compression ou de comportement malveillant.
@@ -44,12 +45,14 @@ Le module natif désassemble actuellement les instructions x86/x64 des fichiers 
 Travaux prévus :
 
 - [ ] Analyse complète des AST, des flux de contrôle et de données, taint analysis interprocédurale et graphes d'appels complets.
-- [ ] Décompilateurs pour le bytecode Java/Kotlin et le bytecode Python.
+- [ ] Décompilation du bytecode Python et récupération de pseudocode natif.
 
 - [ ] Décompilation native en pseudo-code de type C.
 - [ ] Laboratoire isolé sur une VM jetable provisionnée séparément, avec instantanés et validation de l'isolation.
 - [ ] Collecte facultative de télémétrie réseau et d'événements système dans la VM.
 - [ ] Assistant IA dont les explications s'appuient sur les preuves de l'analyse.
+
+Les fichiers Java .class sont désormais analysés structurellement ; la reconstruction du code source Java/Kotlin reste à faire. Le bytecode Python constitue la prochaine direction.
 
 ## Technologies
 

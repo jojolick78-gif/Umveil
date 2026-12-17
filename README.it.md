@@ -27,6 +27,7 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 - [x] Estrazione in streaming di stringhe ASCII e testo dell'intervallo ASCII codificato in UTF-16LE stampabili dai file PE/ELF/Mach-O. Il motore Rust multithread opzionale dispone di un fallback C#; entrambi supportano l'avanzamento e l'annullamento cooperativo. Limite: 50 GiB per file (finestre Rust da 8 MiB o buffer C# fisso da 128 KiB), fino a 2.000 risultati. Al raggiungimento del limite di byte o risultati, la scansione viene indicata come incompleta.
 - [x] Profilo del contenuto binario in streaming: entropia di Shannon (bit per byte), percentuale di ASCII stampabile e percentuale di byte zero. Il profilo è incluso nei report JSON/HTML; sono indicatori di triage, non prove di compressione o comportamento dannoso.
 - [x] Fase e percentuale dell'analisi in tempo reale nella barra di stato, avanzamento separato per hash SHA-256 ed estrazione delle stringhe, e pulsante Annulla. Rust controlla l'annullamento tra le finestre di lettura; il fallback C# tra le letture del buffer.
+- [x] Analisi strutturale dei file Java .class: convalida del constant pool e dei riferimenti, versione JVM, classe, superclasse, interfacce, campi, metodi, attributi e SourceFile; conteggio delle istruzioni Code senza eseguire il bytecode. Gli elenchi sono limitati e le strutture danneggiate vengono rifiutate.
 - [x] Rilevamento dell'intestazione CLR e decompilazione in C# degli assembly .NET gestiti tramite ILSpy.
 - [x] Revisione euristica del codice sorgente per C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL e script shell. I risultati includono ID della regola, gravità, riga, estratto di prova, livello di affidabilità e raccomandazione.
 - [x] Elenco delle voci ZIP/JAR/APK senza estrazione, con avvisi per path traversal e rapporti di compressione insoliti.
@@ -44,12 +45,14 @@ Il modulo nativo attualmente disassembla istruzioni x86/x64 dei file Windows PE;
 Lavori pianificati:
 
 - [ ] Analisi completa degli AST, flusso di controllo e dei dati, taint analysis interprocedurale e grafi completi delle chiamate.
-- [ ] Decompilatori per bytecode Java/Kotlin e bytecode Python.
+- [ ] Decompilazione del bytecode Python e ricostruzione di pseudocodice nativo.
 
 - [ ] Decompilazione nativa in pseudocodice simile a C.
 - [ ] Laboratorio isolato su una VM usa-e-getta configurata separatamente, con snapshot e verifica dell'isolamento.
 - [ ] Raccolta facoltativa di telemetria di rete ed eventi di sistema all'interno della VM.
 - [ ] Assistente IA che fonda le spiegazioni sulle prove dell'analisi.
+
+I file Java .class vengono ora analizzati strutturalmente; la ricostruzione del codice sorgente Java/Kotlin è ancora da realizzare. Il bytecode Python è il prossimo filone di lavoro.
 
 ## Tecnologie
 

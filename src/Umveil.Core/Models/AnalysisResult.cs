@@ -24,7 +24,7 @@ public sealed record AnalysisResult(
     string? EntryPointDisplay = null,
     ElfMetadata? Elf = null,
     BinaryStringScanInfo? BinaryStrings = null,
-    MachOMetadata? MachO = null);
+    MachOMetadata? MachO = null,\n    JavaClassMetadata? JavaClass = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -186,3 +186,35 @@ public sealed record MachOSectionInfo(
     string Size,
     string FileOffset,
     uint Flags);
+
+
+public sealed record JavaClassMetadata(
+    ushort MinorVersion,
+    ushort MajorVersion,
+    string AccessFlags,
+    string ClassName,
+    string? SuperClassName,
+    IReadOnlyList<string> Interfaces,
+    IReadOnlyList<JavaMemberInfo> Fields,
+    IReadOnlyList<JavaMemberInfo> Methods,
+    IReadOnlyList<JavaConstantPoolTagCount> ConstantPoolTagCounts,
+    IReadOnlyList<JavaConstantPoolInfo> ConstantPool,
+    IReadOnlyList<JavaAttributeInfo> Attributes,
+    string? SourceFile,
+    IReadOnlyList<string> Notes);
+
+public sealed record JavaMemberInfo(
+    string Name,
+    string Descriptor,
+    string AccessFlags,
+    int AttributeCount,
+    int? CodeLength,
+    int? MaxStack,
+    int? MaxLocals,
+    int? InstructionCount);
+
+public sealed record JavaConstantPoolTagCount(string Tag, int Count);
+
+public sealed record JavaConstantPoolInfo(int Index, string Tag, string Value);
+
+public sealed record JavaAttributeInfo(string Scope, string Name, uint Length);

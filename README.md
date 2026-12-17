@@ -31,8 +31,9 @@ Implemented capabilities:
 - [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, certificate metadata, trailing overlay data and `SizeOfHeaders` bounds. The checks run in Rust when the native DLL is available, with a C# fallback.
 - [x] CLR header detection as an indicator of a .NET assembly.
 - [x] Bounded native x86/x64 PE disassembly for the entry point and exported functions.
+- [x] Bounded Java class-file parsing: validates the JVM constant pool and references, reports class version/name/superclass/interfaces, fields, methods, attributes and source-file metadata; counts instructions in method Code attributes without executing bytecode. Display lists are capped and malformed class structures are rejected.
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
-- [ ] Java/Kotlin bytecode decompilers, Python bytecode decompiler, and native pseudocode recovery.
+- [ ] Java/Kotlin bytecode decompilation, Python bytecode decompilation, and native pseudocode recovery.
 - [x] Heuristic source review with rule IDs, line numbers, evidence excerpts and recommendations.
 - [ ] Full AST/data-flow analysis, interprocedural taint analysis and complete call graphs.
 - [ ] Isolated disposable-VM dynamic-analysis lab.
@@ -48,6 +49,8 @@ Implemented capabilities:
 - American English (English — United States)
 - French
 - Italian
+
+Java class files now have structural parsing only; Java/Kotlin source decompilation remains future work. Python bytecode and native pseudocode recovery are also planned.
 
 ## Multi-language architecture
 

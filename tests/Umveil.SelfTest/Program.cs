@@ -492,6 +492,11 @@ internal static class Program
                     peHtmlReport.Contains("<h2>PE imports</h2>", StringComparison.Ordinal) &&
                     peHtmlReport.Contains("<h2>PE exports</h2>", StringComparison.Ordinal),
                 "HTML report did not include PE sections, structural review, imports and exports.");
+            string javaHtmlReport = reportExporter.CreateHtml(javaClassResult);
+            Require(javaHtmlReport.Contains("<h2>Java class metadata</h2>", StringComparison.Ordinal) &&
+                    javaHtmlReport.Contains("<h2>Java methods and bytecode</h2>", StringComparison.Ordinal) &&
+                    javaHtmlReport.Contains("example.Sample", StringComparison.Ordinal),
+                "HTML report did not include Java class structure and methods.");
             string elfHtmlReport = reportExporter.CreateHtml(elf64Result);
             Require(elfHtmlReport.Contains("<h2>ELF metadata</h2>", StringComparison.Ordinal) &&
                     elfHtmlReport.Contains("<h2>ELF sections</h2>", StringComparison.Ordinal) &&
