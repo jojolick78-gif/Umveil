@@ -416,11 +416,6 @@ internal static class Program
                 "HTML report header was not generated.");
             Require(htmlReport.Contains("Unsafe path", StringComparison.Ordinal),
                 "HTML report did not include archive path warnings.");
-            string elfHtmlReport = reportExporter.CreateHtml(elf64Result);
-            Require(elfHtmlReport.Contains("<h2>ELF dependencies</h2>", StringComparison.Ordinal) &&
-                    elfHtmlReport.Contains("libsample.so", StringComparison.Ordinal) &&
-                    elfHtmlReport.Contains("sample_entry", StringComparison.Ordinal),
-                "HTML report did not include ELF dynamic dependencies and symbols.");
             string peHtmlReport = reportExporter.CreateHtml(nativeCodeResult);
             Require(peHtmlReport.Contains("<h2>Embedded strings</h2>", StringComparison.Ordinal),
                 "HTML report did not include extracted binary strings.");
@@ -433,8 +428,12 @@ internal static class Program
             Require(elfHtmlReport.Contains("<h2>ELF metadata</h2>", StringComparison.Ordinal) &&
                     elfHtmlReport.Contains("<h2>ELF sections</h2>", StringComparison.Ordinal) &&
                     elfHtmlReport.Contains("<h2>ELF program headers</h2>", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("<h2>ELF dependencies</h2>", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("<h2>ELF dynamic symbols</h2>", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("libsample.so", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("sample_entry", StringComparison.Ordinal) &&
                     elfHtmlReport.Contains("<h2>ELF structural review</h2>", StringComparison.Ordinal),
-                "HTML report did not include ELF metadata and structural review.");
+                "HTML report did not include ELF metadata, dependencies, symbols and structural review.");
 
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
             Console.WriteLine("PASS: ZIP/JAR/APK central-directory listing and unsafe path detection.");
