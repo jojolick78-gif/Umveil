@@ -41,13 +41,15 @@ public sealed class PortableNativeDisassembler
 
         if (analysis.Elf is { } elf)
         {
-            return elf.Architecture is "x86 (32-bit)" or "x64 (64-bit)" &&
+            return elf.Endianness == "Little-endian" &&
+                   elf.Architecture is "x86 (32-bit)" or "x64 (64-bit)" &&
                    IsHexAddress(elf.EntryPoint);
         }
 
         if (analysis.MachO is { IsUniversal: false } machO)
         {
-            return machO.Architecture is "x86" or "x86_64" &&
+            return machO.Endianness == "Little-endian" &&
+                   machO.Architecture is "x86" or "x86_64" &&
                    IsHexAddress(machO.EntryPoint);
         }
 
