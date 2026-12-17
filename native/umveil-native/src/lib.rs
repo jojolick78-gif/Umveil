@@ -170,9 +170,10 @@ fn scan_file(path: PathBuf, max_results: usize) -> Result<String, String> {
             result_limit.saturating_sub(strings.len()),
         );
         strings.extend(found);
-        scanned += owned_end_in_data.saturating_sub(prefix);
+        let owned_bytes = owned_end_in_data.saturating_sub(prefix);
+        scanned += owned_bytes as u64;
         if strings.len() >= result_limit {
-            result_limit_reached = scanned < scan_limit || strings.len() >= result_limit;
+            result_limit_reached = true;
         }
         if owned_end_in_data == prefix { break; }
     }
@@ -274,6 +275,37 @@ mod tests {
         combined.extend(second);
         assert_eq!(combined.iter().filter(|item| item.value == "crosses chunk boundary").count(), 1);
         assert_eq!(combined.iter().find(|item| item.value == "crosses chunk boundary").unwrap().offset, start as u64);
+    }
+
+    #[test]
+    fn scans_streamed_file_across_chunk_boundary() {
+        use std::io::Write;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "umveil-stream-test-{}-{unique}.bin",
+            std::process::id()
+        ));
+
+        let marker = b"streamed boundary marker";
+        let marker_offset = CHUNK_BYTES - 9;
+        let mut data = vec![0u8; CHUNK_BYTES + 1024];
+        data[marker_offset..marker_offset + marker.len()].copy_from_slice(marker);
+
+        let mut file = File::create(&path).unwrap();
+        file.write_all(&data).unwrap();
+        drop(file);
+
+        let json = scan_file(path.clone(), 100).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert!(json.contains("\\"value\\":\\"streamed boundary marker\\""));
+        assert!(json.contains(&format!("\\"offset\\":{marker_offset}\\"")));
+        assert!(json.contains(&format!("\\"scannedBytes\\":{}", data.len())));
     }
 
     #[test]
