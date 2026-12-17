@@ -87,4 +87,4 @@ dotnet run --project .\src\Umveil.App\Umveil.App.csproj
 4. Динамический анализ будет добавлен только через отдельно настроенную изолированную VM или эквивалентную песочницу.
 5. Эвристические результаты сопровождаются доказательствами и уровнем уверенности и не выдаются за окончательный вердикт.
 
-Подробнее: [архитектура проекта](docs/ARCHITECTURE.md), [самопроверки](tests/Umveil.SelfTest/Umveil.SelfTest.csproj), [инструкция для Copilot Review](docs/COPILOT_REVIEW.md).
+Подробнее: [архитектура проекта](docs/ARCHITECTURE.md), [критерии завершения первого этапа](docs/PHASE_1.md), [самопроверки](tests/Umveil.SelfTest/Umveil.SelfTest.csproj), [инструкция для Copilot Review](docs/COPILOT_REVIEW.md).
