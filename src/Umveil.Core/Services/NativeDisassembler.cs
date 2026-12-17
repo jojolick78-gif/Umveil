@@ -571,7 +571,7 @@ public sealed class NativeDisassembler
             if (beginRva == 0 || endRva <= beginRva || unwindInfoRva == 0 ||
                 (unwindInfoRva & 3) != 0 ||
                 !IsExecutableFunctionRange(pe, beginRva, endRva) ||
-                !TryMapRvaRange(image, pe, unwindInfoRva, 4, out _))
+                !TryValidateUnwindInfo(image, pe, unwindInfoRva, endRva - beginRva))
             {
                 continue;
             }
@@ -587,6 +587,105 @@ public sealed class NativeDisassembler
             output.AppendLine($"NOTE: native analysis reached the {MaximumTargets}-target cap while discovering x64 runtime functions and exports.");
 
         return added;
+    }
+
+    private static bool TryValidateUnwindInfo(
+        byte[] image, PeImage pe, uint unwindInfoRva, uint functionLength)
+    {
+        if (unwindInfoRva == 0 || (unwindInfoRva & 3) != 0 ||
+            !TryMapRvaRange(image, pe, unwindInfoRva, 4, out int headerOffset))
+            return false;
+
+        byte versionAndFlags = image[headerOffset];
+        int version = versionAndFlags & 0x07;
+        int flags = versionAndFlags >> 3;
+        if (version is not (1 or 2) || (flags & ~0x07) != 0)
+            return false;
+
+        const int UnwindFlagExceptionHandler = 0x01;
+        const int UnwindFlagTerminationHandler = 0x02;
+        const int UnwindFlagChainInfo = 0x04;
+        bool hasHandler = (flags & (UnwindFlagExceptionHandler | UnwindFlagTerminationHandler)) != 0;
+        bool hasChain = (flags & UnwindFlagChainInfo) != 0;
+        if (hasChain && hasHandler)
+            return false;
+
+        byte prologSize = image[headerOffset + 1];
+        byte codeCount = image[headerOffset + 2];
+        byte frameRegisterAndOffset = image[headerOffset + 3];
+        byte frameRegister = (byte)(frameRegisterAndOffset >> 4);
+        byte frameOffset = (byte)(frameRegisterAndOffset & 0x0F);
+
+        if (prologSize > functionLength || (frameRegister == 0 && frameOffset != 0))
+            return false;
+
+        // UNWIND_CODE entries occupy two-byte slots. Odd counts are padded
+        // to an even slot count before the handler/chain trailer.
+        uint alignedCodeCount = (uint)((codeCount + 1) & ~1);
+        uint trailerSize = hasChain ? 12u : hasHandler ? 4u : 0u;
+        uint totalSize;
+        try
+        {
+            totalSize = checked(4u + alignedCodeCount * 2u + trailerSize);
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+
+        if (!TryMapRvaRange(image, pe, unwindInfoRva, totalSize, out _))
+            return false;
+
+        uint trailerRva;
+        try
+        {
+            trailerRva = checked(unwindInfoRva + 4u + alignedCodeCount * 2u);
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+
+        if (hasHandler)
+        {
+            if (!TryMapRvaRange(image, pe, trailerRva, 4, out int handlerFieldOffset))
+                return false;
+            uint handlerRva = ReadUInt32(image, handlerFieldOffset);
+            if (!IsExecutableRva(image, pe, handlerRva))
+                return false;
+        }
+        else if (hasChain)
+        {
+            if (!TryMapRvaRange(image, pe, trailerRva, 12, out int chainedRecordOffset))
+                return false;
+
+            uint chainedBegin = ReadUInt32(image, chainedRecordOffset);
+            uint chainedEnd = ReadUInt32(image, chainedRecordOffset + 4);
+            uint chainedUnwind = ReadUInt32(image, chainedRecordOffset + 8);
+            if (!IsExecutableFunctionRange(pe, chainedBegin, chainedEnd) ||
+                chainedUnwind == 0 || (chainedUnwind & 3) != 0 ||
+                !TryMapRvaRange(image, pe, chainedUnwind, 4, out _))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsExecutableRva(byte[] image, PeImage pe, uint rva)
+    {
+        foreach (Section section in pe.Sections)
+        {
+            if ((section.Characteristics & ImageScnMemExecute) == 0 ||
+                rva < section.VirtualAddress)
+                continue;
+
+            ulong delta = (ulong)rva - section.VirtualAddress;
+            ulong virtualLength = section.VirtualSize == 0 ? section.RawSize : section.VirtualSize;
+            if (delta < virtualLength && TryMapRvaRange(image, pe, rva, 1, out _))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsExecutableFunctionRange(PeImage pe, uint beginRva, uint endRva)

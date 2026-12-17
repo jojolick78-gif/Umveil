@@ -211,6 +211,17 @@ internal static class Program
                     runtimeFunctionListing.Contains("NATIVE PSEUDOCODE PREVIEW [x64 runtime function RVA 0x00001040]", StringComparison.Ordinal),
                 "x64 .pdata runtime function discovery or per-function byte-range bounds were not applied.");
 
+            string invalidUnwindHeaderPath = Path.Combine(tempDirectory, "runtime-function-invalid-unwind-header.exe");
+            byte[] invalidUnwindHeaderImage = BuildNativePeRuntimeFunctionSample();
+            invalidUnwindHeaderImage[0x320] = 7; // unsupported UNWIND_INFO version
+            await File.WriteAllBytesAsync(invalidUnwindHeaderPath, invalidUnwindHeaderImage);
+            var invalidUnwindHeaderResult = await analyzer.AnalyzeAsync(invalidUnwindHeaderPath);
+            string invalidUnwindHeaderListing = await new NativeDisassembler().DisassembleAsync(
+                invalidUnwindHeaderPath, invalidUnwindHeaderResult);
+            Require(invalidUnwindHeaderListing.Contains("x64 exception directory: 1 bounded RUNTIME_FUNCTION", StringComparison.Ordinal) &&
+                    !invalidUnwindHeaderListing.Contains("x64 runtime function RVA 0x00001040", StringComparison.Ordinal),
+                "A runtime function with an unsupported UNWIND_INFO version was accepted.");
+
             string outOfVirtualRangePath = Path.Combine(tempDirectory, "runtime-function-outside-virtual-section.exe");
             byte[] outOfVirtualRangeImage = BuildNativePeRuntimeFunctionSample();
             WriteUInt32(outOfVirtualRangeImage, 0x300 + 4, 0x1101); // outside .text VirtualSize, though still raw-backed
