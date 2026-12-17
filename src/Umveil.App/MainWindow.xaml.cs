@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
         ElfDependenciesGrid.ItemsSource = Array.Empty<string>();
         ElfDynamicSymbolsGrid.ItemsSource = Array.Empty<ElfDynamicSymbolInfo>();
+        ElfRelocationsGrid.ItemsSource = Array.Empty<ElfRelocationInfo>();
         MachOSlicesGrid.ItemsSource = Array.Empty<MachOSliceInfo>();
         MachOLoadCommandsGrid.ItemsSource = Array.Empty<MachOLoadCommandInfo>();
         MachOSegmentsGrid.ItemsSource = Array.Empty<MachOSegmentInfo>();
@@ -572,6 +573,7 @@ public partial class MainWindow : Window
         ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
         ElfDependenciesGrid.ItemsSource = Array.Empty<string>();
         ElfDynamicSymbolsGrid.ItemsSource = Array.Empty<ElfDynamicSymbolInfo>();
+        ElfRelocationsGrid.ItemsSource = Array.Empty<ElfRelocationInfo>();
         MachOSlicesGrid.ItemsSource = Array.Empty<MachOSliceInfo>();
         MachOLoadCommandsGrid.ItemsSource = Array.Empty<MachOLoadCommandInfo>();
         MachOSegmentsGrid.ItemsSource = Array.Empty<MachOSegmentInfo>();
@@ -670,6 +672,7 @@ public partial class MainWindow : Window
             ElfProgramHeadersGrid.ItemsSource = result.Elf?.ProgramHeaders ?? Array.Empty<ElfProgramHeaderInfo>();
             ElfDependenciesGrid.ItemsSource = result.Elf?.Dependencies ?? Array.Empty<string>();
             ElfDynamicSymbolsGrid.ItemsSource = result.Elf?.DynamicSymbols ?? Array.Empty<ElfDynamicSymbolInfo>();
+            ElfRelocationsGrid.ItemsSource = result.Elf?.Relocations ?? Array.Empty<ElfRelocationInfo>();
             MachOSlicesGrid.ItemsSource = result.MachO?.Slices ?? Array.Empty<MachOSliceInfo>();
             MachOLoadCommandsGrid.ItemsSource = result.MachO?.LoadCommands ?? Array.Empty<MachOLoadCommandInfo>();
             MachOSegmentsGrid.ItemsSource = result.MachO?.Segments ?? Array.Empty<MachOSegmentInfo>();

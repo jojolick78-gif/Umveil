@@ -16,6 +16,7 @@ internal static class ElfInspector
     private const int MaximumStringTableBytes = 4 * 1024 * 1024;
     private const int MaximumDynamicEntries = 4096;
     private const int MaximumDynamicSymbols = 4096;
+    private const int MaximumRelocations = 8192;
     private const int MaximumHashTraversal = 65536;
     private const uint PtLoad = 1;
     private const uint PtDynamic = 2;
@@ -32,7 +33,12 @@ internal static class ElfInspector
     private const uint PfWrite = 2;
     private const uint ShfWrite = 1;
     private const uint ShfExecute = 4;
+    private const uint ShtSymTab = 2;
+    private const uint ShtStrTab = 3;
+    private const uint ShtRela = 4;
     private const uint ShtNoBits = 8;
+    private const uint ShtRel = 9;
+    private const uint ShtDynSym = 11;
 
     private sealed record RawSection(
         uint NameOffset, uint Type, ulong Flags, ulong Address,
@@ -379,6 +385,13 @@ internal static class ElfInspector
         if (dynamicSymbols.Count > 0)
             notes.Add($"ELF dynamic symbols parsed: {dynamicSymbols.Count}.");
 
+        List<ElfRelocationInfo> relocations = ReadRelocationsFromSections(
+            stream, fileLength, is64Bit, bigEndian, machine,
+            rawSections, sectionTableComplete, sectionHeaderOffset,
+            sectionHeaderEntrySize, sectionHeaderCount, sectionNames, notes);
+        if (relocations.Count > 0)
+            notes.Add($"ELF relocation entries parsed: {relocations.Count}.");
+
         var sections = new List<ElfSectionInfo>(rawSections.Count);
         for (int index = 0; index < rawSections.Count; index++)
         {
@@ -439,7 +452,8 @@ internal static class ElfInspector
             findings,
             notes,
             dependencies,
-            dynamicSymbols);
+            dynamicSymbols,
+            relocations);
     }
 
     private static RawProgramHeader ParseProgramHeader(byte[] data, bool is64Bit, bool bigEndian)
@@ -690,6 +704,272 @@ internal static class ElfInspector
             if (symbols.Count > 0) return symbols;
         }
         return new List<ElfDynamicSymbolInfo>();
+    }
+
+    private static List<ElfRelocationInfo> ReadRelocationsFromSections(
+        Stream stream,
+        long fileLength,
+        bool is64Bit,
+        bool bigEndian,
+        ushort machine,
+        IReadOnlyList<RawSection> sections,
+        bool sectionTableComplete,
+        ulong sectionHeaderOffset,
+        ushort sectionHeaderEntrySize,
+        ulong declaredSectionCount,
+        byte[]? sectionNames,
+        List<string> notes)
+    {
+        var relocations = new List<ElfRelocationInfo>();
+        if (!sectionTableComplete || sections.Count == 0)
+            return relocations;
+
+        bool symbolTableWarningAdded = false;
+        bool invalidSymbolIndexWarningAdded = false;
+
+        for (int sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
+        {
+            RawSection relocationSection = sections[sectionIndex];
+            bool isRela = relocationSection.Type == ShtRela;
+            if (relocationSection.Type is not (ShtRel or ShtRela))
+                continue;
+
+            ulong minimumEntrySize = is64Bit
+                ? (isRela ? 24UL : 16UL)
+                : (isRela ? 12UL : 8UL);
+            if (relocationSection.EntrySize < minimumEntrySize ||
+                relocationSection.EntrySize > MaximumEntrySize)
+            {
+                notes.Add($"ELF relocation section {sectionIndex} has an invalid entry size ({relocationSection.EntrySize}).");
+                continue;
+            }
+            if (relocationSection.Size == 0)
+                continue;
+            if (!RangeInsideFile(relocationSection.Offset, relocationSection.Size, (ulong)fileLength))
+            {
+                notes.Add($"ELF relocation section {sectionIndex} extends beyond the file.");
+                continue;
+            }
+            if (relocationSection.Size % relocationSection.EntrySize != 0)
+                notes.Add($"ELF relocation section {sectionIndex} size is not a multiple of its entry size.");
+
+            ulong declaredRelocationCount = relocationSection.Size / relocationSection.EntrySize;
+            int availableDisplay = MaximumRelocations - relocations.Count;
+            if (availableDisplay <= 0)
+            {
+                notes.Add($"ELF relocation display capped at {MaximumRelocations} entries.");
+                break;
+            }
+
+            int displayCount = (int)Math.Min(declaredRelocationCount, (ulong)availableDisplay);
+            if (declaredRelocationCount > (ulong)displayCount)
+                notes.Add($"ELF relocation section {sectionIndex} display capped at {displayCount} of {declaredRelocationCount} entries.");
+
+            byte[]? symbolStrings = null;
+            RawSection symbolTable = default!;
+            ulong symbolCount = 0;
+            ulong symbolEntrySize = 0;
+            bool symbolTableUsable =
+                TryReadSectionByIndex(stream, relocationSection.Link, is64Bit, bigEndian, sections,
+                    sectionTableComplete, sectionHeaderOffset, sectionHeaderEntrySize,
+                    declaredSectionCount, out symbolTable) &&
+                (symbolTable.Type is ShtSymTab or ShtDynSym);
+
+            if (symbolTableUsable)
+            {
+                ulong minimumSymbolSize = is64Bit ? 24UL : 16UL;
+                symbolEntrySize = symbolTable.EntrySize;
+                symbolCount = symbolEntrySize == 0 ? 0 : symbolTable.Size / symbolEntrySize;
+                symbolTableUsable =
+                    symbolEntrySize >= minimumSymbolSize &&
+                    symbolEntrySize <= MaximumEntrySize &&
+                    symbolTable.Size % symbolEntrySize == 0 &&
+                    RangeInsideFile(symbolTable.Offset, symbolTable.Size, (ulong)fileLength);
+
+                if (symbolTableUsable &&
+                    TryReadSectionByIndex(stream, symbolTable.Link, is64Bit, bigEndian, sections,
+                        sectionTableComplete, sectionHeaderOffset, sectionHeaderEntrySize,
+                        declaredSectionCount, out RawSection stringsSection) &&
+                    stringsSection.Type == ShtStrTab &&
+                    stringsSection.Size <= MaximumStringTableBytes &&
+                    RangeInsideFile(stringsSection.Offset, stringsSection.Size, (ulong)fileLength) &&
+                    TryReadAt(stream, stringsSection.Offset, checked((int)stringsSection.Size), out byte[] loadedSymbolStrings))
+                {
+                    symbolStrings = loadedSymbolStrings;
+                }
+                else
+                {
+                    symbolTableUsable = false;
+                }
+            }
+
+            if (!symbolTableUsable && !symbolTableWarningAdded)
+            {
+                notes.Add("At least one ELF relocation section could not resolve its linked symbol/string tables; relocation rows are retained with unresolved symbol names.");
+                symbolTableWarningAdded = true;
+            }
+
+            string relocationName = ReadSectionName(sectionNames, relocationSection.NameOffset);
+            if (string.IsNullOrWhiteSpace(relocationName))
+                relocationName = $"section[{sectionIndex}]";
+
+            string targetName = "—";
+            if (relocationSection.Info != 0)
+            {
+                if (TryReadSectionByIndex(stream, relocationSection.Info, is64Bit, bigEndian, sections,
+                        sectionTableComplete, sectionHeaderOffset, sectionHeaderEntrySize,
+                        declaredSectionCount, out RawSection targetSection))
+                {
+                    targetName = ReadSectionName(sectionNames, targetSection.NameOffset);
+                    if (string.IsNullOrWhiteSpace(targetName))
+                        targetName = $"section[{relocationSection.Info}]";
+                }
+                else
+                {
+                    targetName = $"invalid section #{relocationSection.Info}";
+                    notes.Add($"ELF relocation section {sectionIndex} references an invalid target section index ({relocationSection.Info}).");
+                }
+            }
+
+            for (int relocationIndex = 0; relocationIndex < displayCount; relocationIndex++)
+            {
+                ulong entryOffset = relocationSection.Offset +
+                    (ulong)relocationIndex * relocationSection.EntrySize;
+                int fixedSize = (int)minimumEntrySize;
+                if (!TryReadAt(stream, entryOffset, fixedSize, out byte[] entry))
+                {
+                    notes.Add($"ELF relocation section {sectionIndex} could not be read completely.");
+                    break;
+                }
+
+                ulong offset;
+                ulong symbolIndex;
+                uint type;
+                string addend;
+                if (is64Bit)
+                {
+                    offset = U64(entry, 0, bigEndian);
+                    ulong info = U64(entry, 8, bigEndian);
+                    symbolIndex = info >> 32;
+                    type = (uint)info;
+                    addend = isRela
+                        ? unchecked((long)U64(entry, 16, bigEndian)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : "In-place";
+                }
+                else
+                {
+                    offset = U32(entry, 0, bigEndian);
+                    uint info = U32(entry, 4, bigEndian);
+                    symbolIndex = info >> 8;
+                    type = info & 0xFF;
+                    addend = isRela
+                        ? unchecked((int)U32(entry, 8, bigEndian)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : "In-place";
+                }
+
+                string symbolName = "—";
+                if (symbolIndex != 0)
+                {
+                    if (!symbolTableUsable || symbolStrings is null)
+                    {
+                        symbolName = $"<unresolved symbol #{symbolIndex}>";
+                    }
+                    else if (symbolIndex >= symbolCount ||
+                             symbolIndex > (ulong.MaxValue - symbolTable.Offset) / symbolEntrySize)
+                    {
+                        symbolName = $"<invalid symbol #{symbolIndex}>";
+                        if (!invalidSymbolIndexWarningAdded)
+                        {
+                            notes.Add("At least one ELF relocation references a symbol index outside its linked symbol table.");
+                            invalidSymbolIndexWarningAdded = true;
+                        }
+                    }
+                    else
+                    {
+                        ulong symbolOffset = symbolTable.Offset + symbolIndex * symbolEntrySize;
+                        int symbolRecordSize = is64Bit ? 24 : 16;
+                        if (TryReadAt(stream, symbolOffset, symbolRecordSize, out byte[] symbolEntry))
+                        {
+                            uint nameOffset = U32(symbolEntry, 0, bigEndian);
+                            symbolName = ReadDynamicString(symbolStrings, nameOffset);
+                            if (string.IsNullOrEmpty(symbolName))
+                                symbolName = $"<anonymous symbol #{symbolIndex}>";
+                        }
+                        else
+                        {
+                            symbolName = $"<unreadable symbol #{symbolIndex}>";
+                        }
+                    }
+                }
+
+                relocations.Add(new ElfRelocationInfo(
+                    relocationName,
+                    targetName,
+                    isRela ? "RELA" : "REL",
+                    FormatAddress(offset, is64Bit),
+                    GetRelocationTypeName(machine, type),
+                    symbolName,
+                    addend));
+            }
+        }
+
+        return relocations;
+    }
+
+    private static string GetRelocationTypeName(ushort machine, uint type)
+    {
+        string? name = machine switch
+        {
+            3 => type switch
+            {
+                0 => "R_386_NONE", 1 => "R_386_32", 2 => "R_386_PC32",
+                3 => "R_386_GOT32", 4 => "R_386_PLT32", 5 => "R_386_COPY",
+                6 => "R_386_GLOB_DAT", 7 => "R_386_JMP_SLOT", 8 => "R_386_RELATIVE",
+                9 => "R_386_GOTOFF", 10 => "R_386_GOTPC", 14 => "R_386_16",
+                15 => "R_386_PC16", 20 => "R_386_8", 21 => "R_386_PC8",
+                _ => null
+            },
+            62 => type switch
+            {
+                0 => "R_X86_64_NONE", 1 => "R_X86_64_64", 2 => "R_X86_64_PC32",
+                3 => "R_X86_64_GOT32", 4 => "R_X86_64_PLT32", 5 => "R_X86_64_COPY",
+                6 => "R_X86_64_GLOB_DAT", 7 => "R_X86_64_JUMP_SLOT", 8 => "R_X86_64_RELATIVE",
+                9 => "R_X86_64_GOTPCREL", 10 => "R_X86_64_32", 11 => "R_X86_64_32S",
+                12 => "R_X86_64_16", 13 => "R_X86_64_PC16", 14 => "R_X86_64_8",
+                15 => "R_X86_64_PC8", 16 => "R_X86_64_DTPMOD64", 17 => "R_X86_64_DTPOFF64",
+                18 => "R_X86_64_TPOFF64", 24 => "R_X86_64_PC64",
+                41 => "R_X86_64_GOTPCRELX", 42 => "R_X86_64_REX_GOTPCRELX",
+                _ => null
+            },
+            40 => type switch
+            {
+                0 => "R_ARM_NONE", 2 => "R_ARM_ABS32", 3 => "R_ARM_REL32",
+                10 => "R_ARM_THM_CALL", 21 => "R_ARM_GLOB_DAT",
+                22 => "R_ARM_JUMP_SLOT", 23 => "R_ARM_RELATIVE",
+                28 => "R_ARM_CALL", 29 => "R_ARM_JUMP24", 30 => "R_ARM_THM_JUMP24",
+                _ => null
+            },
+            183 => type switch
+            {
+                0 => "R_AARCH64_NONE", 257 => "R_AARCH64_ABS64", 258 => "R_AARCH64_ABS32",
+                259 => "R_AARCH64_ABS16", 260 => "R_AARCH64_PREL64", 261 => "R_AARCH64_PREL32",
+                262 => "R_AARCH64_PREL16", 275 => "R_AARCH64_ADR_PREL_PG_HI21",
+                277 => "R_AARCH64_ADD_ABS_LO12_NC", 282 => "R_AARCH64_JUMP26",
+                283 => "R_AARCH64_CALL26", 1024 => "R_AARCH64_COPY",
+                1025 => "R_AARCH64_GLOB_DAT", 1026 => "R_AARCH64_JUMP_SLOT",
+                1027 => "R_AARCH64_RELATIVE", _ => null
+            },
+            243 => type switch
+            {
+                0 => "R_RISCV_NONE", 1 => "R_RISCV_32", 2 => "R_RISCV_64",
+                3 => "R_RISCV_RELATIVE", 16 => "R_RISCV_BRANCH", 17 => "R_RISCV_JAL",
+                18 => "R_RISCV_CALL", 19 => "R_RISCV_CALL_PLT",
+                20 => "R_RISCV_GOT_HI20", 21 => "R_RISCV_TLS_GOT_HI20",
+                _ => null
+            },
+            _ => null
+        };
+        return name ?? $"TYPE_{type} (0x{type:X})";
     }
 
     private static bool TryReadSectionByIndex(

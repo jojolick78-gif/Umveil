@@ -610,6 +610,19 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColElfSymbolSize}" Binding="{Binding Size}" Width="135" ElementStyle="{StaticResource MonoNumericCell}" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource ElfRelocationsTitle}" Style="{StaticResource CardTitle}" Margin="0,14,0,6" />
+                                        <DataGrid x:Name="ElfRelocationsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="280"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColElfRelocationSection}" Binding="{Binding RelocationSection}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfTargetSection}" Binding="{Binding TargetSection}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfRelocationFormat}" Binding="{Binding Format}" Width="75" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfRelocationOffset}" Binding="{Binding Offset}" Width="145" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfRelocationType}" Binding="{Binding Type}" Width="1.5*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfRelocationSymbol}" Binding="{Binding Symbol}" Width="1.5*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfRelocationAddend}" Binding="{Binding Addend}" Width="110" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="MachOStructurePanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16" Visibility="Collapsed">

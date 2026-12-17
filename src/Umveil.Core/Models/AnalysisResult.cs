@@ -86,11 +86,21 @@ public sealed record ElfMetadata(
     IReadOnlyList<ElfSecurityFinding> SecurityFindings,
     IReadOnlyList<string> Notes,
     IReadOnlyList<string> Dependencies,
-    IReadOnlyList<ElfDynamicSymbolInfo> DynamicSymbols);
+    IReadOnlyList<ElfDynamicSymbolInfo> DynamicSymbols,
+    IReadOnlyList<ElfRelocationInfo> Relocations);
 
 public sealed record ElfDynamicSymbolInfo(
     string Name, string Binding, string Type, string Visibility,
     string Section, string Value, string Size);
+
+public sealed record ElfRelocationInfo(
+    string RelocationSection,
+    string TargetSection,
+    string Format,
+    string Offset,
+    string Type,
+    string Symbol,
+    string Addend);
 
 public sealed record ElfSectionInfo(
     string Name,

@@ -254,6 +254,53 @@ internal static class Program
                     symbol.Binding == "GLOBAL" && symbol.Type == "FUNC" &&
                     symbol.Section == "1" && symbol.Value == "0x0000000000400040"),
                 "ELF dynamic symbol metadata was not decoded from PT_DYNAMIC.");
+
+            string elfRelocationPath = Path.Combine(tempDirectory, "sample-elf64-relocations");
+            await File.WriteAllBytesAsync(elfRelocationPath, BuildElf64RelocationSample());
+            var elfRelocationResult = await analyzer.AnalyzeAsync(elfRelocationPath);
+            ElfMetadata elfRelocationMetadata = elfRelocationResult.Elf ??
+                throw new InvalidOperationException("The ELF64 relocatable object was not inspected.");
+            Require(elfRelocationMetadata.Relocations.Any(relocation =>
+                    relocation.RelocationSection == ".rela.text" &&
+                    relocation.TargetSection == ".text" &&
+                    relocation.Format == "RELA" &&
+                    relocation.Offset == "0x0000000000000004" &&
+                    relocation.Type == "R_X86_64_PC32" &&
+                    relocation.Symbol == "foo" &&
+                    relocation.Addend == "-4"),
+                "ELF64 RELA entry, linked symbol name, relocation type or signed addend was not decoded.");
+
+            string elfRelPath = Path.Combine(tempDirectory, "sample-elf64-rel");
+            byte[] elfRelBytes = BuildElf64RelocationSample();
+            const int relaSectionHeader = 0x300 + 4 * 64;
+            WriteUInt32(elfRelBytes, relaSectionHeader + 4, 9); // SHT_REL
+            WriteUInt64(elfRelBytes, relaSectionHeader + 32, 16);
+            WriteUInt64(elfRelBytes, relaSectionHeader + 56, 16);
+            await File.WriteAllBytesAsync(elfRelPath, elfRelBytes);
+            var elfRelResult = await analyzer.AnalyzeAsync(elfRelPath);
+            Require(elfRelResult.Elf?.Relocations.Any(relocation =>
+                    relocation.Format == "REL" &&
+                    relocation.Type == "R_X86_64_PC32" &&
+                    relocation.Symbol == "foo" &&
+                    relocation.Addend == "In-place") == true,
+                "ELF64 REL entry or in-place addend handling was not decoded.");
+
+            string malformedElfRelocationPath = Path.Combine(tempDirectory, "malformed-elf-relocations");
+            byte[] malformedElfRelocations = BuildElf64RelocationSample();
+            WriteUInt64(malformedElfRelocations, 0x300 + 4 * 64 + 24, 0xFFFFFFF0);
+            await File.WriteAllBytesAsync(malformedElfRelocationPath, malformedElfRelocations);
+            var malformedElfRelocationResult = await analyzer.AnalyzeAsync(malformedElfRelocationPath);
+            Require(malformedElfRelocationResult.Elf?.Relocations.Count == 0 &&
+                    malformedElfRelocationResult.Elf.Notes.Any(note =>
+                        note.Contains("relocation section", StringComparison.OrdinalIgnoreCase) &&
+                        note.Contains("extends beyond the file", StringComparison.OrdinalIgnoreCase)),
+                "An ELF relocation section outside the file was not rejected safely.");
+
+            string relocationHtml = new ReportExporter().CreateHtml(elfRelocationResult);
+            Require(relocationHtml.Contains("<h2>ELF relocations (REL / RELA)</h2>", StringComparison.Ordinal) &&
+                    relocationHtml.Contains("R_X86_64_PC32", StringComparison.Ordinal) &&
+                    relocationHtml.Contains("foo", StringComparison.Ordinal),
+                "HTML report did not include ELF relocation entries and resolved symbol names.");
             Require(elf64.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-001") &&
                     elf64.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-005"),
                 "Writable/executable load segment or executable stack was not flagged.");
@@ -676,6 +723,7 @@ internal static class Program
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
             Console.WriteLine("PASS: ELF extended numbering, full table bounds and bounded parsing limits.");
             Console.WriteLine("PASS: ELF PT_DYNAMIC dependencies and dynamic symbols with hash-bounded enumeration.");
+            Console.WriteLine("PASS: ELF RELA relocation records, linked symbol resolution, signed addends and malformed-range rejection.");
             Console.WriteLine("PASS: Bounded embedded-string extraction through the Rust engine or managed fallback.");
             Console.WriteLine("PASS: ELF writable/executable memory and executable-stack review.");
             Console.WriteLine("PASS: Malformed ELF program-header offsets are rejected.");
@@ -930,6 +978,90 @@ internal static class Program
         WriteUInt64(bytes, 0x218, 0x160);
         WriteUInt64(bytes, 0x220, 17);
         WriteUInt64(bytes, 0x230, 1);
+        return bytes;
+    }
+
+    private static byte[] BuildElf64RelocationSample()
+    {
+        byte[] bytes = new byte[0x500];
+        bytes[0] = 0x7F;
+        bytes[1] = (byte)'E';
+        bytes[2] = (byte)'L';
+        bytes[3] = (byte)'F';
+        bytes[4] = 2; // ELF64
+        bytes[5] = 1; // Little-endian
+        bytes[6] = 1; // Current ELF version
+
+        WriteUInt16(bytes, 16, 1); // ET_REL
+        WriteUInt16(bytes, 18, 62); // x86-64
+        WriteUInt32(bytes, 20, 1);
+        WriteUInt64(bytes, 40, 0x300); // section-header table
+        WriteUInt16(bytes, 52, 64);
+        WriteUInt16(bytes, 58, 64);
+        WriteUInt16(bytes, 60, 6);
+        WriteUInt16(bytes, 62, 5);
+
+        // Section contents: .text, .symtab, .strtab, .rela.text and .shstrtab.
+        WriteAscii(bytes, 0x100, "sample text section");
+        WriteUInt32(bytes, 0x178, 1); // symbol #1 name -> "foo"
+        bytes[0x17C] = 0x12; // STB_GLOBAL | STT_FUNC
+        WriteUInt16(bytes, 0x17E, 1); // .text section index
+        WriteUInt64(bytes, 0x180, 0);
+        WriteUInt64(bytes, 0x188, 4);
+        WriteAscii(bytes, 0x1C0, "\0foo\0");
+        
+        byte[] sectionNames = System.Text.Encoding.ASCII.GetBytes("\0.text\0.symtab\0.strtab\0.rela.text\0.shstrtab\0");
+        sectionNames.CopyTo(bytes, 0x1D0);
+
+        const int sectionHeader = 0x300;
+        // [0] SHT_NULL remains zeroed.
+
+        // [1] .text (SHT_PROGBITS)
+        WriteUInt32(bytes, sectionHeader + 64, 1);
+        WriteUInt32(bytes, sectionHeader + 68, 1);
+        WriteUInt64(bytes, sectionHeader + 64 + 8, 0x6); // SHF_ALLOC | SHF_EXECINSTR
+        WriteUInt64(bytes, sectionHeader + 64 + 24, 0x100);
+        WriteUInt64(bytes, sectionHeader + 64 + 32, 0x20);
+        WriteUInt64(bytes, sectionHeader + 64 + 48, 16);
+
+        // [2] .symtab (SHT_SYMTAB), linked to [3] .strtab.
+        WriteUInt32(bytes, sectionHeader + 128, 7);
+        WriteUInt32(bytes, sectionHeader + 132, 2);
+        WriteUInt64(bytes, sectionHeader + 128 + 24, 0x160);
+        WriteUInt64(bytes, sectionHeader + 128 + 32, 48);
+        WriteUInt32(bytes, sectionHeader + 128 + 40, 3); // sh_link
+        WriteUInt32(bytes, sectionHeader + 128 + 44, 1); // first non-local symbol
+        WriteUInt64(bytes, sectionHeader + 128 + 48, 8);
+        WriteUInt64(bytes, sectionHeader + 128 + 56, 24);
+
+        // [3] .strtab
+        WriteUInt32(bytes, sectionHeader + 192, 15);
+        WriteUInt32(bytes, sectionHeader + 196, 3);
+        WriteUInt64(bytes, sectionHeader + 192 + 24, 0x1C0);
+        WriteUInt64(bytes, sectionHeader + 192 + 32, 5);
+        WriteUInt64(bytes, sectionHeader + 192 + 48, 1);
+
+        // [4] .rela.text (SHT_RELA), linked to [2] .symtab, targeting [1] .text.
+        WriteUInt32(bytes, sectionHeader + 256, 23);
+        WriteUInt32(bytes, sectionHeader + 260, 4);
+        WriteUInt64(bytes, sectionHeader + 256 + 24, 0x1A0);
+        WriteUInt64(bytes, sectionHeader + 256 + 32, 24);
+        WriteUInt32(bytes, sectionHeader + 256 + 40, 2); // sh_link
+        WriteUInt32(bytes, sectionHeader + 256 + 44, 1); // sh_info
+        WriteUInt64(bytes, sectionHeader + 256 + 48, 8);
+        WriteUInt64(bytes, sectionHeader + 256 + 56, 24);
+
+        // [5] .shstrtab
+        WriteUInt32(bytes, sectionHeader + 320, 34);
+        WriteUInt32(bytes, sectionHeader + 324, 3);
+        WriteUInt64(bytes, sectionHeader + 320 + 24, 0x1D0);
+        WriteUInt64(bytes, sectionHeader + 320 + 32, (ulong)sectionNames.Length);
+        WriteUInt64(bytes, sectionHeader + 320 + 48, 1);
+
+        // Correct the relocation record placement after table data has been laid out.
+        WriteUInt64(bytes, 0x1A0, 4);
+        WriteUInt64(bytes, 0x1A8, (1UL << 32) | 2UL);
+        WriteUInt64(bytes, 0x1B0, unchecked((ulong)(long)-4));
         return bytes;
     }
 

@@ -21,6 +21,7 @@ Implemented capabilities:
 - [x] Initial parsing of Windows PE headers.
 - [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers. Extended section counts, program-header counts and section-name-table indexes are resolved through section header zero. Full declared table ranges are validated; parsing is capped at 4,096 sections and 1,024 program headers. The section-name string table can be read even when its header is beyond the displayed-section cap.
 - [x] ELF dynamic metadata: `DT_NEEDED` shared-library dependencies and bounded dynamic-symbol decoding through validated `SHT_DYNSYM` or `PT_DYNAMIC` / `DT_SYMTAB`, with symbol counts discovered through `DT_HASH` or bounded `DT_GNU_HASH` traversal.
+- [x] Bounded section-based ELF `REL` / `RELA` relocation inspection: validates entry widths and file ranges, resolves linked `SYMTAB` / `DYNSYM` entries and target sections, and reports offsets, common architecture-specific types, symbol names and signed `RELA` addends. Supports common i386, x86-64, ARM, AArch64 and RISC-V relocation IDs; display is capped at 8,192 entries.
 - [x] Read-only Mach-O32/64 inspection in both byte orders, including thin and fat/universal binaries, CPU architecture slices, load commands, segments, sections, `LC_MAIN` entry-point mapping and bounded `LC_SYMTAB` / nlist32 / nlist64 symbol decoding. Up to 8,192 symbols and a 16 MiB string-table prefix are displayed for the first valid slice of a universal file. dyld export tries, chained fixups and cryptographic code-signature verification are not implemented.
 - [x] ELF structural signals for writable/executable load segments or sections, executable-stack requests, file-backed ranges outside the file, malformed table layouts, load-segment size inconsistencies and entry points outside executable load segments.
 - [x] Streaming extraction of printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O, Java class and Python .pyc files. The optional multithreaded Rust engine has a managed C# fallback; both support progress reporting and cooperative cancellation. Scan ceiling: 50 GiB per file (8 MiB Rust windows or a fixed 128 KiB C# buffer), with up to 2,000 results. Reaching the byte or result limit marks the scan as incomplete.
@@ -114,7 +115,7 @@ Mach-O load-command, segment, section and symbol tables are currently detailed f
 - [ ] Full parsers, control-flow/data-flow analysis and interprocedural call graphs.
 - [ ] Java/Kotlin source decompilation and Python marshal/bytecode decoding and decompilation.
 - [ ] Full native C/C++ decompilation with reliable function recovery, type inference, data-flow and structured control-flow reconstruction. Current C-like output is an experimental, bounded preview.
-- [ ] ELF dynamic dependencies and dynamic symbol tables.
+- [ ] Dynamic ELF relocation lookup through `PT_DYNAMIC` tags such as `DT_REL`, `DT_RELA` and `DT_JMPREL`; relocation application and full architecture-specific semantics.
 - [ ] A separately provisioned disposable VM lab with snapshots and isolation validation.
 - [ ] Opt-in VM network telemetry and system-event collection.
 - [ ] Evidence-grounded AI explanations. No cloud/API assistant is included yet.
