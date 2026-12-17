@@ -251,6 +251,7 @@ internal static class ElfInspector
         }
 
         var rawSections = new List<RawSection>();
+        bool sectionTableComplete = false;
         bool sectionTableUsable = sectionHeaderCount > 0 &&
             sectionHeaderOffset != 0 &&
             sectionHeaderEntrySize >= minSectionHeaderSize &&
@@ -278,6 +279,7 @@ internal static class ElfInspector
             }
             else
             {
+                sectionTableComplete = true;
                 for (int index = 0; index < count; index++)
                 {
                     ulong offset = sectionHeaderOffset + (ulong)index * sectionHeaderEntrySize;
@@ -315,10 +317,25 @@ internal static class ElfInspector
                 "The ELF header points to a section-name string table outside the declared section table.",
                 "Verify e_shstrndx and the declared section count.", "High");
         }
-        else if (sectionNameTableIndex < (ulong)rawSections.Count && sectionNameTableIndex != 0)
+        else if (sectionNameTableIndex != 0)
         {
-            RawSection names = rawSections[(int)sectionNameTableIndex];
-            if (names.Type == 3 && names.Size <= MaximumStringTableBytes &&
+            RawSection? names = null;
+            if (sectionNameTableIndex < (ulong)rawSections.Count)
+            {
+                names = rawSections[(int)sectionNameTableIndex];
+            }
+            else if (sectionTableComplete)
+            {
+                // The display list is capped, but the string-table header can still
+                // be read directly when it lies beyond that cap.
+                ulong nameHeaderOffset = sectionHeaderOffset +
+                    sectionNameTableIndex * sectionHeaderEntrySize;
+                if (TryReadAt(stream, nameHeaderOffset, minSectionHeaderSize, out byte[] nameHeader))
+                    names = ParseSectionHeader(nameHeader, is64Bit, bigEndian);
+            }
+
+            if (names is { Type: 3 } &&
+                names.Size <= MaximumStringTableBytes &&
                 RangeInsideFile(names.Offset, names.Size, (ulong)fileLength) &&
                 TryReadAt(stream, names.Offset, (int)names.Size, out byte[] nameBytes))
             {
@@ -328,10 +345,6 @@ internal static class ElfInspector
             {
                 notes.Add("ELF section names could not be read safely; generic section labels are shown.");
             }
-        }
-        else if (rawSections.Count > 0 && sectionNameTableIndex != 0)
-        {
-            notes.Add("ELF section-name-table index is outside the parsed section list.");
         }
 
         var sections = new List<ElfSectionInfo>(rawSections.Count);

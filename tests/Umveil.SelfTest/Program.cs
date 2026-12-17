@@ -244,8 +244,10 @@ internal static class Program
                 "ELF64 extended section/program-header counts were not resolved from section header zero.");
             Require(extendedElf64.Sections.Count == 4096 &&
                     extendedElf64.ProgramHeaders.Count == 1024 &&
-                    extendedElf64.Notes.Any(note => note.Contains("Extended ELF section-name-table index resolved to 65280", StringComparison.Ordinal)),
-                "ELF64 extended numbering did not preserve bounded table parsing or resolve sh_link.");
+                    extendedElf64.Notes.Any(note => note.Contains("Extended ELF section-name-table index resolved to 65280", StringComparison.Ordinal)) &&
+                    extendedElf64.Sections.Any(section => section.Name == ".text") &&
+                    !extendedElf64.Notes.Any(note => note.Contains("outside the parsed section list", StringComparison.Ordinal)),
+                "ELF64 extended numbering did not preserve bounded parsing or load the string table beyond the display cap.");
 
             string elf32Path = Path.Combine(tempDirectory, "sample-elf32-big-endian");
             await File.WriteAllBytesAsync(elf32Path, BuildElf32BigEndianSample());
@@ -499,7 +501,9 @@ internal static class Program
         const int programHeaderEntrySize = 56;
         const int sectionHeaderEntrySize = 64;
         int sectionHeaderOffset = checked(programHeaderOffset + programHeaderCount * programHeaderEntrySize);
-        int fileLength = checked(sectionHeaderOffset + sectionHeaderCount * sectionHeaderEntrySize);
+        int sectionNameDataOffset = checked(sectionHeaderOffset + sectionHeaderCount * sectionHeaderEntrySize);
+        byte[] sectionNameBytes = System.Text.Encoding.ASCII.GetBytes("\0.text\0");
+        int fileLength = checked(sectionNameDataOffset + sectionNameBytes.Length);
         byte[] bytes = new byte[fileLength];
 
         bytes[0] = 0x7F;
@@ -526,6 +530,21 @@ internal static class Program
         WriteUInt64(bytes, sectionHeaderOffset + 32, sectionHeaderCount);
         WriteUInt32(bytes, sectionHeaderOffset + 40, 0xFF00);
         WriteUInt32(bytes, sectionHeaderOffset + 44, programHeaderCount);
+
+        // Keep section zero null, make the other entries ordinary PROGBITS,
+        // and place the string table at index 0xFF00 (outside the display cap).
+        for (int sectionIndex = 1; sectionIndex < sectionHeaderCount; sectionIndex++)
+            WriteUInt32(bytes, sectionHeaderOffset + sectionIndex * sectionHeaderEntrySize + 4, 1);
+
+        int textSectionHeader = sectionHeaderOffset + sectionHeaderEntrySize;
+        WriteUInt32(bytes, textSectionHeader, 1);
+
+        int stringTableHeader = sectionHeaderOffset + 0xFF00 * sectionHeaderEntrySize;
+        WriteUInt32(bytes, stringTableHeader + 4, 3); // SHT_STRTAB
+        WriteUInt64(bytes, stringTableHeader + 24, (ulong)sectionNameDataOffset);
+        WriteUInt64(bytes, stringTableHeader + 32, (ulong)sectionNameBytes.Length);
+        WriteUInt64(bytes, stringTableHeader + 48, 1);
+        sectionNameBytes.CopyTo(bytes, sectionNameDataOffset);
         return bytes;
     }
 
