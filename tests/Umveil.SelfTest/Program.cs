@@ -464,18 +464,18 @@ internal static class Program
             Require(javaMetadata.MajorVersion == 61 && javaMetadata.MinorVersion == 0 &&
                     javaMetadata.SourceFile == "Sample.java" &&
                     javaMetadata.Methods.Any(method => method.Name == "<init>" &&
-                        method.CodeLength == 3 && method.InstructionCount == 3),
+                        method.CodeLength == 7 && method.InstructionCount == 5),
                 "Java class versions, SourceFile or Code attribute instruction count were not decoded.");
             Require(javaMetadata.ConstantPoolTagCounts.Any(item => item.Tag == "Utf8" && item.Count >= 5) &&
                     javaMetadata.Attributes.Any(item => item.Name == "Code" && item.Scope == "Method") &&
                     javaMetadata.Instructions.Any(item => item.Opcode == "return") &&
-                    javaMetadata.BasicBlocks.Count == 2 &&
-                    javaMetadata.BasicBlocks[0].Successors == "EXC->1" &&
-                    javaMetadata.BasicBlocks[1].StartOffset == 1 &&
+                    javaMetadata.BasicBlocks.Count == 3 &&
+                    javaMetadata.BasicBlocks[0].Successors == "1, EXC->2" &&
+                    javaMetadata.BasicBlocks[2].StartOffset == 5 &&
                     javaMetadata.ExceptionHandlers.Count == 1 &&
                     javaMetadata.ExceptionHandlers[0].StartOffset == 0 &&
-                    javaMetadata.ExceptionHandlers[0].EndOffset == 1 &&
-                    javaMetadata.ExceptionHandlers[0].HandlerOffset == 1 &&
+                    javaMetadata.ExceptionHandlers[0].EndOffset == 4 &&
+                    javaMetadata.ExceptionHandlers[0].HandlerOffset == 5 &&
                     javaMetadata.ExceptionHandlers[0].CatchType == "<any>",
                 "Java constant-pool tags, method bytecode listing or basic block were not enumerated.");
 
@@ -1569,12 +1569,15 @@ internal static class Program
         U2(0);                         // fields
         U2(1);                         // methods
         U2(0x0001); U2(5); U2(6); U2(1); // public <init>()V
-        U2(7); U4(23);                 // Code attribute, 23 bytes
-        U2(1); U2(1); U4(3);           // max stack/locals, three bytecode bytes
-        U1(0x00); U1(0x57); U1(0xB1); // nop; pop (handler); return
+        U2(7); U4(27);                 // Code attribute, 27 bytes
+        U2(1); U2(1); U4(7);           // max stack/locals, seven bytecode bytes
+        U1(0x00);                      // 0: nop (protected code)
+        U1(0xA7); U1(0x00); U1(0x03); // 1: goto 4 (normal path skips handler)
+        U1(0xB1);                      // 4: return
+        U1(0x57); U1(0xB1);           // 5: pop exception; return
         U2(1);                         // one catch-all exception handler
-        U2(0); U2(1);                  // protected range [0, 1)
-        U2(malformedExceptionHandler ? (ushort)0x7FFF : (ushort)1);
+        U2(0); U2(4);                  // protected range [0, 4)
+        U2(malformedExceptionHandler ? (ushort)0x7FFF : (ushort)5);
         U2(0);                         // catch_type 0 = catch all
         U2(0);                         // nested Code attributes
         U2(1);                         // class attributes
