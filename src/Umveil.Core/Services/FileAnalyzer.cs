@@ -10,7 +10,10 @@ public sealed class FileAnalyzer
     private readonly SourceCodeAnalyzer _sourceAnalyzer = new();
     private readonly ArchiveInspector _archiveInspector = new();
 
-    public async Task<AnalysisResult> AnalyzeAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<AnalysisResult> AnalyzeAsync(
+        string path,
+        CancellationToken cancellationToken = default,
+        IProgress<AnalysisProgress>? progress = null)
     {
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("File path was not specified.", nameof(path));
@@ -32,8 +35,7 @@ public sealed class FileAnalyzer
         long size = stream.Length;
         DateTime lastWriteUtc = fileInfo.LastWriteTimeUtc;
 
-        byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken);
-        string sha256 = Convert.ToHexString(hash);
+        string sha256 = await ComputeSha256WithProgressAsync(stream, size, cancellationToken, progress);
         cancellationToken.ThrowIfCancellationRequested();
 
         stream.Position = 0;
@@ -80,7 +82,7 @@ public sealed class FileAnalyzer
 
         cancellationToken.ThrowIfCancellationRequested();
         BinaryStringScanInfo? binaryStrings = pe is not null || elf is not null || format.StartsWith("Mach-O", StringComparison.Ordinal)
-            ? BinaryStringExtractor.Extract(fullPath)
+            ? BinaryStringExtractor.Extract(fullPath, cancellationToken, progress)
             : null;
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -164,6 +166,9 @@ public sealed class FileAnalyzer
             ? $"0x{pe.EntryPointRva:X8}"
             : elf?.EntryPoint;
 
+        progress?.Report(new AnalysisProgress("ProgressFinalizing", size, size));
+        cancellationToken.ThrowIfCancellationRequested();
+
         return new AnalysisResult(
             Path.GetFileName(fullPath), fullPath, size, lastWriteUtc, sha256, format, confidence,
             pe?.Architecture ?? elf?.Architecture,
@@ -182,6 +187,31 @@ public sealed class FileAnalyzer
             entryPointDisplay,
             elf,
             binaryStrings);
+    }
+
+    private static async Task<string> ComputeSha256WithProgressAsync(
+        Stream stream, long totalBytes, CancellationToken cancellationToken,
+        IProgress<AnalysisProgress>? progress)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[1024 * 1024];
+        long processed = 0;
+        long nextReport = 4L * 1024 * 1024;
+        progress?.Report(new AnalysisProgress("ProgressHashing", 0, totalBytes));
+        while (true)
+        {
+            int read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken);
+            if (read == 0) break;
+            hash.AppendData(buffer, 0, read);
+            processed += read;
+            if (processed >= nextReport || processed == totalBytes)
+            {
+                progress?.Report(new AnalysisProgress("ProgressHashing", processed, totalBytes));
+                nextReport = processed + 4L * 1024 * 1024;
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private static string DetectFormat(ReadOnlySpan<byte> header, string extension)
