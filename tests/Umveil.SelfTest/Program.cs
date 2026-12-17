@@ -1082,11 +1082,16 @@ internal static class Program
             BinaryPrimitives.WriteUInt16LittleEndian(oversizedZip64.AsSpan(86, 2), ushort.MaxValue);
             BinaryPrimitives.WriteUInt32LittleEndian(oversizedZip64.AsSpan(88, 4), uint.MaxValue);
             BinaryPrimitives.WriteUInt32LittleEndian(oversizedZip64.AsSpan(92, 4), uint.MaxValue);
+            // Simulate a self-extracting ZIP64 payload whose locator offset is
+            // relative to the embedded ZIP payload rather than the physical file.
+            byte[] selfExtractingZip64 = new byte[oversizedZip64.Length + 8];
+            Encoding.ASCII.GetBytes("UMVEIL!!").CopyTo(selfExtractingZip64, 0);
+            Buffer.BlockCopy(oversizedZip64, 0, selfExtractingZip64, 8, oversizedZip64.Length);
             string nestedOversizedArchivePath = Path.Combine(tempDirectory, "nested-oversized-entry-count.zip");
             using (var nestedOversizedStream = File.Create(nestedOversizedArchivePath))
             using (var nestedOversizedZip = new ZipArchive(nestedOversizedStream, ZipArchiveMode.Create))
             using (var nestedOversizedEntry = nestedOversizedZip.CreateEntry("oversized/inner.zip").Open())
-                nestedOversizedEntry.Write(oversizedZip64, 0, oversizedZip64.Length);
+                nestedOversizedEntry.Write(selfExtractingZip64, 0, selfExtractingZip64.Length);
             var nestedOversizedResult = new ArchiveInspector().Inspect(nestedOversizedArchivePath);
             Require(nestedOversizedResult.Note?.Contains("declares 10,001 entries", StringComparison.Ordinal) == true &&
                     nestedOversizedResult.Entries.Count == 1,
