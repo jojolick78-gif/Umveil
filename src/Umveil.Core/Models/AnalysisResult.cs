@@ -226,7 +226,8 @@ public sealed record JavaClassMetadata(
     IReadOnlyList<string> Notes,
     IReadOnlyList<JavaInstructionInfo> Instructions,
     IReadOnlyList<JavaBasicBlockInfo> BasicBlocks,
-    IReadOnlyList<JavaCallSiteInfo> CallSites);
+    IReadOnlyList<JavaCallSiteInfo> CallSites,
+    IReadOnlyList<JavaExceptionHandlerInfo> ExceptionHandlers);
 
 public sealed record JavaInstructionInfo(
     string MethodName,
@@ -253,6 +254,14 @@ public sealed record JavaCallSiteInfo(
     string Opcode,
     string Target,
     string Evidence);
+
+public sealed record JavaExceptionHandlerInfo(
+    string MethodName,
+    string MethodDescriptor,
+    int StartOffset,
+    int EndOffset,
+    int HandlerOffset,
+    string CatchType);
 
 public sealed record JavaCodeFlowResult(
     int InstructionCount,

@@ -15,6 +15,7 @@ public static class JavaClassInspector
     private const int MaximumDisplayedMembers = 512;
     private const int MaximumDisplayedConstantPoolEntries = 2048;
     private const int MaximumDisplayedAttributes = 2048;
+    private const int MaximumDisplayedExceptionHandlers = 8192;
     private const int MaximumPseudoCodeCharactersPerClass = 64 * 1024;
 
     public static JavaClassMetadata? TryInspect(Stream stream, long fileSize)
@@ -103,9 +104,10 @@ public static class JavaClassInspector
             var instructions = new List<JavaInstructionInfo>();
             var basicBlocks = new List<JavaBasicBlockInfo>();
             var callSites = new List<JavaCallSiteInfo>();
+            var exceptionHandlers = new List<JavaExceptionHandlerInfo>();
             int pseudoCodeRemaining = MaximumPseudoCodeCharactersPerClass;
-            var fields = ReadMembers(reader, pool, "Field", false, attributes, notes, instructions, basicBlocks, callSites, ref pseudoCodeRemaining);
-            var methods = ReadMembers(reader, pool, "Method", true, attributes, notes, instructions, basicBlocks, callSites, ref pseudoCodeRemaining);
+            var fields = ReadMembers(reader, pool, "Field", false, attributes, notes, instructions, basicBlocks, callSites, exceptionHandlers, ref pseudoCodeRemaining);
+            var methods = ReadMembers(reader, pool, "Method", true, attributes, notes, instructions, basicBlocks, callSites, exceptionHandlers, ref pseudoCodeRemaining);
             if (pseudoCodeRemaining == 0)
                 notes.Add($"Java-like pseudocode output reached the {MaximumPseudoCodeCharactersPerClass:N0}-character per-class limit.");
             string? sourceFile = ReadClassAttributes(reader, pool, attributes, notes);
@@ -147,7 +149,7 @@ public static class JavaClassInspector
                 minor, major, FormatClassAccess(accessFlags), className, superName,
                 interfaces, fields, methods,
                 tagCounts.Select(pair => new JavaConstantPoolTagCount(pair.Key, pair.Value)).ToArray(),
-                displayedPool, attributes, sourceFile, notes, instructions, basicBlocks, callSites);
+                displayedPool, attributes, sourceFile, notes, instructions, basicBlocks, callSites, exceptionHandlers);
         }
         catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException or OverflowException or DecoderFallbackException or ArgumentOutOfRangeException)
         {
@@ -161,6 +163,7 @@ public static class JavaClassInspector
         List<JavaInstructionInfo> instructions,
         List<JavaBasicBlockInfo> basicBlocks,
         List<JavaCallSiteInfo> callSites,
+        List<JavaExceptionHandlerInfo> exceptionHandlers,
         ref int pseudoCodeRemaining)
     {
         ushort count = reader.ReadU2();
@@ -190,7 +193,8 @@ public static class JavaClassInspector
                         throw new InvalidDataException("Invalid JVM Code attribute bytecode length.");
                     byte[] code = reader.ReadBytes((int)rawCodeLength);
                     codeLength = (int)rawCodeLength;
-                    instructionCount = CountInstructions(code);
+                    var instructionOffsets = new HashSet<int>();
+                    instructionCount = CountInstructions(code, instructionOffsets);
                     if (isMethod && code.Length <= JavaBytecodeFlowAnalyzer.MaximumMethodBytes &&
                         (instructions.Count < 16384 || basicBlocks.Count < 4096 || callSites.Count < 2048))
                     {
@@ -227,9 +231,36 @@ public static class JavaClassInspector
                         notes.Add($"Method {name}: bytecode flow detail omitted because the method or class display limit was reached.");
                     }
                     ushort exceptionCount = reader.ReadU2();
-                    reader.Skip(checked((long)exceptionCount * 8));
+                    for (int handlerIndex = 0; handlerIndex < exceptionCount; handlerIndex++)
+                    {
+                        ushort startPc = reader.ReadU2();
+                        ushort endPc = reader.ReadU2();
+                        ushort handlerPc = reader.ReadU2();
+                        ushort catchTypeIndex = reader.ReadU2();
+
+                        if (startPc >= endPc || endPc > code.Length || handlerPc >= code.Length ||
+                            !instructionOffsets.Contains(startPc) ||
+                            (endPc != code.Length && !instructionOffsets.Contains(endPc)) ||
+                            !instructionOffsets.Contains(handlerPc))
+                        {
+                            throw new InvalidDataException(
+                                $"Method {name}: exception handler {handlerIndex} has an invalid range or non-instruction boundary.");
+                        }
+
+                        string catchType = catchTypeIndex == 0
+                            ? "<any>"
+                            : ResolveClass(pool, catchTypeIndex);
+
+                        if (exceptionHandlers.Count < MaximumDisplayedExceptionHandlers)
+                        {
+                            exceptionHandlers.Add(new JavaExceptionHandlerInfo(
+                                name, descriptor, startPc, endPc, handlerPc, catchType));
+                        }
+                    }
                     if (exceptionCount > 0)
-                        notes.Add($"Method {name}: {exceptionCount} exception handler(s) were bounds-checked but are not yet represented as CFG edges.");
+                        notes.Add($"Method {name}: {exceptionCount} exception-table handler(s) were validated against bytecode instruction boundaries; displayed up to {MaximumDisplayedExceptionHandlers} per class.");
+                    if (exceptionHandlers.Count >= MaximumDisplayedExceptionHandlers && exceptionCount > 0)
+                        notes.Add("Java exception-handler display reached the per-class record limit.");
                     ushort nestedCount = reader.ReadU2();
                     if (nestedCount > 4096)
                         throw new InvalidDataException("Too many nested Code attributes.");
@@ -424,11 +455,12 @@ public static class JavaClassInspector
         return chars.ToString();
     }
 
-    private static int CountInstructions(ReadOnlySpan<byte> code)
+    private static int CountInstructions(ReadOnlySpan<byte> code, ISet<int>? instructionOffsets = null)
     {
         int offset = 0, count = 0;
         while (offset < code.Length)
         {
+            instructionOffsets?.Add(offset);
             byte op = code[offset++];
             count++;
             int fixedOperands = op switch
