@@ -21,7 +21,7 @@ internal static class Program
             Require(result.BinaryStrings is not null &&
                     result.BinaryStrings.Strings.Any(item => item.Value.Contains("KERNEL32.dll", StringComparison.Ordinal)),
                 "Embedded printable strings were not extracted from the PE sample.");
-            Require(result.BinaryStrings.ContentProfile is { } profile &&
+            Require(result.BinaryStrings!.ContentProfile is { } profile &&
                     profile.SampledBytes > 0 &&
                     profile.ShannonEntropyBits is >= 0 and <= 8 &&
                     profile.PrintablePercent is >= 0 and <= 100 &&
