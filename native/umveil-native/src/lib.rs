@@ -303,9 +303,9 @@ mod tests {
         let json = scan_file(path.clone(), 100).unwrap();
         let _ = std::fs::remove_file(&path);
 
-        assert!(json.contains("\\"value\\":\\"streamed boundary marker\\""));
-        assert!(json.contains(&format!("\\"offset\\":{marker_offset}\\"")));
-        assert!(json.contains(&format!("\\"scannedBytes\\":{}", data.len())));
+        assert!(json.contains("\"value\":\"streamed boundary marker\""));
+        assert!(json.contains(&format!("\"offset\":{marker_offset}")));
+        assert!(json.contains(&format!("\"scannedBytes\":{}", data.len())));
     }
 
     #[test]
