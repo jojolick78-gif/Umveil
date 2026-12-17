@@ -19,6 +19,7 @@ public sealed class PortableNativeDisassembler
     private const int MaximumSingleCommandBytes = 1024 * 1024;
     private const int MaximumBytes = 4096;
     private const int MaximumInstructions = 512;
+    private const int MaximumFunctionTargets = 16;
     private const uint PtLoad = 1;
     private const uint PfExecute = 1;
     private const uint LcSegment = 1;
@@ -27,6 +28,7 @@ public sealed class PortableNativeDisassembler
     private const uint VmProtExecute = 4;
 
     private sealed record ExecutableRange(ulong VirtualAddress, ulong FileOffset, ulong FileSize);
+    private sealed record FunctionTarget(string Name, ulong Address, ulong FileOffset, int Length);
     private sealed record DecodedInstruction(
         ulong Address, ulong FileOffset, int Length, string Bytes,
         string Text, FlowControl FlowControl, ulong? DirectTarget);
@@ -94,7 +96,22 @@ public sealed class PortableNativeDisassembler
             if (!TryGetEntryCode(image, range, entryPoint, out byte[] code, out ulong fileOffset))
                 throw new InvalidDataException("The entry point does not map to bounded file-backed executable bytes.");
 
-            return Decode(code, bitness, entryPoint, fileOffset, format, cancellationToken);
+            var output = new StringBuilder();
+            output.Append(Decode(code, bitness, entryPoint, fileOffset, format, cancellationToken, "Entry point"));
+
+            if (analysis.Elf is not null)
+            {
+                foreach (FunctionTarget target in DiscoverElfFunctionTargets(image, analysis.Elf, bitness, entryPoint))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    byte[] targetCode = image.AsSpan((int)target.FileOffset, target.Length).ToArray();
+                    output.AppendLine();
+                    output.Append(Decode(targetCode, bitness, target.Address, target.FileOffset,
+                        format, cancellationToken, $"ELF function symbol {target.Name}"));
+                }
+            }
+
+            return output.ToString();
         }, cancellationToken);
     }
 
@@ -314,6 +331,115 @@ public sealed class PortableNativeDisassembler
             "Mach-O");
     }
 
+    private static IReadOnlyList<FunctionTarget> DiscoverElfFunctionTargets(
+        byte[] image,
+        ElfMetadata elf,
+        int bitness,
+        ulong entryPoint)
+    {
+        if (elf.DynamicSymbols.Count == 0)
+            return Array.Empty<FunctionTarget>();
+
+        bool is64Bit = bitness == 64;
+        bool littleEndian = true;
+        int headerSize = is64Bit ? 64 : 52;
+        if (image.Length < headerSize)
+            return Array.Empty<FunctionTarget>();
+
+        ulong programHeaderOffset = is64Bit
+            ? ReadU64(image, 32, littleEndian)
+            : ReadU32(image, 28, littleEndian);
+        ushort programHeaderEntrySize = ReadU16(image, is64Bit ? 54 : 42, littleEndian);
+        ushort programHeaderCount = ReadU16(image, is64Bit ? 56 : 44, littleEndian);
+        int minimumEntrySize = is64Bit ? 56 : 32;
+
+        if (programHeaderCount == 0 || programHeaderCount > MaximumProgramHeaders ||
+            programHeaderEntrySize < minimumEntrySize ||
+            !RangeInside(programHeaderOffset,
+                (ulong)programHeaderEntrySize * programHeaderCount,
+                (ulong)image.Length))
+            return Array.Empty<FunctionTarget>();
+
+        var executableRanges = new List<ExecutableRange>();
+        for (int index = 0; index < programHeaderCount; index++)
+        {
+            int offset = checked((int)(programHeaderOffset + (ulong)index * programHeaderEntrySize));
+            uint type = ReadU32(image, offset, littleEndian);
+            uint flags;
+            ulong fileOffset;
+            ulong virtualAddress;
+            ulong fileSize;
+
+            if (is64Bit)
+            {
+                flags = ReadU32(image, offset + 4, littleEndian);
+                fileOffset = ReadU64(image, offset + 8, littleEndian);
+                virtualAddress = ReadU64(image, offset + 16, littleEndian);
+                fileSize = ReadU64(image, offset + 32, littleEndian);
+            }
+            else
+            {
+                fileOffset = ReadU32(image, offset + 4, littleEndian);
+                virtualAddress = ReadU32(image, offset + 8, littleEndian);
+                fileSize = ReadU32(image, offset + 16, littleEndian);
+                flags = ReadU32(image, offset + 24, littleEndian);
+            }
+
+            if (type == PtLoad && (flags & PfExecute) != 0 && fileSize > 0 &&
+                RangeInside(fileOffset, fileSize, (ulong)image.Length))
+            {
+                executableRanges.Add(new ExecutableRange(virtualAddress, fileOffset, fileSize));
+            }
+        }
+
+        var targets = new List<FunctionTarget>();
+        var seenAddresses = new HashSet<ulong> { entryPoint };
+        foreach (ElfDynamicSymbolInfo symbol in elf.DynamicSymbols)
+        {
+            if (targets.Count >= MaximumFunctionTargets)
+                break;
+            if (symbol.Type != "FUNC" ||
+                string.IsNullOrWhiteSpace(symbol.Name) ||
+                symbol.Section.Equals("UNDEF", StringComparison.OrdinalIgnoreCase) ||
+                !TryParseHex(symbol.Value, out ulong address) ||
+                !TryParseHex(symbol.Size, out ulong size) ||
+                size == 0 || !seenAddresses.Add(address))
+                continue;
+
+            foreach (ExecutableRange range in executableRanges)
+            {
+                if (address < range.VirtualAddress)
+                    continue;
+
+                ulong delta = address - range.VirtualAddress;
+                if (delta >= range.FileSize || size > range.FileSize - delta ||
+                    range.FileOffset > ulong.MaxValue - delta)
+                    continue;
+
+                ulong fileOffset = range.FileOffset + delta;
+                if (!RangeInside(fileOffset, size, (ulong)image.Length) || fileOffset > int.MaxValue)
+                    continue;
+
+                int targetLength = (int)Math.Min(size, (ulong)MaximumBytes);
+                if (targetLength <= 0)
+                    continue;
+
+                targets.Add(new FunctionTarget(symbol.Name, address, fileOffset, targetLength));
+                break;
+            }
+        }
+
+        return targets;
+    }
+
+    private static bool TryParseHex(string value, out ulong parsed)
+    {
+        parsed = 0;
+        return value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
+            ulong.TryParse(value.AsSpan(2), System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out parsed);
+    }
+
     private static bool TryGetEntryCode(
         byte[] image,
         ExecutableRange range,
@@ -350,12 +476,14 @@ public sealed class PortableNativeDisassembler
         ulong entryPoint,
         ulong fileOffset,
         string format,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string targetName)
     {
         var builder = new StringBuilder();
         builder.AppendLine("UMVEIL / PORTABLE NATIVE DISASSEMBLY");
         builder.AppendLine($"Format: {format}");
         builder.AppendLine($"Architecture: x{bitness}");
+        builder.AppendLine($"Target: {targetName}");
         builder.AppendLine($"Entry point: 0x{entryPoint:X}");
         builder.AppendLine($"File offset: 0x{fileOffset:X}");
         builder.AppendLine("Mode: bounded linear instruction preview; the file was read only and never executed.");
