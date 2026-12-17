@@ -289,10 +289,10 @@ internal static class MachOInspector
                 loadCommands, segments, sections, notes);
         }
 
-        if (commandCount > 0 && commandBytes < (ulong)commandCount * commandHeaderSize)
+        if (commandCount > 0 && commandBytes < (ulong)commandCount * (ulong)commandHeaderSize)
         {
             notes.Add("Mach-O load-command count cannot fit inside sizeofcmds.");
-            commandCount = (uint)(commandBytes / commandHeaderSize);
+            commandCount = (uint)(commandBytes / (ulong)commandHeaderSize);
         }
 
         uint commandsToRead = Math.Min(commandCount, (uint)MaximumLoadCommands);
@@ -304,8 +304,13 @@ internal static class MachOInspector
 
         for (uint index = 0; index < commandsToRead; index++)
         {
-            if (remaining < commandHeaderSize ||
-                !TryReadSliceAt(stream, sliceOffset, sliceSize, cursor, commandHeaderSize, out byte[] commandHeader))
+            if (remaining < (ulong)commandHeaderSize)
+            {
+                notes.Add($"Mach-O load command {index} is truncated.");
+                break;
+            }
+
+            if (!TryReadSliceAt(stream, sliceOffset, sliceSize, cursor, commandHeaderSize, out byte[] commandHeader))
             {
                 notes.Add($"Mach-O load command {index} is truncated.");
                 break;
@@ -834,6 +839,11 @@ internal static class MachOInspector
         bigEndian
             ? BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset, 4))
             : BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset, 4));
+
+    private static uint U32(ReadOnlySpan<byte> data, int offset, bool bigEndian) =>
+        bigEndian
+            ? BinaryPrimitives.ReadUInt32BigEndian(data.Slice(offset, 4))
+            : BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(offset, 4));
 
     private static ulong U64(byte[] data, int offset, bool bigEndian) =>
         bigEndian
