@@ -97,7 +97,7 @@ The first decompiler supports managed .NET assemblies (typically EXE and DLL fil
 4. Dynamic analysis will only be added through an isolated virtual machine or an equivalent sandbox.
 5. Scanner findings will include evidence and a confidence level. A heuristic match will not be presented as a confirmed vulnerability.
 
-See the [architecture overview](docs/ARCHITECTURE.md).
+See the [architecture overview](docs/ARCHITECTURE.md) and the [Phase 1 acceptance checklist](docs/PHASE_1.md).
 
 
 ## Implemented analysis workflows
