@@ -1031,6 +1031,80 @@ internal static class Program
             Require(sourceResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-007"),
                 "Dynamic SQL heuristic was not triggered.");
 
+            string taintedCommandPath = Path.Combine(tempDirectory, "tainted-command-flow.py");
+            await File.WriteAllTextAsync(taintedCommandPath, """
+                def run_user_command():
+                    raw = request.args.get("cmd")
+                    alias = raw
+                    command = alias
+                    subprocess.run(command, shell=True)
+                """);
+            var taintedCommandResult = new SourceCodeAnalyzer().Analyze(taintedCommandPath);
+            SourceFinding commandFlowFinding = taintedCommandResult.Findings.SingleOrDefault(
+                finding => finding.RuleId == "UMV-SRC-009") ??
+                throw new InvalidOperationException("Request-controlled data flowing through Python aliases into subprocess.run was not detected.");
+            Require(commandFlowFinding.LineNumber == 5 &&
+                    commandFlowFinding.Description.Contains("request.args", StringComparison.OrdinalIgnoreCase) &&
+                    commandFlowFinding.Description.Contains("raw", StringComparison.Ordinal) &&
+                    commandFlowFinding.Description.Contains("alias", StringComparison.Ordinal) &&
+                    commandFlowFinding.Description.Contains("command", StringComparison.Ordinal) &&
+                    commandFlowFinding.Confidence == "Medium",
+                "Python command-injection flow evidence did not preserve the source-to-sink assignment path.");
+
+            string taintedSqlPath = Path.Combine(tempDirectory, "tainted-sql-flow.py");
+            await File.WriteAllTextAsync(taintedSqlPath, """
+                def find_user():
+                    supplied_name = request.form.get("name")
+                    query_name = supplied_name
+                    cursor.execute("SELECT * FROM users WHERE name = '" + query_name + "'")
+                """);
+            var taintedSqlResult = new SourceCodeAnalyzer().Analyze(taintedSqlPath);
+            Require(taintedSqlResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-010" &&
+                    finding.LineNumber == 4 &&
+                    finding.Description.Contains("request.form", StringComparison.OrdinalIgnoreCase) &&
+                    finding.Description.Contains("query_name", StringComparison.Ordinal)),
+                "Request-controlled data flowing through aliases into a Python SQL execution call was not detected.");
+
+            string taintedCSharpPath = Path.Combine(tempDirectory, "tainted-command-flow.cs");
+            await File.WriteAllTextAsync(taintedCSharpPath, """
+                public sealed class Handler
+                {
+                    public void Run()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Process.Start(command);
+                    }
+                }
+                """);
+            var taintedCSharpResult = new SourceCodeAnalyzer().Analyze(taintedCSharpPath);
+            Require(taintedCSharpResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.LineNumber == 6 &&
+                    finding.Description.Contains("Request.Query", StringComparison.OrdinalIgnoreCase)),
+                "C# request-to-Process.Start data-flow was not detected.");
+
+            string safeCommandPath = Path.Combine(tempDirectory, "safe-command-flow.py");
+            await File.WriteAllTextAsync(safeCommandPath, """
+                def run_fixed_command():
+                    command = "fixed-tool --version"
+                    subprocess.run(command)
+                """);
+            var safeCommandResult = new SourceCodeAnalyzer().Analyze(safeCommandPath);
+            Require(!safeCommandResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "A fixed literal command was incorrectly reported as request-tainted.");
+
+            string commentedFlowPath = Path.Combine(tempDirectory, "commented-command-flow.py");
+            await File.WriteAllTextAsync(commentedFlowPath, """
+                # request.args.get("cmd")
+                def run_fixed_command():
+                    command = "request.args.get('cmd')"
+                    subprocess.run(command)
+                """);
+            var commentedFlowResult = new SourceCodeAnalyzer().Analyze(commentedFlowPath);
+            Require(!commentedFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "Comments or string literals were incorrectly treated as taint sources.");
+
             string invalidUtf8Path = Path.Combine(tempDirectory, "invalid-encoding.py");
             await File.WriteAllBytesAsync(invalidUtf8Path, [0x66, 0x80, 0x67]);
             var invalidEncodingResult = new SourceCodeAnalyzer().Analyze(invalidUtf8Path);
