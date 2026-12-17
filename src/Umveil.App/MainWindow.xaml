@@ -779,6 +779,17 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColJavaFlowEvidence}" Binding="{Binding Evidence}" Width="2*" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        <TextBlock Text="{DynamicResource JavaExceptionHandlersTitle}" Style="{StaticResource CardTitle}" Margin="0,8,0,6" />
+                                        <DataGrid x:Name="JavaExceptionHandlersGrid" AutoGenerateColumns="False" MinHeight="55" MaxHeight="180" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaFlowMethod}" Binding="{Binding MethodName}" Width="1.2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaExceptionStart}" Binding="{Binding StartOffset}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaExceptionEnd}" Binding="{Binding EndOffset}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaExceptionHandler}" Binding="{Binding HandlerOffset}" Width="90" />
+                                                <DataGridTextColumn Header="{DynamicResource ColJavaExceptionCatch}" Binding="{Binding CatchType}" Width="2*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
                                         <TextBlock Text="{DynamicResource JavaConstantPoolTitle}" Style="{StaticResource CardTitle}" />
                                         <DataGrid x:Name="JavaConstantPoolGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="260" Margin="0,0,0,14"
                                                   ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">

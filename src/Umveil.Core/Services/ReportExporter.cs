@@ -198,7 +198,12 @@ public sealed class ReportExporter
                 html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.BlockIndex}</td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td><code>{E(item.Terminator)}</code></td><td>{E(item.Successors)}</td></tr>");
             html.AppendLine("</tbody></table>");
 
-            html.AppendLine("<h2>Java call-site hints</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Offset</th><th>Opcode</th><th>Target</th><th>Evidence / limitation</th></tr></thead><tbody>");
+            html.AppendLine("<h2>Java exception handlers</h2><table><thead><tr><th>Method</th><th>Descriptor</th><th>Protected start</th><th>Protected end (exclusive)</th><th>Handler offset</th><th>Catch type</th></tr></thead><tbody>");
+            foreach (JavaExceptionHandlerInfo item in javaClass.ExceptionHandlers)
+                html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.StartOffset}</td><td>{item.EndOffset}</td><td>{item.HandlerOffset}</td><td><code>{E(item.CatchType)}</code></td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>Java call-site hints</h2><thead><tr><th>Method</th><th>Descriptor</th><th>Offset</th><th>Opcode</th><th>Target</th><th>Evidence / limitation</th></tr></thead><tbody>");
             foreach (JavaCallSiteInfo item in javaClass.CallSites)
                 html.AppendLine($"<tr><td><code>{E(item.MethodName)}</code></td><td><code>{E(item.MethodDescriptor)}</code></td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{E(item.Target)}</td><td>{E(item.Evidence)}</td></tr>");
             html.AppendLine("</tbody></table>");
