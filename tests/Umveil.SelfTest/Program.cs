@@ -1154,7 +1154,9 @@ internal static class Program
             Require(interproceduralSwitchFindings.Length == 2 &&
                     interproceduralSwitchFindings.All(finding =>
                         finding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal)),
-                "C# taint did not reach sinks in separate switch branches inside a called helper method.");
+                "C# taint did not reach sinks in separate switch branches inside a called helper method. " +
+                $"Observed findings: {string.Join(" | ", interproceduralSwitchResult.Findings.Select(finding =>
+                    $"{finding.RuleId}@{finding.LineNumber}: {finding.Description}"))}");
 
             string ambiguousOverloadPath = Path.Combine(tempDirectory, "ambiguous-overload-flow.cs");
             await File.WriteAllTextAsync(ambiguousOverloadPath, """
