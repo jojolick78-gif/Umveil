@@ -1085,7 +1085,7 @@ internal static class Program
             // Simulate a self-extracting ZIP64 payload whose locator offset is
             // relative to the embedded ZIP payload rather than the physical file.
             byte[] selfExtractingZip64 = new byte[oversizedZip64.Length + 8];
-            Encoding.ASCII.GetBytes("UMVEIL!!").CopyTo(selfExtractingZip64, 0);
+            System.Text.Encoding.ASCII.GetBytes("UMVEIL!!").CopyTo(selfExtractingZip64, 0);
             Buffer.BlockCopy(oversizedZip64, 0, selfExtractingZip64, 8, oversizedZip64.Length);
             string nestedOversizedArchivePath = Path.Combine(tempDirectory, "nested-oversized-entry-count.zip");
             using (var nestedOversizedStream = File.Create(nestedOversizedArchivePath))
