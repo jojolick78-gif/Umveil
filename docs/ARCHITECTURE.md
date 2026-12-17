@@ -28,8 +28,15 @@ WPF-интерфейс. Отвечает за выбор файлов, drag-and-
 - Рассчитывает SHA-256.
 - Определяет несколько форматов по сигнатурам.
 - Для Windows PE извлекает архитектуру, подсистему, точку входа, таблицу секций, импорты и экспорты.
+- Для ELF32/ELF64 извлекает ABI, архитектуру, тип файла, точку входа, секции и program headers, поддерживает little-endian и big-endian.
 - По именам импортов формирует объясняемые API-сигналы: запуск процессов, работа с памятью других процессов, сеть, реестр, службы и anti-debug.
 - Определяет наличие CLR Directory как признак управляемой .NET-сборки.
+
+### ELF inspection
+
+`ElfInspector` parses ELF32 and ELF64 headers in both little-endian and big-endian byte order. It reports the OS ABI, file type, machine architecture, entry point, section headers and program headers. The parser applies table-size and file-range bounds, limits displayed records, and never loads or executes the inspected image.
+
+ELF structural review reports writable/executable load segments or sections, executable-stack requests, segment file-size inconsistencies, out-of-file ranges, malformed header tables and entry points outside parsed executable load segments. These are triage findings, not a malware verdict or proof of exploitability. Extended section numbering is currently reported but not expanded.
 
 ### .NET Decompiler
 

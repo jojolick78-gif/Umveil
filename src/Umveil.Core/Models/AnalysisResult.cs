@@ -20,7 +20,9 @@ public sealed record AnalysisResult(
     IReadOnlyList<PeApiIndicator> ApiIndicators,
     IReadOnlyList<SourceFinding> SourceFindings,
     IReadOnlyList<ArchiveEntryInfo> ArchiveEntries,
-    IReadOnlyList<PeSecurityFinding> PeSecurityFindings);
+    IReadOnlyList<PeSecurityFinding> PeSecurityFindings,
+    string? EntryPointDisplay = null,
+    ElfMetadata? Elf = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -63,3 +65,43 @@ public sealed record ArchiveEntryInfo(
     bool IsDirectory,
     bool IsUnsafePath,
     bool IsSuspiciousCompression);
+
+public sealed record ElfMetadata(
+    string Class,
+    string Endianness,
+    string OsAbi,
+    string FileType,
+    string Architecture,
+    string EntryPoint,
+    uint Flags,
+    ushort DeclaredSectionCount,
+    ushort DeclaredProgramHeaderCount,
+    IReadOnlyList<ElfSectionInfo> Sections,
+    IReadOnlyList<ElfProgramHeaderInfo> ProgramHeaders,
+    IReadOnlyList<ElfSecurityFinding> SecurityFindings,
+    IReadOnlyList<string> Notes);
+
+public sealed record ElfSectionInfo(
+    string Name,
+    string Type,
+    string Address,
+    string Offset,
+    string Size,
+    string Flags);
+
+public sealed record ElfProgramHeaderInfo(
+    string Type,
+    string Offset,
+    string VirtualAddress,
+    string FileSize,
+    string MemorySize,
+    string Permissions);
+
+public sealed record ElfSecurityFinding(
+    string RuleId,
+    string Severity,
+    string Title,
+    string Evidence,
+    string Description,
+    string Recommendation,
+    string Confidence);

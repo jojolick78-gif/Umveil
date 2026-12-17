@@ -61,6 +61,22 @@ public sealed class FileAnalyzer
             }
         }
 
+        ElfMetadata? elf = null;
+        if (format.StartsWith("ELF", StringComparison.Ordinal))
+        {
+            stream.Position = 0;
+            elf = ElfInspector.TryInspect(stream, size);
+            if (elf is null)
+            {
+                format = "ELF candidate (unsupported, incomplete or damaged header)";
+                confidence = "Medium";
+            }
+            else
+            {
+                format = $"{elf.Class} {elf.FileType}";
+            }
+        }
+
         IReadOnlyList<PeApiIndicator> apiIndicators = pe is null
             ? Array.Empty<PeApiIndicator>()
             : new PeApiAnalyzer().Analyze(pe.Imports);
@@ -99,6 +115,9 @@ public sealed class FileAnalyzer
             notes.Add($"PE structural review signals: {peSecurityFindings.Count}.");
         }
 
+        if (elf is not null)
+            notes.AddRange(elf.Notes);
+
         if (sourceScan.Language is not null)
         {
             notes.Add($"Source language inferred from extension: {sourceScan.Language}.");
@@ -121,13 +140,22 @@ public sealed class FileAnalyzer
         if (format.StartsWith("Unknown", StringComparison.Ordinal))
             notes.Add("The format could not be identified from the initial byte signature.");
 
-        string? runtimeOrLanguage = pe?.RuntimeOrLanguage ?? sourceScan.Language;
+        string? runtimeOrLanguage = pe?.RuntimeOrLanguage ??
+            (elf is not null ? $"{elf.Class} · {elf.Endianness} · {elf.OsAbi}" : sourceScan.Language);
         if (runtimeOrLanguage is null && format.StartsWith("Text", StringComparison.Ordinal))
             runtimeOrLanguage = GuessContainerLanguage(extension);
 
+        string? entryPointDisplay = pe is not null
+            ? $"0x{pe.EntryPointRva:X8}"
+            : elf?.EntryPoint;
+
         return new AnalysisResult(
             Path.GetFileName(fullPath), fullPath, size, lastWriteUtc, sha256, format, confidence,
-            pe?.Architecture, runtimeOrLanguage, pe?.Subsystem, pe?.IsManaged, pe?.EntryPointRva,
+            pe?.Architecture ?? elf?.Architecture,
+            runtimeOrLanguage,
+            pe?.Subsystem ?? elf?.FileType,
+            pe?.IsManaged,
+            pe?.EntryPointRva,
             notes,
             pe?.Sections ?? Array.Empty<PeSectionInfo>(),
             pe?.Imports ?? Array.Empty<PeImportInfo>(),
@@ -135,7 +163,9 @@ public sealed class FileAnalyzer
             apiIndicators,
             sourceScan.Findings,
             archiveEntries,
-            peSecurityFindings);
+            peSecurityFindings,
+            entryPointDisplay,
+            elf);
     }
 
     private static string DetectFormat(ReadOnlySpan<byte> header, string extension)

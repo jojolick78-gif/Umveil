@@ -11,6 +11,8 @@
 - Identificación de formatos comunes por firmas.
 - Cálculo de SHA-256 y metadatos del archivo.
 - Análisis de cabeceras PE, arquitectura, secciones, importaciones y exportaciones.
+- Inspección de solo lectura ELF32/ELF64: endianess, ABI, arquitectura, tipo de archivo, punto de entrada, secciones y segmentos.
+- Señales estructurales ELF para memoria W+X, pila ejecutable y rangos fuera del archivo.
 - Indicadores heurísticos de API de Windows.
 - Desensamblado nativo x86/x64 mediante Iced.
 - Descompilación de ensamblados .NET administrados a C# mediante ILSpy.

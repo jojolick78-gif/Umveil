@@ -17,6 +17,8 @@ Initial project foundation:
 - [x] Signature-based identification of several common file formats.
 - [x] SHA-256 hash, file size, path, and modification date.
 - [x] Initial parsing of Windows PE headers.
+- [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers.
+- [x] ELF structural signals for writable/executable memory, executable-stack requests and out-of-file ranges.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] PE import/export parsing and static API review indicators.
 - [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, embedded certificate metadata and trailing overlay data.

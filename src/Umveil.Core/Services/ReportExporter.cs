@@ -37,7 +37,7 @@ public sealed class ReportExporter
         html.AppendLine("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">");
         html.AppendLine("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
         html.AppendLine($"<title>Umveil report — {E(result.FileName)}</title>");
-        html.AppendLine("<style>body{font:14px/1.5 Segoe UI,Arial,sans-serif;background:#111416;color:#e7e9e8;margin:0;padding:32px}main{max-width:1200px;margin:0 auto}h1,h2{font-weight:600}h2{margin-top:32px;border-bottom:1px solid #343c40;padding-bottom:8px}p,small{color:#929b9d}table{border-collapse:collapse;width:100%;margin:12px 0 24px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #30373a;vertical-align:top}th{color:#b7bebb;font-weight:600;width:220px}code{font-family:Consolas,monospace;overflow-wrap:anywhere}.tag{color:#d97845;font-weight:600}</style>");
+        html.AppendLine("<style>body{font:14px/1.55 Segoe UI,Arial,sans-serif;background:#edf3fa;color:#233b54;margin:0;padding:32px}main{max-width:1200px;margin:0 auto;background:#fff;border:1px solid #b9cde0;border-radius:8px;padding:28px;box-shadow:0 4px 18px rgba(45,88,126,.10)}h1,h2{font-weight:600}h2{margin-top:32px;border-bottom:1px solid #c7d9eb;padding-bottom:8px}p,small{color:#5b7188}table{border-collapse:collapse;width:100%;margin:12px 0 24px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #dce7f1;vertical-align:top}th{color:#3e6183;font-weight:600;width:220px}code{font-family:Consolas,monospace;overflow-wrap:anywhere}.tag{color:#246fa9;font-weight:700;letter-spacing:.08em}</style>");
         html.AppendLine("</head><body><main>");
         html.AppendLine("<p class=\"tag\">UMVEIL / STATIC INSPECTION REPORT</p>");
         html.AppendLine($"<h1>{E(result.FileName)}</h1>");
@@ -50,7 +50,7 @@ public sealed class ReportExporter
         html.Append(Row("Architecture", result.Architecture));
         html.Append(Row("Runtime / language", result.RuntimeOrLanguage));
         html.Append(Row("Subsystem", result.Subsystem));
-        html.Append(Row("Entry point RVA", result.EntryPointRva is uint rva ? $"0x{rva:X8}" : null));
+        html.Append(Row("Entry point", result.EntryPointDisplay ?? (result.EntryPointRva is uint rva ? $"0x{rva:X8}" : null)));
         html.Append(Row("Last modified UTC", result.LastWriteTimeUtc.ToString("O")));
         html.Append(Row("SHA-256", result.Sha256));
         html.AppendLine("</table>");
@@ -69,6 +69,36 @@ public sealed class ReportExporter
         foreach (PeSecurityFinding item in result.PeSecurityFindings)
             html.AppendLine($"<tr><td>{E(item.RuleId)}</td><td>{E(item.Severity)}</td><td><strong>{E(item.Title)}</strong><br>{E(item.Description)}<br><small>{E(item.Recommendation)}</small></td><td><code>{E(item.Evidence)}</code></td><td>{E(item.Confidence)}</td></tr>");
         html.AppendLine("</tbody></table>");
+
+        if (result.Elf is { } elf)
+        {
+            html.AppendLine("<h2>ELF metadata</h2><table>");
+            html.Append(Row("Class", elf.Class));
+            html.Append(Row("Endianness", elf.Endianness));
+            html.Append(Row("OS ABI", elf.OsAbi));
+            html.Append(Row("File type", elf.FileType));
+            html.Append(Row("Architecture", elf.Architecture));
+            html.Append(Row("Entry point", elf.EntryPoint));
+            html.Append(Row("ELF flags", $"0x{elf.Flags:X8}"));
+            html.Append(Row("Declared section count", elf.DeclaredSectionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            html.Append(Row("Declared program-header count", elf.DeclaredProgramHeaderCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            html.AppendLine("</table>");
+
+            html.AppendLine("<h2>ELF sections</h2><table><thead><tr><th>Name</th><th>Type</th><th>Address</th><th>File offset</th><th>Size</th><th>Flags</th></tr></thead><tbody>");
+            foreach (ElfSectionInfo item in elf.Sections)
+                html.AppendLine($"<tr><td>{E(item.Name)}</td><td>{E(item.Type)}</td><td><code>{E(item.Address)}</code></td><td><code>{E(item.Offset)}</code></td><td><code>{E(item.Size)}</code></td><td>{E(item.Flags)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>ELF program headers</h2><table><thead><tr><th>Type</th><th>File offset</th><th>Virtual address</th><th>File size</th><th>Memory size</th><th>Permissions</th></tr></thead><tbody>");
+            foreach (ElfProgramHeaderInfo item in elf.ProgramHeaders)
+                html.AppendLine($"<tr><td>{E(item.Type)}</td><td><code>{E(item.Offset)}</code></td><td><code>{E(item.VirtualAddress)}</code></td><td><code>{E(item.FileSize)}</code></td><td><code>{E(item.MemorySize)}</code></td><td>{E(item.Permissions)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+
+            html.AppendLine("<h2>ELF structural review</h2><table><thead><tr><th>Rule</th><th>Severity</th><th>Finding</th><th>Evidence</th><th>Confidence</th></tr></thead><tbody>");
+            foreach (ElfSecurityFinding item in elf.SecurityFindings)
+                html.AppendLine($"<tr><td>{E(item.RuleId)}</td><td>{E(item.Severity)}</td><td><strong>{E(item.Title)}</strong><br>{E(item.Description)}<br><small>{E(item.Recommendation)}</small></td><td><code>{E(item.Evidence)}</code></td><td>{E(item.Confidence)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+        }
 
         html.AppendLine("<h2>PE imports</h2><table><thead><tr><th>Library</th><th>Function</th><th>Resolution</th><th>IAT RVA</th></tr></thead><tbody>");
         foreach (PeImportInfo item in result.Imports)

@@ -17,6 +17,8 @@ Fondamenta iniziali del progetto:
 - [x] Riconoscimento di diversi formati comuni tramite firme.
 - [x] Hash SHA-256, dimensione, percorso e data di modifica.
 - [x] Analisi iniziale delle intestazioni Windows PE.
+- [x] Ispezione ELF32/ELF64 in sola lettura: endianess, ABI, architettura, tipo di file, punto di ingresso, sezioni e segmenti.
+- [x] Segnali strutturali ELF per memoria W+X, stack eseguibile e intervalli oltre la fine del file.
 - [x] Rilevamento di architettura, sottosistema, punto di ingresso e sezioni PE.
 - [x] Rilevamento dell'intestazione CLR come indicatore di un assembly .NET.
 - [x] Decompilazione degli assembly .NET gestiti in C# tramite il motore ILSpy.

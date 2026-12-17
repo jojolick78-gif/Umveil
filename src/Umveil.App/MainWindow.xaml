@@ -554,6 +554,37 @@
                                         </DataGrid>
                                     </StackPanel>
                                 </Border>
+                                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource ElfTitle}" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="{DynamicResource ElfDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                        <TextBlock x:Name="ElfStatusText" Text="{DynamicResource ElfEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
+                                        <TextBlock Text="{DynamicResource ElfSectionsTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="ElfSectionsGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="220" Margin="0,0,0,14"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColElfSection}" Binding="{Binding Name}" Width="*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfType}" Binding="{Binding Type}" Width="110" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfAddress}" Binding="{Binding Address}" Width="145" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfOffset}" Binding="{Binding Offset}" Width="145" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfSize}" Binding="{Binding Size}" Width="125" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfFlags}" Binding="{Binding Flags}" Width="90" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Text="{DynamicResource ElfProgramHeadersTitle}" Style="{StaticResource CardTitle}" />
+                                        <DataGrid x:Name="ElfProgramHeadersGrid" AutoGenerateColumns="False" MinHeight="70" MaxHeight="220"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColElfSegment}" Binding="{Binding Type}" Width="110" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfOffset}" Binding="{Binding Offset}" Width="145" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfAddress}" Binding="{Binding VirtualAddress}" Width="145" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfFileSize}" Binding="{Binding FileSize}" Width="125" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfMemorySize}" Binding="{Binding MemorySize}" Width="125" ElementStyle="{StaticResource MonoNumericCell}" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfPermissions}" Binding="{Binding Permissions}" Width="90" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </StackPanel>
+                                </Border>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -614,6 +645,23 @@
                                                 <DataGridTextColumn Header="{DynamicResource ColPeFinding}" Binding="{Binding Title}" Width="2*" />
                                                 <DataGridTextColumn Header="{DynamicResource ColPeEvidence}" Binding="{Binding Evidence}" Width="2*" />
                                                 <DataGridTextColumn Header="{DynamicResource ColPeConfidence}" Binding="{Binding Confidence}" Width="90" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource ElfSecurityTitle}" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="{DynamicResource ElfSecurityDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                        <TextBlock x:Name="ElfSecurityStatusText" Text="{DynamicResource ElfSecurityEmpty}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,10" />
+                                        <DataGrid x:Name="ElfSecurityFindingsGrid" AutoGenerateColumns="False" MinHeight="80" MaxHeight="360"
+                                                  ColumnHeaderHeight="32" ColumnHeaderStyle="{StaticResource GridHeader}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{DynamicResource ColElfRule}" Binding="{Binding RuleId}" Width="105" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfSeverity}" Binding="{Binding Severity}" Width="85" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfFinding}" Binding="{Binding Title}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfEvidence}" Binding="{Binding Evidence}" Width="2*" />
+                                                <DataGridTextColumn Header="{DynamicResource ColElfConfidence}" Binding="{Binding Confidence}" Width="90" />
                                             </DataGrid.Columns>
                                         </DataGrid>
                                     </StackPanel>

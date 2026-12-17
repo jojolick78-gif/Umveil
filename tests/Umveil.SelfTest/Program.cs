@@ -134,6 +134,53 @@ internal static class Program
             Require(malformedResult.Imports.Count == 0 && malformedResult.Exports.Count == 0,
                 "Malformed PE must not return fabricated import/export entries.");
 
+            string elf64Path = Path.Combine(tempDirectory, "sample-elf64");
+            await File.WriteAllBytesAsync(elf64Path, BuildElf64Sample());
+            var elf64Result = await analyzer.AnalyzeAsync(elf64Path);
+            var elf64 = elf64Result.Elf ??
+                throw new InvalidOperationException("A valid ELF64 executable was not inspected.");
+            Require(elf64Result.DetectedFormat.StartsWith("ELF64 Executable", StringComparison.Ordinal),
+                "A valid ELF64 executable was not identified.");
+            Require(elf64Result.Architecture == "x64 (64-bit)" &&
+                    elf64Result.RuntimeOrLanguage?.Contains("ELF64", StringComparison.Ordinal) == true,
+                "ELF64 architecture or ABI metadata was not reported.");
+            Require(elf64Result.EntryPointDisplay == "0x0000000000400040",
+                "ELF64 entry point was not formatted as a 64-bit address.");
+            Require(elf64.Sections.Any(section => section.Name == ".text") &&
+                    elf64.Sections.Any(section => section.Name == ".shstrtab"),
+                "ELF section names were not resolved from the section-name string table.");
+            Require(elf64.ProgramHeaders.Count == 2 &&
+                    elf64.ProgramHeaders.Any(header => header.Type == "LOAD") &&
+                    elf64.ProgramHeaders.Any(header => header.Type == "GNU_STACK"),
+                "ELF program headers were not decoded.");
+            Require(elf64.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-001") &&
+                    elf64.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-005"),
+                "Writable/executable load segment or executable stack was not flagged.");
+
+            string elf32Path = Path.Combine(tempDirectory, "sample-elf32-big-endian");
+            await File.WriteAllBytesAsync(elf32Path, BuildElf32BigEndianSample());
+            var elf32Result = await analyzer.AnalyzeAsync(elf32Path);
+            var elf32 = elf32Result.Elf ??
+                throw new InvalidOperationException("A valid ELF32 file was not inspected.");
+            Require(elf32.Class == "ELF32" &&
+                    elf32.Endianness == "Big-endian" &&
+                    elf32Result.Architecture == "ARM (32-bit)",
+                "ELF32 big-endian header or ARM machine type was not decoded.");
+            Require(elf32Result.EntryPointDisplay == "0x00001000",
+                "ELF32 entry point was not formatted as a 32-bit address.");
+
+            string malformedElfPath = Path.Combine(tempDirectory, "malformed-elf");
+            byte[] malformedElf = BuildElf64Sample();
+            WriteUInt64(malformedElf, 32, 0xFFFFFFF0);
+            await File.WriteAllBytesAsync(malformedElfPath, malformedElf);
+            var malformedElfResult = await analyzer.AnalyzeAsync(malformedElfPath);
+            Require(malformedElfResult.Elf?.SecurityFindings.Any(finding => finding.RuleId == "UMV-ELF-002") == true,
+                "An ELF program-header table outside the file was not flagged.");
+
+            Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
+            Console.WriteLine("PASS: ELF writable/executable memory and executable-stack review.");
+            Console.WriteLine("PASS: Malformed ELF program-header offsets are rejected.");
+
             Console.WriteLine("PASS: PE32/PE32+ headers, sections, imports and exports.");
             Console.WriteLine("PASS: Static API indicators, decorated names and ordinal filtering.");
             Console.WriteLine("PASS: Invalid import RVAs and malformed PE offsets are rejected.");
@@ -192,6 +239,12 @@ internal static class Program
                     peHtmlReport.Contains("<h2>PE imports</h2>", StringComparison.Ordinal) &&
                     peHtmlReport.Contains("<h2>PE exports</h2>", StringComparison.Ordinal),
                 "HTML report did not include PE sections, structural review, imports and exports.");
+            string elfHtmlReport = reportExporter.CreateHtml(elf64Result);
+            Require(elfHtmlReport.Contains("<h2>ELF metadata</h2>", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("<h2>ELF sections</h2>", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("<h2>ELF program headers</h2>", StringComparison.Ordinal) &&
+                    elfHtmlReport.Contains("<h2>ELF structural review</h2>", StringComparison.Ordinal),
+                "HTML report did not include ELF metadata and structural review.");
 
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
             Console.WriteLine("PASS: ZIP/JAR/APK central-directory listing and unsafe path detection.");
@@ -209,6 +262,100 @@ internal static class Program
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private static byte[] BuildElf64Sample()
+    {
+        byte[] bytes = new byte[0x300];
+        bytes[0] = 0x7F;
+        bytes[1] = (byte)'E';
+        bytes[2] = (byte)'L';
+        bytes[3] = (byte)'F';
+        bytes[4] = 2; // ELF64
+        bytes[5] = 1; // Little-endian
+        bytes[6] = 1; // Current ELF version
+        bytes[7] = 3; // Linux OS ABI
+
+        WriteUInt16(bytes, 16, 2); // ET_EXEC
+        WriteUInt16(bytes, 18, 62); // x86-64
+        WriteUInt32(bytes, 20, 1);
+        WriteUInt64(bytes, 24, 0x0000000000400040);
+        WriteUInt64(bytes, 32, 64);
+        WriteUInt64(bytes, 40, 0x180);
+        WriteUInt32(bytes, 48, 0);
+        WriteUInt16(bytes, 52, 64);
+        WriteUInt16(bytes, 54, 56);
+        WriteUInt16(bytes, 56, 2);
+        WriteUInt16(bytes, 58, 64);
+        WriteUInt16(bytes, 60, 3);
+        WriteUInt16(bytes, 62, 2);
+
+        // PT_LOAD: R|W|X, with the entry point inside its executable virtual range.
+        WriteUInt32(bytes, 64, 1);
+        WriteUInt32(bytes, 68, 7);
+        WriteUInt64(bytes, 72, 0x100);
+        WriteUInt64(bytes, 80, 0x400000);
+        WriteUInt64(bytes, 88, 0x400000);
+        WriteUInt64(bytes, 96, 0x80);
+        WriteUInt64(bytes, 104, 0x100);
+        WriteUInt64(bytes, 112, 0x1000);
+
+        // PT_GNU_STACK explicitly requests execute permission.
+        WriteUInt32(bytes, 120, 0x6474E551);
+        WriteUInt32(bytes, 124, 7);
+        WriteUInt64(bytes, 128, 0);
+        WriteUInt64(bytes, 136, 0);
+        WriteUInt64(bytes, 144, 0);
+        WriteUInt64(bytes, 152, 0);
+        WriteUInt64(bytes, 160, 0);
+        WriteUInt64(bytes, 168, 16);
+
+        // Section-name string table.
+        WriteAscii(bytes, 0x160, "\0.text\0.shstrtab\0");
+
+        // Section 1: executable .text.
+        WriteUInt32(bytes, 0x1C0, 1);
+        WriteUInt32(bytes, 0x1C4, 1);
+        WriteUInt64(bytes, 0x1C8, 0x6); // SHF_ALLOC | SHF_EXECINSTR
+        WriteUInt64(bytes, 0x1D0, 0x400040);
+        WriteUInt64(bytes, 0x1D8, 0x140);
+        WriteUInt64(bytes, 0x1E0, 0x10);
+        WriteUInt64(bytes, 0x1F0, 16);
+
+        // Section 2: .shstrtab.
+        WriteUInt32(bytes, 0x200, 7);
+        WriteUInt32(bytes, 0x204, 3); // SHT_STRTAB
+        WriteUInt64(bytes, 0x218, 0x160);
+        WriteUInt64(bytes, 0x220, 17);
+        WriteUInt64(bytes, 0x230, 1);
+        return bytes;
+    }
+
+    private static byte[] BuildElf32BigEndianSample()
+    {
+        byte[] bytes = new byte[52];
+        bytes[0] = 0x7F;
+        bytes[1] = (byte)'E';
+        bytes[2] = (byte)'L';
+        bytes[3] = (byte)'F';
+        bytes[4] = 1; // ELF32
+        bytes[5] = 2; // Big-endian
+        bytes[6] = 1;
+
+        WriteUInt16BigEndian(bytes, 16, 3); // ET_DYN
+        WriteUInt16BigEndian(bytes, 18, 40); // ARM
+        WriteUInt32BigEndian(bytes, 20, 1);
+        WriteUInt32BigEndian(bytes, 24, 0x1000);
+        WriteUInt32BigEndian(bytes, 28, 0);
+        WriteUInt32BigEndian(bytes, 32, 0);
+        WriteUInt32BigEndian(bytes, 36, 0);
+        WriteUInt16BigEndian(bytes, 40, 52);
+        WriteUInt16BigEndian(bytes, 42, 32);
+        WriteUInt16BigEndian(bytes, 44, 0);
+        WriteUInt16BigEndian(bytes, 46, 40);
+        WriteUInt16BigEndian(bytes, 48, 0);
+        WriteUInt16BigEndian(bytes, 50, 0);
+        return bytes;
     }
 
     private static byte[] BuildNativePeSample()
@@ -360,6 +507,12 @@ internal static class Program
         if (!condition)
             throw new InvalidOperationException(message);
     }
+
+    private static void WriteUInt16BigEndian(byte[] target, int offset, ushort value) =>
+        BinaryPrimitives.WriteUInt16BigEndian(target.AsSpan(offset, 2), value);
+
+    private static void WriteUInt32BigEndian(byte[] target, int offset, uint value) =>
+        BinaryPrimitives.WriteUInt32BigEndian(target.AsSpan(offset, 4), value);
 
     private static void WriteUInt16(byte[] target, int offset, ushort value) =>
         BinaryPrimitives.WriteUInt16LittleEndian(target.AsSpan(offset, 2), value);

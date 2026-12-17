@@ -56,6 +56,9 @@ public partial class MainWindow : Window
         ExportsGrid.ItemsSource = Array.Empty<PeExportInfo>();
         ApiIndicatorsGrid.ItemsSource = Array.Empty<PeApiIndicator>();
         PeSecurityFindingsGrid.ItemsSource = Array.Empty<PeSecurityFinding>();
+        ElfSectionsGrid.ItemsSource = Array.Empty<ElfSectionInfo>();
+        ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
+        ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
         ExportJsonReportButton.IsEnabled = false;
@@ -113,6 +116,12 @@ public partial class MainWindow : Window
         PeSecurityStatusText.Text = _currentAnalysisResult is null
             ? T("PeSecurityEmpty")
             : string.Format(T("PeSecurityCount"), _currentAnalysisResult.PeSecurityFindings.Count);
+        ElfStatusText.Text = _currentAnalysisResult?.Elf is { } elf
+            ? string.Format(T("ElfSummary"), elf.Sections.Count, elf.ProgramHeaders.Count)
+            : T("ElfEmpty");
+        ElfSecurityStatusText.Text = _currentAnalysisResult?.Elf is { } elfSecurity
+            ? string.Format(T("ElfSecurityCount"), elfSecurity.SecurityFindings.Count)
+            : T("ElfSecurityEmpty");
         SourceAnalysisStatusText.Text = _currentAnalysisResult is null
             ? T("SourceReviewEmpty")
             : string.Format(T("SourceFindingCount"), _currentAnalysisResult.SourceFindings.Count);
@@ -134,6 +143,9 @@ public partial class MainWindow : Window
         SetGridHeaders(ExportsGrid, "ColSymbol", "ColOrdinal", "ColRva", "ColForwarder");
         SetGridHeaders(ApiIndicatorsGrid, "ColSignal", "ColCategory", "ColFunction", "ColLibrary", "ColInterpretation");
         SetGridHeaders(PeSecurityFindingsGrid, "ColPeRule", "ColPeSeverity", "ColPeFinding", "ColPeEvidence", "ColPeConfidence");
+        SetGridHeaders(ElfSectionsGrid, "ColElfSection", "ColElfType", "ColElfAddress", "ColElfOffset", "ColElfSize", "ColElfFlags");
+        SetGridHeaders(ElfProgramHeadersGrid, "ColElfSegment", "ColElfOffset", "ColElfAddress", "ColElfFileSize", "ColElfMemorySize", "ColElfPermissions");
+        SetGridHeaders(ElfSecurityFindingsGrid, "ColElfRule", "ColElfSeverity", "ColElfFinding", "ColElfEvidence", "ColElfConfidence");
         SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
         SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");
     }
@@ -282,6 +294,11 @@ public partial class MainWindow : Window
         ApiIndicatorsGrid.ItemsSource = Array.Empty<PeApiIndicator>();
         PeSecurityFindingsGrid.ItemsSource = Array.Empty<PeSecurityFinding>();
         PeSecurityStatusText.Text = T("PeSecurityEmpty");
+        ElfSectionsGrid.ItemsSource = Array.Empty<ElfSectionInfo>();
+        ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
+        ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
+        ElfStatusText.Text = T("ElfEmpty");
+        ElfSecurityStatusText.Text = T("ElfSecurityEmpty");
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
         ExportJsonReportButton.IsEnabled = false;
@@ -331,7 +348,8 @@ public partial class MainWindow : Window
             RuntimeText.Text = result.RuntimeOrLanguage ?? T("NotAvailable");
             SubsystemText.Text = result.Subsystem ?? "—";
             HashText.Text = result.Sha256;
-            EntryPointText.Text = result.EntryPointRva is uint rva ? $"0x{rva:X8}" : "—";
+            EntryPointText.Text = result.EntryPointDisplay ??
+                (result.EntryPointRva is uint rva ? $"0x{rva:X8}" : "—");
             ModifiedText.Text = result.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss");
             SectionsGrid.ItemsSource = result.Sections;
             ImportsGrid.ItemsSource = result.Imports;
@@ -339,6 +357,15 @@ public partial class MainWindow : Window
             ApiIndicatorsGrid.ItemsSource = result.ApiIndicators;
             PeSecurityFindingsGrid.ItemsSource = result.PeSecurityFindings;
             PeSecurityStatusText.Text = string.Format(T("PeSecurityCount"), result.PeSecurityFindings.Count);
+            ElfSectionsGrid.ItemsSource = result.Elf?.Sections ?? Array.Empty<ElfSectionInfo>();
+            ElfProgramHeadersGrid.ItemsSource = result.Elf?.ProgramHeaders ?? Array.Empty<ElfProgramHeaderInfo>();
+            ElfSecurityFindingsGrid.ItemsSource = result.Elf?.SecurityFindings ?? Array.Empty<ElfSecurityFinding>();
+            ElfStatusText.Text = result.Elf is { } elf
+                ? string.Format(T("ElfSummary"), elf.Sections.Count, elf.ProgramHeaders.Count)
+                : T("ElfEmpty");
+            ElfSecurityStatusText.Text = result.Elf is { } elfSecurity
+                ? string.Format(T("ElfSecurityCount"), elfSecurity.SecurityFindings.Count)
+                : T("ElfSecurityEmpty");
             SourceFindingsGrid.ItemsSource = result.SourceFindings;
             ArchiveEntriesGrid.ItemsSource = result.ArchiveEntries;
             SourceAnalysisStatusText.Text = string.Format(T("SourceFindingCount"), result.SourceFindings.Count);
