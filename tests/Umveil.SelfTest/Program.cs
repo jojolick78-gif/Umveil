@@ -23,6 +23,16 @@ internal static class Program
                 "Embedded printable strings were not extracted from the PE sample.");
             Require(result.BinaryStrings!.Engine is "Rust native engine" or "C# managed fallback",
                 "Binary string extraction did not report the active engine.");
+
+            string utf16Path = Path.Combine(tempDirectory, "utf16-strings.exe");
+            byte[] utf16Image = BuildNativePeSample()
+                .Concat(System.Text.Encoding.Unicode.GetBytes("UMVEIL_UTF16LE_STRING_MARKER"))
+                .ToArray();
+            await File.WriteAllBytesAsync(utf16Path, utf16Image);
+            var utf16Result = await analyzer.AnalyzeAsync(utf16Path);
+            Require(utf16Result.BinaryStrings?.Strings.Any(item =>
+                    item.Value == "UMVEIL_UTF16LE_STRING_MARKER" && item.Encoding == "UTF-16LE") == true,
+                "UTF-16LE printable strings were not extracted with the correct encoding.");
             if (File.Exists(Path.Combine(AppContext.BaseDirectory, "umveil_native.dll")))
                 Require(result.BinaryStrings.Engine == "Rust native engine",
                     "The native DLL was deployed but the Rust scanner was not used.");
@@ -46,6 +56,25 @@ internal static class Program
             Require(largeResult.BinaryStrings!.Strings.Any(item =>
                     item.Value == "UMVEIL_LARGE_FILE_SCAN_MARKER" && item.Offset == markerOffset),
                 "A printable string located beyond 64 MiB was not extracted.");
+
+            using (var cancellation = new CancellationTokenSource())
+            {
+                var progress = new InlineProgress<AnalysisProgress>(value =>
+                {
+                    if (value.Stage == "ProgressStringScan" && value.CompletedBytes > 0)
+                        cancellation.Cancel();
+                });
+                bool wasCancelled = false;
+                try
+                {
+                    await analyzer.AnalyzeAsync(largePath, cancellation.Token, progress);
+                }
+                catch (OperationCanceledException)
+                {
+                    wasCancelled = true;
+                }
+                Require(wasCancelled, "The active streaming scan did not stop after cancellation was requested.");
+            }
 
             Require(result.DetectedFormat == "Windows Portable Executable (PE)",
                 "Valid PE image was not identified.");
@@ -556,4 +585,9 @@ internal static class Program
 
     private static void WriteAscii(byte[] target, int offset, string value) =>
         System.Text.Encoding.ASCII.GetBytes(value).CopyTo(target, offset);
+
+    private sealed class InlineProgress<T>(Action<T> callback) : IProgress<T>
+    {
+        public void Report(T value) => callback(value);
+    }
 }
