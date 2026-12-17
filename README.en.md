@@ -1,6 +1,6 @@
 # Umveil
 
-🌐 [Русский](README.md) · **English** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
+🌐 **English** · [Русский](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
 **Umveil** is a Windows desktop environment for static software analysis. It inspects PE/ELF/Mach-O files, streams printable ASCII strings and ASCII-range text stored as UTF-16LE up to 50 GiB per file, and calculates Shannon entropy and byte distribution. It reports progress, supports cooperative cancellation, and never executes analyzed files.
 
