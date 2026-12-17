@@ -369,6 +369,18 @@ internal static class Program
                     symbol.Section == "1" && symbol.Value == "0x0000000000400040"),
                 "ELF dynamic symbol metadata was not decoded from PT_DYNAMIC.");
             
+            string elf32X86Path = Path.Combine(tempDirectory, "sample-elf32-x86");
+            await File.WriteAllBytesAsync(elf32X86Path, BuildElf32LittleEndianX86Sample());
+            var elf32X86Result = await analyzer.AnalyzeAsync(elf32X86Path);
+            Require(elf32X86Result.Elf is { Class: "ELF32", Architecture: "x86 (32-bit)" } &&
+                    PortableNativeDisassembler.CanDisassemble(elf32X86Result),
+                "A little-endian x86 ELF32 executable with an executable PT_LOAD entry point was not recognized for disassembly.");
+            string elf32X86Disassembly = await new PortableNativeDisassembler().DisassembleAsync(elf32X86Path, elf32X86Result);
+            Require(elf32X86Disassembly.Contains("Architecture: x32", StringComparison.Ordinal) &&
+                    elf32X86Disassembly.Contains("Entry point: 0x8048080", StringComparison.OrdinalIgnoreCase) &&
+                    elf32X86Disassembly.Contains("RET", StringComparison.OrdinalIgnoreCase),
+                "The ELF32 x86 entry-point disassembly did not include decoded instructions.");
+
             string dynamicRelocationPath = Path.Combine(tempDirectory, "sample-elf64-dynamic-relocations");
             await File.WriteAllBytesAsync(dynamicRelocationPath, BuildElf64SectionlessDynamicRelocationSample());
             var dynamicRelocationResult = await analyzer.AnalyzeAsync(dynamicRelocationPath);
@@ -1617,6 +1629,51 @@ internal static class Program
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private static byte[] BuildElf32LittleEndianX86Sample()
+    {
+        byte[] bytes = new byte[0x200];
+        bytes[0] = 0x7F;
+        bytes[1] = (byte)'E';
+        bytes[2] = (byte)'L';
+        bytes[3] = (byte)'F';
+        bytes[4] = 1; // ELF32
+        bytes[5] = 1; // Little-endian
+        bytes[6] = 1; // Current ELF version
+
+        WriteUInt16(bytes, 16, 2); // ET_EXEC
+        WriteUInt16(bytes, 18, 3); // EM_386
+        WriteUInt32(bytes, 20, 1);
+        WriteUInt32(bytes, 24, 0x08048080);
+        WriteUInt32(bytes, 28, 52);
+        WriteUInt32(bytes, 32, 0);
+        WriteUInt32(bytes, 36, 0);
+        WriteUInt16(bytes, 40, 52);
+        WriteUInt16(bytes, 42, 32);
+        WriteUInt16(bytes, 44, 1);
+        WriteUInt16(bytes, 46, 40);
+        WriteUInt16(bytes, 48, 0);
+        WriteUInt16(bytes, 50, 0);
+
+        // One executable PT_LOAD maps RVA 0x08048000 to file offset 0x100.
+        WriteUInt32(bytes, 52, 1); // PT_LOAD
+        WriteUInt32(bytes, 56, 0x100);
+        WriteUInt32(bytes, 60, 0x08048000);
+        WriteUInt32(bytes, 64, 0x08048000);
+        WriteUInt32(bytes, 68, 0x100);
+        WriteUInt32(bytes, 72, 0x100);
+        WriteUInt32(bytes, 76, 5); // PF_R | PF_X
+        WriteUInt32(bytes, 80, 0x1000);
+
+        // Small x86 entry-point instruction sequence: mov eax, 42; ret.
+        bytes[0x180] = 0xB8;
+        bytes[0x181] = 0x2A;
+        bytes[0x182] = 0x00;
+        bytes[0x183] = 0x00;
+        bytes[0x184] = 0x00;
+        bytes[0x185] = 0xC3;
+        return bytes;
     }
 
     private static byte[] BuildElf64Sample()
