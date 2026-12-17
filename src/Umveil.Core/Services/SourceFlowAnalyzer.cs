@@ -90,9 +90,11 @@ internal static class SourceFlowAnalyzer
             if (originalLine.Length > MaximumLineLength)
                 continue;
 
-            string code = MaskCommentsAndStrings(
-                originalLine, ref inBlockComment, ref activeQuote, ref activeTripleQuote, ref escaped);
-            string trimmed = code.Trim();
+            try
+            {
+                string code = MaskCommentsAndStrings(
+                    originalLine, ref inBlockComment, ref activeQuote, ref activeTripleQuote, ref escaped);
+                string trimmed = code.Trim();
 
             if (extension.Equals(".py", StringComparison.OrdinalIgnoreCase))
             {
@@ -167,6 +169,13 @@ internal static class SourceFlowAnalyzer
             {
                 taintedVariables.Clear();
                 activeMethodDepth = null;
+            }
+
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A pathological line is skipped; it must not abort the complete source scan.
+                continue;
             }
 
             if (findings.Count >= MaximumFindings)
