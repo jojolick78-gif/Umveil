@@ -194,11 +194,23 @@ public sealed class SourceCodeAnalyzer
             }
         }
 
+        if (findings.Count < MaximumFindings)
+        {
+            IReadOnlyList<SourceFinding> flowFindings =
+                SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
+            foreach (SourceFinding finding in flowFindings)
+            {
+                if (findings.Count >= MaximumFindings)
+                    break;
+                findings.Add(finding);
+            }
+        }
+
         string note = lineLimitReached
             ? $"Line limit reached ({MaximumSourceLines}); remaining source lines were not inspected."
             : findings.Count == MaximumFindings
                 ? $"Finding limit reached ({MaximumFindings}); additional matches were omitted."
-                : "Heuristic scan completed. Findings require manual review and are not confirmed vulnerabilities.";
+                : "Heuristic and bounded local data-flow scan completed. Findings require manual review and are not confirmed vulnerabilities.";
 
         return new SourceScanResult(DescribeLanguage(extension), findings, note);
     }
