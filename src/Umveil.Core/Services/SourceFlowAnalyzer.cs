@@ -46,7 +46,7 @@ internal static class SourceFlowAnalyzer
         @"^\s*(?:(?:const|let|var|final|val|string|String|int|long|double|float|char|bool|boolean|byte|short|object|dynamic|auto)\s+)*" +
         @"(?<name>[A-Za-z_$][A-Za-z0-9_$]*)\s*(?<operator>\+=|:=|=)\s*(?<rhs>.+?)\s*;?\s*$");
 
-    private static readonly Regex IdentifierPattern = CreateRegex(@"\b[A-Za-z_$][A-Za-z0-9_$]*\b");
+    private static readonly Regex IdentifierPattern = CreateRegex(@"(?<![A-Za-z0-9_])\$?[A-Za-z_]\w*");
     private static readonly Regex PythonFunctionPattern = CreateRegex(@"^\s*(?:async\s+)?def\s+[A-Za-z_]\w*\s*\(");
     private static readonly HashSet<string> ControlKeywords = new(StringComparer.Ordinal)
     {
