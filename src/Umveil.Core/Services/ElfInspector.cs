@@ -28,6 +28,14 @@ internal static class ElfInspector
     private const ulong DtSymTab = 6;
     private const ulong DtStrSz = 10;
     private const ulong DtSymEnt = 11;
+    private const ulong DtRel = 17;
+    private const ulong DtRelSz = 18;
+    private const ulong DtRelEnt = 19;
+    private const ulong DtPltRel = 20;
+    private const ulong DtJmpRel = 23;
+    private const ulong DtRela = 7;
+    private const ulong DtRelaSz = 8;
+    private const ulong DtRelaEnt = 9;
     private const ulong DtGnuHash = 0x6FFFFEF5;
     private const uint PfExecute = 1;
     private const uint PfWrite = 2;
@@ -52,7 +60,10 @@ internal static class ElfInspector
         IReadOnlyList<ulong> NeededOffsets,
         ulong StringTableAddress, ulong StringTableSize,
         ulong SymbolTableAddress, ulong SymbolEntrySize,
-        ulong SysvHashAddress, ulong GnuHashAddress);
+        ulong SysvHashAddress, ulong GnuHashAddress,
+        ulong RelAddress, ulong RelSize, ulong RelEntrySize,
+        ulong RelaAddress, ulong RelaSize, ulong RelaEntrySize,
+        ulong JumpRelAddress, ulong JumpRelSize, ulong PltRelType);
 
     public static ElfMetadata? TryInspect(Stream stream, long fileLength)
     {
@@ -389,6 +400,19 @@ internal static class ElfInspector
             stream, fileLength, is64Bit, bigEndian, machine,
             rawSections, sectionTableComplete, sectionHeaderOffset,
             sectionHeaderEntrySize, sectionHeaderCount, sectionNames, notes);
+        List<ElfRelocationInfo> dynamicRelocations = ReadDynamicRelocations(
+            stream, fileLength, is64Bit, bigEndian, machine,
+            rawProgramHeaders, dynamicInfo, dynamicStrings, notes);
+        foreach (ElfRelocationInfo relocation in dynamicRelocations)
+        {
+            if (!relocations.Any(existing =>
+                existing.Format == relocation.Format &&
+                existing.Offset == relocation.Offset &&
+                existing.Type == relocation.Type &&
+                existing.Symbol == relocation.Symbol))
+                relocations.Add(relocation);
+            if (relocations.Count >= MaximumRelocations) break;
+        }
         if (relocations.Count > 0)
             notes.Add($"ELF relocation entries parsed: {relocations.Count}.");
 
@@ -571,6 +595,9 @@ internal static class ElfInspector
         ulong stringTableAddress = 0, stringTableSize = 0;
         ulong symbolTableAddress = 0, symbolEntrySize = 0;
         ulong sysvHashAddress = 0, gnuHashAddress = 0;
+        ulong relAddress = 0, relSize = 0, relEntrySize = 0;
+        ulong relaAddress = 0, relaSize = 0, relaEntrySize = 0;
+        ulong jumpRelAddress = 0, jumpRelSize = 0, pltRelType = 0;
         bool foundDynamicSegment = false;
         int entrySize = is64Bit ? 16 : 8;
 
@@ -609,6 +636,14 @@ internal static class ElfInspector
                     case DtSymTab: symbolTableAddress = value; break;
                     case DtStrSz: stringTableSize = value; break;
                     case DtSymEnt: symbolEntrySize = value; break;
+                    case DtRel: relAddress = value; break;
+                    case DtRelSz: relSize = value; break;
+                    case DtRelEnt: relEntrySize = value; break;
+                    case DtRela: relaAddress = value; break;
+                    case DtRelaSz: relaSize = value; break;
+                    case DtRelaEnt: relaEntrySize = value; break;
+                    case DtJmpRel: jumpRelAddress = value; break;
+                    case DtPltRel: pltRelType = value; break;
                     case DtGnuHash: gnuHashAddress = value; break;
                 }
             }
@@ -623,7 +658,9 @@ internal static class ElfInspector
             notes.Add("ELF PT_DYNAMIC was not present; shared-library dependencies and dynamic symbols may be unavailable.");
 
         return new DynamicTableInfo(needed, stringTableAddress, stringTableSize,
-            symbolTableAddress, symbolEntrySize, sysvHashAddress, gnuHashAddress);
+            symbolTableAddress, symbolEntrySize, sysvHashAddress, gnuHashAddress,
+            relAddress, relSize, relEntrySize, relaAddress, relaSize, relaEntrySize,
+            jumpRelAddress, jumpRelSize, pltRelType);
     }
 
     private static byte[]? TryReadDynamicStringTable(
@@ -914,6 +951,114 @@ internal static class ElfInspector
         }
 
         return relocations;
+    }
+
+    private static List<ElfRelocationInfo> ReadDynamicRelocations(
+        Stream stream, long fileLength, bool is64Bit, bool bigEndian, ushort machine,
+        IReadOnlyList<RawProgramHeader> programHeaders, DynamicTableInfo dynamicInfo,
+        byte[]? dynamicStrings, List<string> notes)
+    {
+        var result = new List<ElfRelocationInfo>();
+
+        void ReadTable(ulong address, ulong size, ulong declaredEntrySize, bool isRela, string tableName)
+        {
+            if (address == 0 || size == 0) return;
+            ulong minimumEntrySize = (ulong)(is64Bit ? (isRela ? 24 : 16) : (isRela ? 12 : 8));
+            ulong entrySize = declaredEntrySize == 0 ? minimumEntrySize : declaredEntrySize;
+            if (entrySize < minimumEntrySize || entrySize > MaximumEntrySize || size % entrySize != 0)
+            {
+                notes.Add($"ELF dynamic relocation table {tableName} has an invalid entry width or size.");
+                return;
+            }
+            if (!TryMapVirtualRange(address, size, programHeaders, (ulong)fileLength, out ulong fileOffset))
+            {
+                notes.Add($"ELF dynamic relocation table {tableName} cannot be mapped to file-backed PT_LOAD bytes.");
+                return;
+            }
+
+            ulong declaredCount = size / entrySize;
+            int available = MaximumRelocations - result.Count;
+            if (available <= 0) return;
+            int count = (int)Math.Min(declaredCount, (ulong)available);
+            if ((ulong)count < declaredCount)
+                notes.Add($"ELF dynamic relocation table {tableName} display capped at {count} of {declaredCount} entries.");
+
+            for (int index = 0; index < count; index++)
+            {
+                ulong currentOffset = fileOffset + (ulong)index * entrySize;
+                if (!TryReadAt(stream, currentOffset, (int)minimumEntrySize, out byte[] entry))
+                {
+                    notes.Add($"ELF dynamic relocation table {tableName} could not be read completely.");
+                    break;
+                }
+
+                ulong relocationOffset;
+                ulong symbolIndex;
+                uint relocationType;
+                string addend;
+                if (is64Bit)
+                {
+                    relocationOffset = U64(entry, 0, bigEndian);
+                    ulong info = U64(entry, 8, bigEndian);
+                    symbolIndex = info >> 32;
+                    relocationType = (uint)info;
+                    addend = isRela
+                        ? unchecked((long)U64(entry, 16, bigEndian)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : "In-place";
+                }
+                else
+                {
+                    relocationOffset = U32(entry, 0, bigEndian);
+                    uint info = U32(entry, 4, bigEndian);
+                    symbolIndex = info >> 8;
+                    relocationType = info & 0xFF;
+                    addend = isRela
+                        ? unchecked((int)U32(entry, 8, bigEndian)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : "In-place";
+                }
+
+                string symbolName = "—";
+                if (symbolIndex != 0)
+                {
+                    ulong symbolSize = (ulong)(is64Bit ? 24 : 16);
+                    if (dynamicStrings is null || dynamicInfo.SymbolTableAddress == 0 ||
+                        dynamicInfo.SymbolEntrySize < symbolSize ||
+                        dynamicInfo.SymbolEntrySize > MaximumEntrySize ||
+                        symbolIndex > (ulong.MaxValue - dynamicInfo.SymbolTableAddress) / dynamicInfo.SymbolEntrySize ||
+                        !TryMapVirtualRange(dynamicInfo.SymbolTableAddress + symbolIndex * dynamicInfo.SymbolEntrySize,
+                            symbolSize, programHeaders, (ulong)fileLength, out ulong symbolFileOffset) ||
+                        !TryReadAt(stream, symbolFileOffset, (int)symbolSize, out byte[] symbolEntry))
+                    {
+                        symbolName = $"<unresolved symbol #{symbolIndex}>";
+                    }
+                    else
+                    {
+                        uint nameOffset = U32(symbolEntry, 0, bigEndian);
+                        symbolName = ReadDynamicString(dynamicStrings, nameOffset);
+                        if (string.IsNullOrEmpty(symbolName))
+                            symbolName = $"<anonymous symbol #{symbolIndex}>";
+                    }
+                }
+
+                result.Add(new ElfRelocationInfo(
+                    tableName, "—", isRela ? "RELA" : "REL",
+                    FormatAddress(relocationOffset, is64Bit),
+                    GetRelocationTypeName(machine, relocationType), symbolName, addend));
+            }
+        }
+
+        ReadTable(dynamicInfo.RelAddress, dynamicInfo.RelSize, dynamicInfo.RelEntrySize, false, "DT_REL");
+        ReadTable(dynamicInfo.RelaAddress, dynamicInfo.RelaSize, dynamicInfo.RelaEntrySize, true, "DT_RELA");
+        if (dynamicInfo.JumpRelAddress != 0 && dynamicInfo.JumpRelSize != 0)
+        {
+            if (dynamicInfo.PltRelType == DtRel)
+                ReadTable(dynamicInfo.JumpRelAddress, dynamicInfo.JumpRelSize, dynamicInfo.RelEntrySize, false, "DT_JMPREL");
+            else if (dynamicInfo.PltRelType == DtRela)
+                ReadTable(dynamicInfo.JumpRelAddress, dynamicInfo.JumpRelSize, dynamicInfo.RelaEntrySize, true, "DT_JMPREL");
+            else
+                notes.Add("ELF DT_JMPREL was present, but DT_PLTREL did not identify REL or RELA; PLT relocations were skipped.");
+        }
+        return result;
     }
 
     private static string GetRelocationTypeName(ushort machine, uint type)
