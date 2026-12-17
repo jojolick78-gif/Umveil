@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using Umveil.Core.Models;
@@ -11,6 +12,11 @@ namespace Umveil.Core.Services;
 public sealed class ArchiveInspector
 {
     private const long MaximumArchiveBytes = 128L * 1024 * 1024;
+    private const int MaximumZipCommentBytes = ushort.MaxValue;
+    private const int MaximumZip64LocatorSearchBytes = 1024 * 1024;
+    private const uint EndOfCentralDirectorySignature = 0x06054B50;
+    private const uint Zip64EndOfCentralDirectoryLocatorSignature = 0x07064B50;
+    private const uint Zip64EndOfCentralDirectorySignature = 0x06064B50;
     private const int MaximumEntries = 10_000;
     private const ulong MaximumTotalUncompressedBytes = 1024UL * 1024 * 1024;
     private const long SuspiciousEntryMinimumBytes = 1024L * 1024;
@@ -58,6 +64,19 @@ public sealed class ArchiveInspector
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!TryReadDeclaredEntryCount(file, out ulong declaredEntryCount, out string preflightNote))
+            {
+                return new ArchiveInspection("ZIP archive", budget.Entries, budget.JavaClasses,
+                    $"Archive inspection was stopped before opening the central directory: {preflightNote}");
+            }
+
+            if (declaredEntryCount > MaximumEntries)
+            {
+                return new ArchiveInspection("ZIP archive", budget.Entries, budget.JavaClasses,
+                    $"Archive inspection was stopped before opening the central directory: it declares {declaredEntryCount:N0} entries; the safety limit is {MaximumEntries:N0}.");
+            }
+
+            file.Position = 0;
             using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: false);
 
             string kind = IdentifyContainer(archive.Entries.Select(entry => entry.FullName));
@@ -169,6 +188,20 @@ public sealed class ArchiveInspector
                 if (nestedBytes is null)
                     continue;
 
+                if (!TryReadDeclaredEntryCount(nestedBytes, out ulong nestedEntryCount, out string nestedPreflightNote))
+                {
+                    budget.Notes.Add($"Nested archive candidate '{displayPath}' was not opened: {nestedPreflightNote}");
+                    continue;
+                }
+
+                int remainingEntryBudget = MaximumEntries - budget.Entries.Count;
+                if (nestedEntryCount > (ulong)remainingEntryBudget)
+                {
+                    budget.Notes.Add($"Nested archive candidate '{displayPath}' declares {nestedEntryCount:N0} entries, exceeding the remaining combined display budget of {remainingEntryBudget:N0}; it was not opened.");
+                    continue;
+                }
+
+                nestedBytes.Position = 0;
                 using var nestedArchive = new ZipArchive(nestedBytes, ZipArchiveMode.Read, leaveOpen: true);
                 string nestedKind = IdentifyContainer(nestedArchive.Entries.Select(item => item.FullName));
                 budget.NestedArchivesInspected++;
@@ -353,6 +386,226 @@ public sealed class ArchiveInspector
             memory.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Reads the end-of-central-directory metadata before ZipArchive is constructed.
+    /// ZipArchive materializes its central-directory entries during construction, so
+    /// applying an entry limit only while enumerating archive.Entries is too late.
+    /// </summary>
+    private static bool TryReadDeclaredEntryCount(
+        Stream stream, out ulong entryCount, out string note)
+    {
+        entryCount = 0;
+        note = string.Empty;
+        if (!stream.CanRead || !stream.CanSeek || stream.Length < 22)
+        {
+            note = "The stream is too short or cannot be inspected as a seekable ZIP file.";
+            return false;
+        }
+
+        long tailLength = Math.Min(stream.Length, 22L + MaximumZipCommentBytes);
+        long tailOffset = stream.Length - tailLength;
+        byte[] tail = new byte[(int)tailLength];
+        if (!TryReadExactlyAt(stream, tailOffset, tail))
+        {
+            note = "The final ZIP comment window could not be read completely.";
+            return false;
+        }
+
+        int eocdOffset = -1;
+        for (int index = tail.Length - 22; index >= 0; index--)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(index, 4)) !=
+                EndOfCentralDirectorySignature)
+            {
+                continue;
+            }
+
+            ushort commentLength = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(index + 20, 2));
+            if ((long)index + 22 + commentLength != tail.Length)
+                continue;
+
+            eocdOffset = index;
+            break;
+        }
+
+        if (eocdOffset < 0)
+        {
+            note = "A valid end-of-central-directory record was not found in the final ZIP comment window.";
+            return false;
+        }
+
+        ushort diskNumber = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(eocdOffset + 4, 2));
+        ushort centralDirectoryDisk = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(eocdOffset + 6, 2));
+        ushort entriesOnDisk = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(eocdOffset + 8, 2));
+        ushort totalEntries = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(eocdOffset + 10, 2));
+        uint centralDirectorySize = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(eocdOffset + 12, 4));
+        uint centralDirectoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(eocdOffset + 16, 4));
+
+        if (diskNumber != 0 || centralDirectoryDisk != 0)
+        {
+            note = "Multi-disk ZIP archives are not supported by the bounded inspector.";
+            return false;
+        }
+
+        bool usesZip64 = entriesOnDisk == ushort.MaxValue ||
+            totalEntries == ushort.MaxValue ||
+            centralDirectorySize == uint.MaxValue ||
+            centralDirectoryOffset == uint.MaxValue;
+
+        if (!usesZip64)
+        {
+            if (entriesOnDisk != totalEntries)
+            {
+                note = "The EOCD per-disk and total entry counts disagree.";
+                return false;
+            }
+
+            entryCount = totalEntries;
+            return true;
+        }
+
+        long eocdAbsoluteOffset = tailOffset + eocdOffset;
+        if (eocdAbsoluteOffset < 20)
+        {
+            note = "The ZIP64 end-of-central-directory locator is missing.";
+            return false;
+        }
+
+        long locatorOffset = eocdAbsoluteOffset - 20;
+        byte[] locator = new byte[20];
+        if (!TryReadExactlyAt(stream, locatorOffset, locator) ||
+            BinaryPrimitives.ReadUInt32LittleEndian(locator.AsSpan(0, 4)) !=
+                Zip64EndOfCentralDirectoryLocatorSignature)
+        {
+            note = "The ZIP64 end-of-central-directory locator is missing or malformed.";
+            return false;
+        }
+
+        uint zip64Disk = BinaryPrimitives.ReadUInt32LittleEndian(locator.AsSpan(4, 4));
+        ulong declaredZip64Offset = BinaryPrimitives.ReadUInt64LittleEndian(locator.AsSpan(8, 8));
+        uint totalDisks = BinaryPrimitives.ReadUInt32LittleEndian(locator.AsSpan(16, 4));
+        if (zip64Disk != 0 || totalDisks != 1)
+        {
+            note = "Multi-disk ZIP64 archives are not supported by the bounded inspector.";
+            return false;
+        }
+
+        if (TryReadZip64EntryCountAt(stream, declaredZip64Offset, locatorOffset, out entryCount))
+            return true;
+
+        // Self-extracting ZIP64 files can store offsets relative to the ZIP payload
+        // instead of the physical file start. The ZIP64 EOCD must still end directly
+        // before its locator, so a bounded backward search can recover its physical offset.
+        long searchLength = Math.Min(locatorOffset, MaximumZip64LocatorSearchBytes);
+        long searchOffset = locatorOffset - searchLength;
+        byte[] search = new byte[(int)searchLength];
+        if (searchLength >= 56 && TryReadExactlyAt(stream, searchOffset, search))
+        {
+            for (int index = search.Length - 56; index >= 0; index--)
+            {
+                if (BinaryPrimitives.ReadUInt32LittleEndian(search.AsSpan(index, 4)) !=
+                    Zip64EndOfCentralDirectorySignature)
+                {
+                    continue;
+                }
+
+                ulong recordSize = BinaryPrimitives.ReadUInt64LittleEndian(search.AsSpan(index + 4, 8));
+                if (recordSize < 44 || recordSize > (ulong)(search.Length - index - 12) ||
+                    (ulong)(index + 12) + recordSize != (ulong)search.Length)
+                {
+                    continue;
+                }
+
+                if (TryParseZip64EntryCount(search.AsSpan(index, (int)(12 + recordSize)), out entryCount))
+                    return true;
+            }
+        }
+
+        note = "The ZIP64 end-of-central-directory record could not be validated within the bounded search window.";
+        return false;
+    }
+
+    private static bool TryReadZip64EntryCountAt(
+        Stream stream, ulong offset, long locatorOffset, out ulong entryCount)
+    {
+        entryCount = 0;
+        if (offset > long.MaxValue || offset > (ulong)Math.Max(0, locatorOffset - 56))
+            return false;
+
+        byte[] header = new byte[56];
+        if (!TryReadExactlyAt(stream, (long)offset, header) ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(0, 4)) !=
+                Zip64EndOfCentralDirectorySignature)
+        {
+            return false;
+        }
+
+        ulong recordSize = BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(4, 8));
+        if (recordSize < 44 || recordSize > (ulong)long.MaxValue ||
+            offset + 12UL > (ulong)locatorOffset ||
+            recordSize != (ulong)locatorOffset - offset - 12UL)
+        {
+            return false;
+        }
+
+        ulong recordLength = 12UL + recordSize;
+        if (recordLength > int.MaxValue)
+            return false;
+
+        byte[] record = new byte[(int)recordLength];
+        return TryReadExactlyAt(stream, (long)offset, record) &&
+            TryParseZip64EntryCount(record, out entryCount);
+    }
+
+    private static bool TryParseZip64EntryCount(ReadOnlySpan<byte> record, out ulong entryCount)
+    {
+        entryCount = 0;
+        if (record.Length < 56 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(record[..4]) !=
+                Zip64EndOfCentralDirectorySignature)
+        {
+            return false;
+        }
+
+        ulong recordSize = BinaryPrimitives.ReadUInt64LittleEndian(record.Slice(4, 8));
+        if (recordSize < 44 || recordSize > (ulong)(record.Length - 12) ||
+            recordSize + 12 != (ulong)record.Length)
+        {
+            return false;
+        }
+
+        uint diskNumber = BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(16, 4));
+        uint centralDirectoryDisk = BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(20, 4));
+        ulong entriesOnDisk = BinaryPrimitives.ReadUInt64LittleEndian(record.Slice(24, 8));
+        ulong totalEntries = BinaryPrimitives.ReadUInt64LittleEndian(record.Slice(32, 8));
+        if (diskNumber != 0 || centralDirectoryDisk != 0 || entriesOnDisk != totalEntries)
+            return false;
+
+        entryCount = totalEntries;
+        return true;
+    }
+
+    private static bool TryReadExactlyAt(Stream stream, long offset, byte[] buffer)
+    {
+        if (offset < 0 || !stream.CanSeek || offset > stream.Length ||
+            buffer.Length > stream.Length - offset)
+        {
+            return false;
+        }
+
+        stream.Position = offset;
+        int totalRead = 0;
+        while (totalRead < buffer.Length)
+        {
+            int read = stream.Read(buffer, totalRead, buffer.Length - totalRead);
+            if (read == 0)
+                return false;
+            totalRead += read;
+        }
+
+        return true;
     }
 
     private static bool IsNestedArchiveCandidate(string path)
