@@ -1422,7 +1422,7 @@ internal static class Program
         WriteUInt32(bytes, dylibCommand + 20, 0x10000);
         WriteAscii(bytes, dylibCommand + 24, "/usr/lib/libSystem.B.dylib");
 
-        const symbolCommand = dylibCommand + 56;
+        const int symbolCommand = dylibCommand + 56;
         WriteUInt32(bytes, symbolCommand, 0x2); // LC_SYMTAB
         WriteUInt32(bytes, symbolCommand + 4, 24);
         WriteUInt32(bytes, symbolCommand + 8, 0x240); // symoff
@@ -1471,7 +1471,7 @@ internal static class Program
         WriteUInt32BigEndian(bytes, section + 44, 2);
         WriteUInt32BigEndian(bytes, section + 56, 0);
 
-        const symbolCommand = segment + 124;
+        const int symbolCommand = segment + 124;
         WriteUInt32BigEndian(bytes, symbolCommand, 0x2); // LC_SYMTAB
         WriteUInt32BigEndian(bytes, symbolCommand + 4, 24);
         WriteUInt32BigEndian(bytes, symbolCommand + 8, 0x140); // symoff
