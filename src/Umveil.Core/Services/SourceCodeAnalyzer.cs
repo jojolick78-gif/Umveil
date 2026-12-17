@@ -199,6 +199,9 @@ public sealed class SourceCodeAnalyzer
             IReadOnlyList<SourceFinding> flowFindings =
                 extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
                     ? CSharpAstFlowAnalyzer.Analyze(source, cancellationToken)
+                        .Concat(CSharpInterproceduralFlowAnalyzer.Analyze(source, cancellationToken))
+                        .DistinctBy(finding => (finding.RuleId, finding.LineNumber, finding.Description))
+                        .ToArray()
                     : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
             foreach (SourceFinding finding in flowFindings)
             {
