@@ -167,6 +167,10 @@ public sealed class ArchiveInspector
             {
                 budget.Notes.Add($"Nested archive candidate '{displayPath}' could not be read: {exception.Message}");
             }
+            catch (NotSupportedException exception)
+            {
+                budget.Notes.Add($"Nested archive candidate '{displayPath}' uses an unsupported compression or archive feature: {exception.Message}");
+            }
         }
     }
 
