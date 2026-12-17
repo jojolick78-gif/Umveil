@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using Umveil.Core.Models;
 
 namespace Umveil.Core.Services;
@@ -219,8 +220,6 @@ internal static class CSharpAstFlowAnalyzer
                 AnalyzeStatement(labeled.Statement, state, sourceText, findings, cancellationToken);
                 break;
 
-            case IfStatementSyntax:
-                break;
         }
 
         if (findings.Count > MaximumFindings)
