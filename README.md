@@ -115,7 +115,7 @@ Mach-O load-command, segment, section and symbol tables are currently detailed f
 - [ ] Full parsers, control-flow/data-flow analysis and interprocedural call graphs.
 - [ ] Java/Kotlin source decompilation and Python marshal/bytecode decoding and decompilation.
 - [ ] Full native C/C++ decompilation with reliable function recovery, type inference, data-flow and structured control-flow reconstruction. Current C-like output is an experimental, bounded preview.
-- [ ] Dynamic ELF relocation lookup through `PT_DYNAMIC` tags such as `DT_REL`, `DT_RELA` and `DT_JMPREL`; relocation application and full architecture-specific semantics.
+- [x] Dynamic ELF relocation inspection through `PT_DYNAMIC` tags `DT_REL`, `DT_RELA` and `DT_JMPREL`, including bounded table mapping, REL/RELA decoding and dynamic-symbol name resolution when available. Relocations are reported, not applied; full architecture-specific semantics remain out of scope.
 - [ ] A separately provisioned disposable VM lab with snapshots and isolation validation.
 - [ ] Opt-in VM network telemetry and system-event collection.
 - [ ] Evidence-grounded AI explanations. No cloud/API assistant is included yet.
