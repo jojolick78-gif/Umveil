@@ -374,7 +374,7 @@ internal static class Program
                 elfFunctionPath, elfFunctionResult);
             Require(elfFunctionListing.Contains("Target: ELF function symbol sample_entry", StringComparison.Ordinal) &&
                     elfFunctionListing.Contains("Entry point: 0x400050", StringComparison.OrdinalIgnoreCase) &&
-                    elfFunctionListing.Contains("mov ecx", StringComparison.OrdinalIgnoreCase) &&
+                    elfFunctionListing.Contains("ecx,63h", StringComparison.OrdinalIgnoreCase) &&
                     elfFunctionListing.Contains("RET", StringComparison.OrdinalIgnoreCase),
                 "ELF dynamic FUNC symbol discovery did not produce a bounded preview for the additional function. " +
                 $"Symbols: {string.Join(" | ", elfFunctionResult.Elf?.DynamicSymbols.Select(symbol =>
