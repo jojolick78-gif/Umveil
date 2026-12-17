@@ -1107,7 +1107,7 @@ internal static class Program
                 """);
             var interproceduralCSharpResult = new SourceCodeAnalyzer().Analyze(interproceduralCSharpPath);
             SourceFinding interproceduralFinding = interproceduralCSharpResult.Findings.SingleOrDefault(finding =>
-                finding.RuleId == "UMV-SRC-009" && finding.LineNumber == 15) ??
+                finding.RuleId == "UMV-SRC-009" && finding.LineNumber == 16) ??
                 throw new InvalidOperationException("C# request taint was not propagated through two local method calls to Process.Start.");
             Require(interproceduralFinding.Description.Contains("HttpContext.Request.Query", StringComparison.Ordinal) &&
                     interproceduralFinding.Description.Contains("Execute(suppliedCommand)", StringComparison.Ordinal) &&
