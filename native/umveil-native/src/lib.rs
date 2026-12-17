@@ -17,12 +17,16 @@ struct FoundString { offset: u64, encoding: &'static str, value: String }
 
 fn printable(byte: u8) -> bool { (0x20..=0x7e).contains(&byte) }
 
-#[derive(Default)]
 struct ContentProfile {
     frequencies: [u64; 256],
     sampled: u64,
     printable: u64,
     zero: u64,
+}
+impl Default for ContentProfile {
+    fn default() -> Self {
+        Self { frequencies: [0; 256], sampled: 0, printable: 0, zero: 0 }
+    }
 }
 impl ContentProfile {
     fn add(&mut self, bytes: &[u8]) {
