@@ -408,6 +408,9 @@ public sealed class PortableNativeDisassembler
                 string.IsNullOrWhiteSpace(symbol.Name) ||
                 symbol.Section.Equals("UND", StringComparison.OrdinalIgnoreCase) ||
                 symbol.Section.Equals("UNDEF", StringComparison.OrdinalIgnoreCase) ||
+                symbol.Section.Equals("ABS", StringComparison.OrdinalIgnoreCase) ||
+                symbol.Section.Equals("COMMON", StringComparison.OrdinalIgnoreCase) ||
+                symbol.Section.StartsWith("SPECIAL_", StringComparison.OrdinalIgnoreCase) ||
                 !TryParseHex(symbol.Value, out ulong address) ||
                 !TryParseHex(symbol.Size, out ulong size) ||
                 size == 0)
@@ -562,8 +565,9 @@ public sealed class PortableNativeDisassembler
                 uint nameOffset = ReadU32(image, offset, littleEndian);
                 byte info = image[offset + (is64Bit ? 4 : 12)];
                 ushort sectionIndex = ReadU16(image, offset + (is64Bit ? 6 : 14), littleEndian);
-                if ((info & 0x0F) != 2 || sectionIndex == 0 || nameOffset == 0 ||
-                    nameOffset >= strings.Length)
+                if ((info & 0x0F) != 2 || sectionIndex == 0 ||
+                    sectionIndex >= sections.Length || sections[sectionIndex].Type == 0 ||
+                    sectionIndex >= 0xFF00 || nameOffset == 0 || nameOffset >= strings.Length)
                     continue;
 
                 ulong address = is64Bit
