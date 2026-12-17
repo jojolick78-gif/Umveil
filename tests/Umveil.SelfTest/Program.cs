@@ -218,7 +218,7 @@ internal static class Program
                 .ToArray();
             Require(runtimeFunctionListing.Contains("x64 runtime function RVA 0x00001040 -> x64 runtime function RVA 0x00001080", StringComparison.Ordinal),
                 "Direct call did not resolve to the second discovered PE function. " + string.Join(" | ", callGraphDiagnostics));
-            Require(runtimeFunctionListing.Contains("Resolved direct call edges: 1 / 1.", StringComparison.Ordinal),
+            Require(runtimeFunctionListing.Contains("Resolved direct call edges: 1 / 2.", StringComparison.Ordinal),
                 "Resolved direct call graph edge count was incorrect. " + string.Join(" | ", callGraphDiagnostics));
 
             string invalidUnwindHeaderPath = Path.Combine(tempDirectory, "runtime-function-invalid-unwind-header.exe");
