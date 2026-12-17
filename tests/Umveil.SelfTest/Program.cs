@@ -352,8 +352,11 @@ internal static class Program
             Require(elfDisassembly.Contains("Format: ELF", StringComparison.Ordinal) &&
                     elfDisassembly.Contains("Entry point: 0x400040", StringComparison.Ordinal) &&
                     elfDisassembly.Contains("Decoded instructions:", StringComparison.Ordinal) &&
-                    elfDisassembly.Contains("RET", StringComparison.OrdinalIgnoreCase),
-                "The ELF entry-point disassembly did not include decoded instructions.");
+                    elfDisassembly.Contains("RET", StringComparison.OrdinalIgnoreCase) &&
+                    elfDisassembly.Contains("BASIC BLOCKS (PARTIAL CFG)", StringComparison.Ordinal) &&
+                    elfDisassembly.Contains("Reachable", StringComparison.Ordinal) &&
+                    elfDisassembly.Contains("Not reached", StringComparison.Ordinal),
+                "The ELF entry-point disassembly did not include instructions and its bounded CFG reachability view.");
             Require(elf64.Sections.Any(section => section.Name == ".text") &&
                     elf64.Sections.Any(section => section.Name == ".shstrtab"),
                 "ELF section names were not resolved from the section-name string table.");
@@ -527,8 +530,9 @@ internal static class Program
             Require(machODisassembly.Contains("Format: Mach-O", StringComparison.Ordinal) &&
                     machODisassembly.Contains("Entry point: 0x100000200", StringComparison.OrdinalIgnoreCase) &&
                     machODisassembly.Contains("Decoded instructions:", StringComparison.Ordinal) &&
-                    machODisassembly.Contains("RET", StringComparison.OrdinalIgnoreCase),
-                "The Mach-O entry-point disassembly did not include decoded instructions.");
+                    machODisassembly.Contains("RET", StringComparison.OrdinalIgnoreCase) &&
+                    machODisassembly.Contains("BASIC BLOCKS (PARTIAL CFG)", StringComparison.Ordinal),
+                "The Mach-O entry-point disassembly did not include instructions and a bounded CFG view.");
 
             Require(machO64.LoadCommands.Any(command => command.Command == "LC_SYMTAB" &&
                     command.Summary.Contains("1 symbol", StringComparison.Ordinal)) &&
