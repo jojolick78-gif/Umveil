@@ -357,6 +357,27 @@ internal static class Program
                     elfDisassembly.Contains("Reachable", StringComparison.Ordinal) &&
                     elfDisassembly.Contains("Not reached", StringComparison.Ordinal),
                 "The ELF entry-point disassembly did not include instructions and its bounded CFG reachability view.");
+
+            string branchElfPath = Path.Combine(tempDirectory, "sample-elf64-branch-cfg");
+            byte[] branchElf = BuildElf64Sample();
+            // JMP +2 skips two linear NOPs; the target RET is in a later basic block.
+            branchElf[0x140] = 0xEB;
+            branchElf[0x141] = 0x02;
+            branchElf[0x142] = 0x90;
+            branchElf[0x143] = 0x90;
+            branchElf[0x144] = 0xC3;
+            await File.WriteAllBytesAsync(branchElfPath, branchElf);
+            var branchElfResult = await analyzer.AnalyzeAsync(branchElfPath);
+            string branchElfListing = await new PortableNativeDisassembler().DisassembleAsync(branchElfPath, branchElfResult);
+            Require(branchElfListing.Contains("BRANCH 0x400040 -> 0x400044", StringComparison.OrdinalIgnoreCase) &&
+                    branchElfListing.Contains("B0", StringComparison.Ordinal) &&
+                    branchElfListing.Contains("B1", StringComparison.Ordinal) &&
+                    branchElfListing.Contains("B2", StringComparison.Ordinal) &&
+                    branchElfListing.Contains("B2@", StringComparison.Ordinal) &&
+                    branchElfListing.Contains("Not reached", StringComparison.Ordinal) &&
+                    branchElfListing.Contains("Reachable", StringComparison.Ordinal),
+                "The ELF partial CFG did not preserve the direct JMP edge and mark the skipped linear block as not reached.");
+
             Require(elf64.Sections.Any(section => section.Name == ".text") &&
                     elf64.Sections.Any(section => section.Name == ".shstrtab"),
                 "ELF section names were not resolved from the section-name string table.");
