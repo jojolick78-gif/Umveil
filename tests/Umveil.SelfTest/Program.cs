@@ -583,6 +583,34 @@ internal static class Program
                         command.Summary.Contains("range valid", StringComparison.Ordinal)),
                 "A valid in-slice Mach-O code-signature range was incorrectly rejected.");
 
+            string mismatchedMachOSectionPath = Path.Combine(tempDirectory, "mismatched-macho-section-segment");
+            byte[] mismatchedMachOSection = BuildMachO64Sample(0x01000007);
+            WriteAscii(mismatchedMachOSection, 0x20 + 72 + 16, "__DATA");
+            await File.WriteAllBytesAsync(mismatchedMachOSectionPath, mismatchedMachOSection);
+            var mismatchedMachOSectionResult = await analyzer.AnalyzeAsync(mismatchedMachOSectionPath);
+            Require(mismatchedMachOSectionResult.MachO?.Notes.Any(note =>
+                    note.Contains("declares segment __DATA but is contained by segment __TEXT", StringComparison.Ordinal)) == true,
+                "A Mach-O section whose declared segment disagrees with its parent load command was not reported.");
+
+            string outOfSegmentMachOSectionPath = Path.Combine(tempDirectory, "out-of-segment-macho-section");
+            byte[] outOfSegmentMachOSection = BuildMachO64Sample(0x01000007);
+            WriteUInt32(outOfSegmentMachOSection, 0x20 + 48, 0x280); // Shorten __TEXT file range, keeping section bytes inside the slice.
+            WriteUInt32(outOfSegmentMachOSection, 0x20 + 72 + 48, 0x290); // Keep section range inside file but outside __TEXT.
+            await File.WriteAllBytesAsync(outOfSegmentMachOSectionPath, outOfSegmentMachOSection);
+            var outOfSegmentMachOSectionResult = await analyzer.AnalyzeAsync(outOfSegmentMachOSectionPath);
+            Require(outOfSegmentMachOSectionResult.MachO?.Notes.Any(note =>
+                    note.Contains("file range outside its segment", StringComparison.Ordinal)) == true,
+                "A Mach-O section file range outside its parent segment was not reported.");
+
+            string outOfSegmentVirtualMachOSectionPath = Path.Combine(tempDirectory, "out-of-virtual-segment-macho-section");
+            byte[] outOfSegmentVirtualMachOSection = BuildMachO64Sample(0x01000007);
+            WriteUInt64(outOfSegmentVirtualMachOSection, 0x20 + 72 + 32, 0x0000000100002000UL);
+            await File.WriteAllBytesAsync(outOfSegmentVirtualMachOSectionPath, outOfSegmentVirtualMachOSection);
+            var outOfSegmentVirtualMachOSectionResult = await analyzer.AnalyzeAsync(outOfSegmentVirtualMachOSectionPath);
+            Require(outOfSegmentVirtualMachOSectionResult.MachO?.Notes.Any(note =>
+                    note.Contains("virtual-address range outside its segment", StringComparison.Ordinal)) == true,
+                "A Mach-O section virtual range outside its parent segment was not reported.");
+
             string javaClassPath = Path.Combine(tempDirectory, "sample-java.class");
             byte[] javaClassBytes = BuildJavaClassSample();
             await File.WriteAllBytesAsync(javaClassPath, javaClassBytes);
