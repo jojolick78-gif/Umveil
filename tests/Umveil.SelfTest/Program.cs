@@ -519,7 +519,7 @@ internal static class Program
         WriteUInt64(bytes, 0x360, 0); WriteUInt64(bytes, 0x368, 0);
 
         // Dynamic string table and two ELF64 symbols (null + exported function).
-        WriteAscii(bytes, 0x380, "\\0libsample.so\\0sample_entry\\0");
+        WriteAscii(bytes, 0x380, "\0libsample.so\0sample_entry\0");
         WriteUInt32(bytes, 0x3B8, 14);
         bytes[0x3BC] = 0x12; // GLOBAL | FUNC
         WriteUInt16(bytes, 0x3BE, 1);
