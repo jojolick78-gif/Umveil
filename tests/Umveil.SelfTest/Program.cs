@@ -381,6 +381,16 @@ internal static class Program
                     $"{symbol.Name}:{symbol.Type}:{symbol.Section}:{symbol.Value}:{symbol.Size}") ?? [])}. " +
                 $"Listing: {elfFunctionListing}");
 
+            string elfStaticSymbolPath = Path.Combine(tempDirectory, "sample-elf64-static-symbol");
+            await File.WriteAllBytesAsync(elfStaticSymbolPath, BuildElf64StaticSymtabSample());
+            var elfStaticSymbolResult = await analyzer.AnalyzeAsync(elfStaticSymbolPath);
+            string elfStaticSymbolListing = await new PortableNativeDisassembler().DisassembleAsync(
+                elfStaticSymbolPath, elfStaticSymbolResult);
+            Require(elfStaticSymbolListing.Contains("Target: ELF function symbol local_helper", StringComparison.Ordinal) &&
+                    elfStaticSymbolListing.Contains("Entry point: 0x400060", StringComparison.OrdinalIgnoreCase) &&
+                    elfStaticSymbolListing.Contains("edx,7h", StringComparison.OrdinalIgnoreCase),
+                "ELF SHT_SYMTAB local function discovery did not produce a bounded instruction preview.");
+
             string branchElfPath = Path.Combine(tempDirectory, "sample-elf64-branch-cfg");
             byte[] branchElf = BuildElf64Sample();
             // JMP +2 skips two linear NOPs; the target RET is in a later basic block.
@@ -1721,6 +1731,73 @@ internal static class Program
         bytes[0x183] = 0x00;
         bytes[0x184] = 0x00;
         bytes[0x185] = 0xC3;
+        return bytes;
+    }
+
+    private static byte[] BuildElf64StaticSymtabSample()
+    {
+        byte[] source = BuildElf64Sample();
+        byte[] bytes = new byte[0x600];
+        source.CopyTo(bytes, 0);
+
+        // Expand the .text range to include a second local function at 0x400060.
+        WriteUInt64(bytes, 0x1E0, 0x30);
+        bytes[0x160] = 0xBA; // mov edx, 7
+        bytes[0x161] = 0x07;
+        bytes[0x162] = 0x00;
+        bytes[0x163] = 0x00;
+        bytes[0x164] = 0x00;
+        bytes[0x165] = 0xC3; // ret
+
+        const string sectionNames = "\0.text\0.shstrtab\0.strtab\0.symtab\0";
+        const string symbolNames = "\0local_helper\0";
+        WriteAscii(bytes, 0x400, sectionNames);
+        WriteAscii(bytes, 0x430, symbolNames);
+
+        // ELF64 symbol table: null entry followed by a local/global STT_FUNC symbol.
+        WriteUInt32(bytes, 0x458, 1);       // st_name
+        bytes[0x45C] = 0x12;                // STB_GLOBAL | STT_FUNC
+        WriteUInt16(bytes, 0x45E, 1);       // shndx = .text
+        WriteUInt64(bytes, 0x460, 0x400060);
+        WriteUInt64(bytes, 0x468, 16);
+
+        // Move the section header table to a bounded region after the mapped load segment.
+        WriteUInt64(bytes, 40, 0x480);
+        WriteUInt16(bytes, 60, 5);
+        WriteUInt16(bytes, 62, 2);
+
+        // Section 1: executable .text.
+        WriteUInt32(bytes, 0x4C0, 1);
+        WriteUInt32(bytes, 0x4C4, 1); // SHT_PROGBITS
+        WriteUInt64(bytes, 0x4C8, 0x6); // SHF_ALLOC | SHF_EXECINSTR
+        WriteUInt64(bytes, 0x4D0, 0x400040);
+        WriteUInt64(bytes, 0x4D8, 0x140);
+        WriteUInt64(bytes, 0x4E0, 0x30);
+        WriteUInt64(bytes, 0x4F0, 16);
+
+        // Section 2: .shstrtab.
+        WriteUInt32(bytes, 0x500, 7);
+        WriteUInt32(bytes, 0x504, 3); // SHT_STRTAB
+        WriteUInt64(bytes, 0x518, 0x400);
+        WriteUInt64(bytes, 0x520, (ulong)System.Text.Encoding.ASCII.GetByteCount(sectionNames));
+        WriteUInt64(bytes, 0x530, 1);
+
+        // Section 3: .strtab.
+        WriteUInt32(bytes, 0x540, 17);
+        WriteUInt32(bytes, 0x544, 3);
+        WriteUInt64(bytes, 0x558, 0x430);
+        WriteUInt64(bytes, 0x560, (ulong)System.Text.Encoding.ASCII.GetByteCount(symbolNames));
+        WriteUInt64(bytes, 0x570, 1);
+
+        // Section 4: .symtab linked to section 3 (.strtab).
+        WriteUInt32(bytes, 0x580, 25);
+        WriteUInt32(bytes, 0x584, 2); // SHT_SYMTAB
+        WriteUInt64(bytes, 0x598, 0x440);
+        WriteUInt64(bytes, 0x5A0, 48);
+        WriteUInt32(bytes, 0x5A8, 3); // sh_link
+        WriteUInt32(bytes, 0x5AC, 1); // sh_info: one local symbol before the global function
+        WriteUInt64(bytes, 0x5B0, 8);
+        WriteUInt64(bytes, 0x5B8, 24);
         return bytes;
     }
 
