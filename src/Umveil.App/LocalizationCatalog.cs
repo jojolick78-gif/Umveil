@@ -222,6 +222,14 @@ internal static class LocalizationCatalog
         ["AppearanceSaveFailed"] = "Settings could not be saved. Check folder permissions.",
         ["AppearanceApplied"] = "Appearance settings applied.",
         ["AppearanceResetDone"] = "Appearance restored to defaults.",
+        ["BinaryStringsTitle"] = "Embedded strings",
+        ["BinaryStringsDescription"] = "Printable ASCII strings extracted from the binary. Useful for triage; presence does not prove behavior.",
+        ["BinaryStringsEmpty"] = "Select a PE or ELF binary to inspect embedded strings.",
+        ["BinaryStringsSummary"] = "Found {0} string(s) using {1}; scanned {2:N0} bytes{3}.",
+        ["BinaryStringsTruncated"] = " (scan limit reached; more strings may exist)",
+        ["ColStringOffset"] = "FILE OFFSET",
+        ["ColStringEncoding"] = "ENCODING",
+        ["ColStringValue"] = "STRING",
 
     };
 
@@ -438,6 +446,14 @@ internal static class LocalizationCatalog
         ["AppearanceSaveFailed"] = "Не удалось сохранить настройки. Проверьте права доступа к папке.",
         ["AppearanceApplied"] = "Настройки внешнего вида применены.",
         ["AppearanceResetDone"] = "Внешний вид восстановлен по умолчанию.",
+        ["BinaryStringsTitle"] = "Встроенные строки",
+        ["BinaryStringsDescription"] = "Печатные ASCII-строки, извлечённые из бинарного файла. Помогают при первичном анализе, но сами по себе не доказывают поведение программы.",
+        ["BinaryStringsEmpty"] = "Выберите PE- или ELF-файл для поиска встроенных строк.",
+        ["BinaryStringsSummary"] = "Найдено строк: {0}; движок: {1}; просмотрено байт: {2:N0}{3}.",
+        ["BinaryStringsTruncated"] = " (достигнут лимит сканирования; строк может быть больше)",
+        ["ColStringOffset"] = "СМЕЩЕНИЕ",
+        ["ColStringEncoding"] = "КОДИРОВКА",
+        ["ColStringValue"] = "СТРОКА",
 
     };
 
@@ -654,6 +670,14 @@ internal static class LocalizationCatalog
         ["AppearanceSaveFailed"] = "Impossibile salvare le impostazioni. Controlla i permessi della cartella.",
         ["AppearanceApplied"] = "Aspetto dell'interfaccia applicato.",
         ["AppearanceResetDone"] = "Aspetto predefinito ripristinato.",
+        ["BinaryStringsTitle"] = "Stringhe incorporate",
+        ["BinaryStringsDescription"] = "Stringhe ASCII stampabili estratte dal file binario. Sono utili per il triage, ma da sole non dimostrano il comportamento del programma.",
+        ["BinaryStringsEmpty"] = "Seleziona un binario PE o ELF per cercare le stringhe incorporate.",
+        ["BinaryStringsSummary"] = "Trovate {0} stringhe con {1}; byte analizzati: {2:N0}{3}.",
+        ["BinaryStringsTruncated"] = " (limite di scansione raggiunto; potrebbero esserci altre stringhe)",
+        ["ColStringOffset"] = "OFFSET FILE",
+        ["ColStringEncoding"] = "CODIFICA",
+        ["ColStringValue"] = "STRINGA",
 
     };
 
@@ -870,6 +894,14 @@ internal static class LocalizationCatalog
         ["AppearanceSaveFailed"] = "Impossible d'enregistrer les paramètres. Vérifiez les autorisations du dossier.",
         ["AppearanceApplied"] = "Apparence appliquée.",
         ["AppearanceResetDone"] = "Apparence par défaut rétablie.",
+        ["BinaryStringsTitle"] = "Chaînes intégrées",
+        ["BinaryStringsDescription"] = "Chaînes ASCII imprimables extraites du fichier binaire. Elles aident au tri initial, mais ne prouvent pas à elles seules le comportement du programme.",
+        ["BinaryStringsEmpty"] = "Sélectionnez un binaire PE ou ELF pour rechercher les chaînes intégrées.",
+        ["BinaryStringsSummary"] = "{0} chaîne(s) trouvée(s) avec {1} ; {2:N0} octets analysés{3}.",
+        ["BinaryStringsTruncated"] = " (limite d'analyse atteinte ; d'autres chaînes peuvent exister)",
+        ["ColStringOffset"] = "DÉCALAGE FICHIER",
+        ["ColStringEncoding"] = "ENCODAGE",
+        ["ColStringValue"] = "CHAÎNE",
 
     };
 
@@ -991,6 +1023,14 @@ internal static class LocalizationCatalog
         ["AppearanceSaveFailed"] = "No se pudo guardar la configuración. Comprueba los permisos de la carpeta.",
         ["AppearanceApplied"] = "Apariencia aplicada.",
         ["AppearanceResetDone"] = "Apariencia predeterminada restaurada.",
+        ["BinaryStringsTitle"] = "Cadenas incrustadas",
+        ["BinaryStringsDescription"] = "Cadenas ASCII imprimibles extraídas del archivo binario. Ayudan en la clasificación inicial, pero no demuestran por sí solas el comportamiento del programa.",
+        ["BinaryStringsEmpty"] = "Selecciona un binario PE o ELF para buscar cadenas incrustadas.",
+        ["BinaryStringsSummary"] = "Se encontraron {0} cadenas con {1}; bytes analizados: {2:N0}{3}.",
+        ["BinaryStringsTruncated"] = " (se alcanzó el límite de análisis; puede haber más cadenas)",
+        ["ColStringOffset"] = "DESPLAZAMIENTO",
+        ["ColStringEncoding"] = "CODIFICACIÓN",
+        ["ColStringValue"] = "CADENA",
 
     };
 

@@ -10,4 +10,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Umveil.Core\Umveil.Core.csproj" />
   </ItemGroup>
+  <Target Name="CopyUmveilNativeEngine" AfterTargets="Build">
+    <PropertyGroup>
+      <UmveilNativeLibrary>$(MSBuildThisFileDirectory)..\..\native\umveil-native\target\release\umveil_native.dll</UmveilNativeLibrary>
+    </PropertyGroup>
+    <Copy SourceFiles="$(UmveilNativeLibrary)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true"
+          Condition="Exists('$(UmveilNativeLibrary)')" />
+  </Target>
 </Project>

@@ -21,6 +21,7 @@ Initial project foundation:
 - [x] Initial parsing of Windows PE headers.
 - [x] Read-only ELF32/ELF64 inspection: byte order, ABI, architecture, file type, entry point, sections and program headers.
 - [x] ELF structural signals for writable/executable memory, executable-stack requests and out-of-file ranges.
+- [x] Bounded embedded ASCII-string extraction for PE/ELF through a multithreaded Rust native module, with a C# fallback when the DLL is unavailable (64 MiB scan limit; up to 2,000 results).
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] PE import/export parsing and static API review indicators.
 - [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, embedded certificate metadata and trailing overlay data.
@@ -55,6 +56,7 @@ Planned directions include Java/Kotlin bytecode, Python bytecode, native C/C++/R
 ## Technologies
 
 - C# and .NET 10.
+- Rust (cdylib) for bounded parallel string extraction; C# remains the fallback.
 - WPF for the Windows desktop interface.
 - Umveil.Core library for analysis logic.
 - ICSharpCode.Decompiler (ILSpy) for .NET decompilation.
@@ -63,7 +65,7 @@ Planned directions include Java/Kotlin bytecode, Python bytecode, native C/C++/R
 
 ## Run locally
 
-On Windows, the easiest way to build is to double-click build.bat in the repository root. It checks for the .NET 10 SDK, restores NuGet packages, and builds the Release configuration.
+On Windows, the easiest way to build is to double-click build.bat in the repository root. It checks for the .NET 10 SDK, restores NuGet packages, and builds the Release configuration. When Rust stable (Cargo) is installed, the script also builds the native engine; otherwise Umveil uses its C# fallback.
 
 You can also run these commands manually in PowerShell:
 

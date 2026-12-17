@@ -22,6 +22,7 @@ Il réunit l'inspection sûre des fichiers, l'identification des formats, l'anal
 - [x] Désassemblage natif limité x86/x64 des fichiers Windows PE pour le point d'entrée et les fonctions exportées, avec des indices de références d'appels. Ce n'est pas un graphe de flot de contrôle complet.
 - [x] Analyse ELF32/ELF64 en lecture seule : ordre des octets, ABI, architecture, type de fichier, point d'entrée, sections et en-têtes de programme.
 - [x] Vérifications ELF des sections/segments W+X, demandes de pile exécutable et plages dépassant les limites du fichier.
+- [x] Extraction limitée de chaînes ASCII intégrées aux fichiers PE/ELF via un module natif Rust multithread, avec solution de repli en C# si la DLL est absente (limite de 64 Mio et 2 000 résultats).
 - [x] Détection de l'en-tête CLR et décompilation en C# des assemblys .NET gérés avec ILSpy.
 - [x] Analyse heuristique du code source pour C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL et scripts shell. Les résultats indiquent l'identifiant de règle, la gravité, la ligne, un extrait de preuve, le niveau de confiance et une recommandation.
 - [x] Liste des entrées ZIP/JAR/APK sans extraction, avec avertissements sur le path traversal et les taux de compression inhabituels.
@@ -47,6 +48,7 @@ Travaux prévus :
 ## Technologies
 
 - C# et .NET 10 ; WPF pour l'interface Windows.
+- Rust (cdylib) pour l'extraction parallèle limitée de chaînes ; C# reste la solution de repli.
 - Umveil.Core pour la logique d'analyse.
 - ICSharpCode.Decompiler (ILSpy) pour la décompilation .NET.
 - Iced pour le décodage et le formatage des instructions natives x86/x64.
@@ -54,7 +56,7 @@ Travaux prévus :
 
 ## Compilation et lancement
 
-Sous Windows, lancez `build.bat` depuis la racine du dépôt. Le script vérifie la présence du SDK .NET 10, restaure les packages NuGet et compile la configuration Release.
+Sous Windows, lancez `build.bat` depuis la racine du dépôt. Le script vérifie la présence du SDK .NET 10, restaure les packages NuGet et compile la configuration Release. Si Rust stable (Cargo) est installé, le script compile également le moteur natif ; sinon, Umveil utilise sa solution de repli en C#.
 
 Vous pouvez également exécuter ces commandes dans PowerShell :
 

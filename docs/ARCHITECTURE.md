@@ -147,3 +147,12 @@ The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with k
 ## Remaining modules
 
 Full AST/data-flow analysis, real call graphs, Java/Kotlin and Python bytecode decompilers, native pseudocode decompilation, dynamic VM execution, VM network telemetry, and an evidence-grounded AI assistant remain separate roadmap items. The desktop app does not simulate a VM sandbox or execute unknown binaries on the host.
+
+
+## Optional Rust native engine
+
+The desktop application and primary analysis pipeline remain in C#/.NET. A separate Rust `cdylib` is used for bounded printable-ASCII string extraction from PE/ELF samples. The app loads `umveil_native.dll` dynamically through a small C ABI; if the library is absent or returns an invalid result, a managed C# implementation performs the same bounded scan.
+
+The native scanner reads at most 64 MiB per file, emits at most 2,000 strings, and ignores printable runs shorter than 5 or longer than 512 bytes. It divides larger in-memory scan ranges across up to four worker threads. It does not execute or load the inspected file.
+
+Rust is an optional build-time dependency for local builds: when Cargo is available, `build.bat` builds the native DLL; otherwise the app remains functional using the managed fallback. CI builds and tests the Rust module and verifies that the DLL is deployed beside the self-test executable. This first native module is a practical integration point, not a claim that every workload becomes faster; performance should be benchmarked before moving more analyzers out of .NET.

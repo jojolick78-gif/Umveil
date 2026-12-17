@@ -22,7 +22,8 @@ public sealed record AnalysisResult(
     IReadOnlyList<ArchiveEntryInfo> ArchiveEntries,
     IReadOnlyList<PeSecurityFinding> PeSecurityFindings,
     string? EntryPointDisplay = null,
-    ElfMetadata? Elf = null);
+    ElfMetadata? Elf = null,
+    BinaryStringScanInfo? BinaryStrings = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -105,3 +106,11 @@ public sealed record ElfSecurityFinding(
     string Description,
     string Recommendation,
     string Confidence);
+
+public sealed record BinaryStringScanInfo(
+    string Engine,
+    long ScannedBytes,
+    bool Truncated,
+    IReadOnlyList<BinaryStringInfo> Strings);
+
+public sealed record BinaryStringInfo(long Offset, string Encoding, string Value);

@@ -66,6 +66,7 @@ public partial class MainWindow : Window
         ElfSectionsGrid.ItemsSource = Array.Empty<ElfSectionInfo>();
         ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
+        BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
         ExportJsonReportButton.IsEnabled = false;
@@ -140,6 +141,10 @@ public partial class MainWindow : Window
         ElfSecurityStatusText.Text = _currentAnalysisResult?.Elf is { } elfSecurity
             ? string.Format(T("ElfSecurityCount"), elfSecurity.SecurityFindings.Count)
             : T("ElfSecurityEmpty");
+        BinaryStringsStatusText.Text = _currentAnalysisResult?.BinaryStrings is { } binaryStrings
+            ? string.Format(T("BinaryStringsSummary"), binaryStrings.Strings.Count, binaryStrings.Engine,
+                binaryStrings.ScannedBytes, binaryStrings.Truncated ? T("BinaryStringsTruncated") : string.Empty)
+            : T("BinaryStringsEmpty");
         SourceAnalysisStatusText.Text = _currentAnalysisResult is null
             ? T("SourceReviewEmpty")
             : string.Format(T("SourceFindingCount"), _currentAnalysisResult.SourceFindings.Count);
@@ -416,6 +421,9 @@ public partial class MainWindow : Window
             : Visibility.Collapsed;
         ElfStructurePanel.Visibility = isElf ? Visibility.Visible : Visibility.Collapsed;
         ElfSecurityPanel.Visibility = isElf ? Visibility.Visible : Visibility.Collapsed;
+        BinaryStringsPanel.Visibility = result?.BinaryStrings is not null
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void Navigate_Click(object sender, RoutedEventArgs e)
@@ -504,6 +512,8 @@ public partial class MainWindow : Window
         ElfSectionsGrid.ItemsSource = Array.Empty<ElfSectionInfo>();
         ElfProgramHeadersGrid.ItemsSource = Array.Empty<ElfProgramHeaderInfo>();
         ElfSecurityFindingsGrid.ItemsSource = Array.Empty<ElfSecurityFinding>();
+        BinaryStringsGrid.ItemsSource = Array.Empty<BinaryStringInfo>();
+        BinaryStringsStatusText.Text = T("BinaryStringsEmpty");
         ElfStatusText.Text = T("ElfEmpty");
         ElfSecurityStatusText.Text = T("ElfSecurityEmpty");
         SourceFindingsGrid.ItemsSource = Array.Empty<SourceFinding>();
@@ -575,6 +585,11 @@ public partial class MainWindow : Window
             ElfSecurityStatusText.Text = result.Elf is { } elfSecurity
                 ? string.Format(T("ElfSecurityCount"), elfSecurity.SecurityFindings.Count)
                 : T("ElfSecurityEmpty");
+            BinaryStringsGrid.ItemsSource = result.BinaryStrings?.Strings ?? Array.Empty<BinaryStringInfo>();
+            BinaryStringsStatusText.Text = result.BinaryStrings is { } binaryStrings
+                ? string.Format(T("BinaryStringsSummary"), binaryStrings.Strings.Count, binaryStrings.Engine,
+                    binaryStrings.ScannedBytes, binaryStrings.Truncated ? T("BinaryStringsTruncated") : string.Empty)
+                : T("BinaryStringsEmpty");
             SourceFindingsGrid.ItemsSource = result.SourceFindings;
             ArchiveEntriesGrid.ItemsSource = result.ArchiveEntries;
             SourceAnalysisStatusText.Text = string.Format(T("SourceFindingCount"), result.SourceFindings.Count);

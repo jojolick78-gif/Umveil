@@ -28,7 +28,20 @@ if errorlevel 1 (
     goto :finish
 )
 
-echo [1/2] Restoring NuGet packages...
+echo [1/3] Building optional Rust native engine...
+where cargo >nul 2>&1
+if errorlevel 1 (
+    echo Rust toolchain not found. Umveil will use its managed fallback.
+) else (
+    cargo build --release --manifest-path "%ROOT%native\umveil-native\Cargo.toml"
+    if errorlevel 1 (
+        set "RESULT=1"
+        goto :finish
+    )
+)
+
+echo.
+echo [2/3] Restoring NuGet packages...
 dotnet restore "%ROOT%Umveil.sln"
 if errorlevel 1 (
     set "RESULT=%ERRORLEVEL%"
@@ -36,7 +49,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/2] Building Umveil (Release)...
+echo [3/3] Building Umveil (Release)...
 dotnet build "%ROOT%Umveil.sln" --configuration Release --no-restore
 if errorlevel 1 (
     set "RESULT=%ERRORLEVEL%"

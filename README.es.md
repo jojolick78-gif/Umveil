@@ -22,6 +22,7 @@ Reúne inspección segura de archivos, identificación de formatos, análisis de
 - [x] Desensamblado nativo limitado x86/x64 de Windows PE para el punto de entrada y funciones exportadas, con indicios de referencias a llamadas. No es un grafo de flujo de control completo.
 - [x] Análisis ELF32/ELF64 de solo lectura: orden de bytes, ABI, arquitectura, tipo de archivo, punto de entrada, secciones y cabeceras de programa.
 - [x] Comprobaciones ELF para secciones/segmentos W+X, solicitudes de pila ejecutable y rangos fuera del archivo.
+- [x] Extracción limitada de cadenas ASCII incrustadas en PE/ELF mediante un módulo nativo Rust multihilo, con alternativa en C# si falta la DLL (límite de 64 MiB y 2.000 resultados).
 - [x] Detección de cabecera CLR y descompilación a C# de ensamblados .NET administrados mediante ILSpy.
 - [x] Revisión heurística para C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL y scripts shell. Los resultados incluyen ID de regla, gravedad, línea, evidencia, confianza y recomendación.
 - [x] Listado de entradas ZIP/JAR/APK sin extraerlas; avisos sobre path traversal y compresión inusualmente alta.
@@ -47,6 +48,7 @@ Trabajo previsto:
 ## Tecnologías
 
 - C# y .NET 10; WPF para la interfaz de Windows.
+- Rust (cdylib) para extraer cadenas en paralelo con límites; C# sigue siendo la alternativa.
 - Umveil.Core para la lógica de análisis.
 - ICSharpCode.Decompiler (ILSpy) para descompilación .NET.
 - Iced para decodificar y formatear instrucciones x86/x64.
@@ -54,7 +56,7 @@ Trabajo previsto:
 
 ## Compilar y ejecutar
 
-En Windows, ejecuta `build.bat` desde la raíz del repositorio. Comprueba .NET 10 SDK, restaura los paquetes NuGet y compila la configuración Release.
+En Windows, ejecuta `build.bat` desde la raíz del repositorio. Comprueba .NET 10 SDK, restaura los paquetes NuGet y compila la configuración Release. Si Rust stable (Cargo) está instalado, el script también compila el motor nativo; de lo contrario, Umveil usa la alternativa en C#.
 
 También puedes usar PowerShell:
 

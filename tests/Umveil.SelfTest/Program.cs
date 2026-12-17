@@ -18,6 +18,14 @@ internal static class Program
 
             var analyzer = new FileAnalyzer();
             var result = await analyzer.AnalyzeAsync(validPath);
+            Require(result.BinaryStrings is not null &&
+                    result.BinaryStrings.Strings.Any(item => item.Value.Contains("KERNEL32.dll", StringComparison.Ordinal)),
+                "Embedded printable strings were not extracted from the PE sample.");
+            Require(result.BinaryStrings!.Engine is "Rust native engine" or "C# managed fallback",
+                "Binary string extraction did not report the active engine.");
+            if (File.Exists(Path.Combine(AppContext.BaseDirectory, "umveil_native.dll")))
+                Require(result.BinaryStrings.Engine == "Rust native engine",
+                    "The native DLL was deployed but the Rust scanner was not used.");
 
             Require(result.DetectedFormat == "Windows Portable Executable (PE)",
                 "Valid PE image was not identified.");
@@ -178,6 +186,7 @@ internal static class Program
                 "An ELF program-header table outside the file was not flagged.");
 
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
+            Console.WriteLine("PASS: Bounded embedded-string extraction through the Rust engine or managed fallback.");
             Console.WriteLine("PASS: ELF writable/executable memory and executable-stack review.");
             Console.WriteLine("PASS: Malformed ELF program-header offsets are rejected.");
 
@@ -234,6 +243,8 @@ internal static class Program
             Require(htmlReport.Contains("Unsafe path", StringComparison.Ordinal),
                 "HTML report did not include archive path warnings.");
             string peHtmlReport = reportExporter.CreateHtml(nativeCodeResult);
+            Require(peHtmlReport.Contains("<h2>Embedded strings</h2>", StringComparison.Ordinal),
+                "HTML report did not include extracted binary strings.");
             Require(peHtmlReport.Contains("<h2>PE sections</h2>", StringComparison.Ordinal) &&
                     peHtmlReport.Contains("<h2>PE structural review</h2>", StringComparison.Ordinal) &&
                     peHtmlReport.Contains("<h2>PE imports</h2>", StringComparison.Ordinal) &&

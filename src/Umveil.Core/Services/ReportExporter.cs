@@ -125,6 +125,16 @@ public sealed class ReportExporter
         }
         html.AppendLine("</tbody></table>");
 
+        if (result.BinaryStrings is { } binaryStrings)
+        {
+            html.AppendLine("<h2>Embedded strings</h2>");
+            html.AppendLine($"<p>{E(binaryStrings.Strings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))} strings · {E(binaryStrings.Engine)} · scanned {E(binaryStrings.ScannedBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))} bytes{(binaryStrings.Truncated ? " · bounded scan; more results may exist" : string.Empty)}</p>");
+            html.AppendLine("<table><thead><tr><th>File offset</th><th>Encoding</th><th>Value</th></tr></thead><tbody>");
+            foreach (BinaryStringInfo item in binaryStrings.Strings)
+                html.AppendLine($"<tr><td><code>0x{item.Offset:X}</code></td><td>{E(item.Encoding)}</td><td><code>{E(item.Value)}</code></td></tr>");
+            html.AppendLine("</tbody></table>");
+        }
+
         html.AppendLine("<h2>Inspection notes</h2><ul>");
         foreach (string note in result.Notes)
             html.AppendLine($"<li>{E(note)}</li>");

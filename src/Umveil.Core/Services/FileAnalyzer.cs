@@ -77,6 +77,10 @@ public sealed class FileAnalyzer
             }
         }
 
+        BinaryStringScanInfo? binaryStrings = pe is not null || elf is not null || format.StartsWith("Mach-O", StringComparison.Ordinal)
+            ? BinaryStringExtractor.Extract(fullPath)
+            : null;
+
         IReadOnlyList<PeApiIndicator> apiIndicators = pe is null
             ? Array.Empty<PeApiIndicator>()
             : new PeApiAnalyzer().Analyze(pe.Imports);
@@ -117,6 +121,13 @@ public sealed class FileAnalyzer
 
         if (elf is not null)
             notes.AddRange(elf.Notes);
+
+        if (binaryStrings is not null)
+        {
+            notes.Add($"Embedded ASCII strings extracted: {binaryStrings.Strings.Count} using {binaryStrings.Engine}.");
+            if (binaryStrings.Truncated)
+                notes.Add($"String extraction was bounded to {binaryStrings.ScannedBytes:N0} bytes or the result limit; the complete file may contain more strings.");
+        }
 
         if (sourceScan.Language is not null)
         {
@@ -165,7 +176,8 @@ public sealed class FileAnalyzer
             archiveEntries,
             peSecurityFindings,
             entryPointDisplay,
-            elf);
+            elf,
+            binaryStrings);
     }
 
     private static string DetectFormat(ReadOnlySpan<byte> header, string extension)
