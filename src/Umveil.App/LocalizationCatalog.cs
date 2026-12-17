@@ -172,7 +172,7 @@ internal static class LocalizationCatalog
         ["NativeErrorMessage"] = "Unable to decode native machine code. The file may not contain accessible executable sections, or it may be damaged.",
         ["ErrorTitle"] = "Error",
         ["NotAvailable"] = "Not available",
-        ["LogLanguageChanged"] = "Interface language changed to "
+        ["LogLanguageChanged"] = "Interface language changed to ",
         ["ElfTitle"] = "ELF image structure",
         ["ElfDescription"] = "Read-only inspection of the ELF header, sections and load segments. No binaries are loaded or executed.",
         ["ElfEmpty"] = "Select an ELF executable, shared object or object file to inspect its structure.",
@@ -364,7 +364,7 @@ internal static class LocalizationCatalog
         ["NativeErrorMessage"] = "Не удалось декодировать машинный код. В файле может не быть доступных исполняемых секций или файл повреждён.",
         ["ErrorTitle"] = "Ошибка",
         ["NotAvailable"] = "Недоступно",
-        ["LogLanguageChanged"] = "Язык интерфейса изменён: "
+        ["LogLanguageChanged"] = "Язык интерфейса изменён: ",
         ["ElfTitle"] = "Структура ELF",
         ["ElfDescription"] = "Чтение заголовка ELF, секций и сегментов без запуска и загрузки исследуемого файла.",
         ["ElfEmpty"] = "Выберите ELF-программу, библиотеку или объектный файл для анализа структуры.",
@@ -556,7 +556,7 @@ internal static class LocalizationCatalog
         ["NativeErrorMessage"] = "Impossibile decodificare il codice macchina nativo. Il file potrebbe non contenere sezioni eseguibili accessibili o essere danneggiato.",
         ["ErrorTitle"] = "Errore",
         ["NotAvailable"] = "Non disponibile",
-        ["LogLanguageChanged"] = "Lingua dell'interfaccia impostata su "
+        ["LogLanguageChanged"] = "Lingua dell'interfaccia impostata su ",
         ["ElfTitle"] = "Struttura dell'immagine ELF",
         ["ElfDescription"] = "Ispezione in sola lettura dell'intestazione ELF, delle sezioni e dei segmenti. I file non vengono caricati né eseguiti.",
         ["ElfEmpty"] = "Seleziona un eseguibile ELF, una libreria condivisa o un file oggetto.",
@@ -748,7 +748,7 @@ internal static class LocalizationCatalog
         ["NativeErrorMessage"] = "Impossible de décoder le code machine natif. Le fichier ne contient peut-être aucune section exécutable accessible ou il est endommagé.",
         ["ErrorTitle"] = "Erreur",
         ["NotAvailable"] = "Indisponible",
-        ["LogLanguageChanged"] = "Langue de l'interface : "
+        ["LogLanguageChanged"] = "Langue de l'interface : ",
         ["ElfTitle"] = "Structure de l'image ELF",
         ["ElfDescription"] = "Inspection en lecture seule de l'en-tête ELF, des sections et des segments. Aucun fichier n'est chargé ni exécuté.",
         ["ElfEmpty"] = "Sélectionnez un exécutable ELF, une bibliothèque partagée ou un fichier objet.",
