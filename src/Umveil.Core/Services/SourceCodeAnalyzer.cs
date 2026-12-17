@@ -219,7 +219,17 @@ public sealed class SourceCodeAnalyzer
 
     private static bool IsSecretPlaceholder(string line)
     {
-        Match match = SecretAssignmentRegex.Match(line);
+        Match match;
+        try
+        {
+            match = SecretAssignmentRegex.Match(line);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // On timeout, do not suppress the possible-secret finding.
+            return false;
+        }
+
         if (!match.Success)
             return false;
 
