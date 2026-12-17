@@ -48,6 +48,7 @@ internal static class SourceFlowAnalyzer
 
     private static readonly Regex IdentifierPattern = CreateRegex(@"(?<![A-Za-z0-9_])\$?[A-Za-z_]\w*");
     private static readonly Regex PythonFunctionPattern = CreateRegex(@"^\s*(?:async\s+)?def\s+[A-Za-z_]\w*\s*\(");
+
     private static readonly HashSet<string> ControlKeywords = new(StringComparer.Ordinal)
     {
         "if", "for", "foreach", "while", "switch", "catch", "using", "return",
@@ -96,81 +97,76 @@ internal static class SourceFlowAnalyzer
                     originalLine, ref inBlockComment, ref activeQuote, ref activeTripleQuote, ref escaped);
                 string trimmed = code.Trim();
 
-            if (extension.Equals(".py", StringComparison.OrdinalIgnoreCase))
-            {
-                int indentation = CountIndentation(code);
-                if (PythonFunctionPattern.IsMatch(code))
+                if (extension.Equals(".py", StringComparison.OrdinalIgnoreCase))
                 {
-                    taintedVariables.Clear();
-                    pythonMethodIndent = indentation;
+                    int indentation = CountIndentation(code);
+                    if (PythonFunctionPattern.IsMatch(code))
+                    {
+                        taintedVariables.Clear();
+                        pythonMethodIndent = indentation;
+                    }
+                    else if (pythonMethodIndent is int methodIndent &&
+                             trimmed.Length > 0 && indentation <= methodIndent)
+                    {
+                        taintedVariables.Clear();
+                        pythonMethodIndent = null;
+                    }
                 }
-                else if (pythonMethodIndent is int methodIndent &&
-                         trimmed.Length > 0 && indentation <= methodIndent)
-                {
-                    taintedVariables.Clear();
-                    pythonMethodIndent = null;
-                }
-            }
-            else
-            {
-                if (IsLikelyFunctionDeclaration(code))
+                else if (IsLikelyFunctionDeclaration(code))
                 {
                     taintedVariables.Clear();
                     pendingMethodBody = true;
                 }
-            }
 
-            // Track simple assignments and aliases. Reassignment to an untainted value
-            // clears the variable to avoid carrying stale taint indefinitely.
-            Match assignment = AssignmentPattern.Match(code);
-            if (assignment.Success)
-            {
-                string variable = assignment.Groups["name"].Value;
-                string rhs = assignment.Groups["rhs"].Value;
-                bool compound = assignment.Groups["operator"].Value == "+=";
-
-                Taint? valueTaint = null;
-                if (compound && taintedVariables.TryGetValue(variable, out Taint? previous))
-                    valueTaint = previous;
-
-                valueTaint ??= FindTaint(rhs, taintedVariables, lineNumber);
-                if (valueTaint is null)
+                Match assignment = AssignmentPattern.Match(code);
+                if (assignment.Success)
                 {
-                    taintedVariables.Remove(variable);
+                    string variable = assignment.Groups["name"].Value;
+                    string rhs = assignment.Groups["rhs"].Value;
+                    bool compound = assignment.Groups["operator"].Value == "+=";
+
+                    Taint? valueTaint = null;
+                    if (compound && taintedVariables.TryGetValue(variable, out Taint? previous))
+                        valueTaint = previous;
+
+                    valueTaint ??= FindTaint(rhs, taintedVariables, lineNumber);
+                    if (valueTaint is null)
+                    {
+                        taintedVariables.Remove(variable);
+                    }
+                    else
+                    {
+                        string path = AppendPath(valueTaint.Path, $"{variable} (line {lineNumber})");
+                        taintedVariables[variable] = valueTaint with { Path = path };
+                    }
                 }
-                else
+
+                AddSinkFindings(code, originalLine, lineNumber, ProcessSinkPattern,
+                    "UMV-SRC-009", "High", "Untrusted input reaches a command or code-execution sink",
+                    "A value originating from a request or interactive input reaches a process-launch or dynamic-evaluation call through a tracked assignment or alias.",
+                    "Validate and constrain the input at the trust boundary. Avoid shell execution and dynamic evaluation; use fixed executable paths and argument arrays with strict allow-lists.",
+                    "Medium", taintedVariables, findings);
+
+                AddSinkFindings(code, originalLine, lineNumber, SqlSinkPattern,
+                    "UMV-SRC-010", "High", "Untrusted input reaches a SQL execution sink",
+                    "A value originating from a request or interactive input reaches a database execution call through a tracked assignment or alias.",
+                    "Use parameterized queries and bind untrusted values as parameters. Do not concatenate request data into SQL text.",
+                    "Medium", taintedVariables, findings);
+
+                int opens = CountCharacter(code, '{');
+                int closes = CountCharacter(code, '}');
+                if (pendingMethodBody && opens > 0)
                 {
-                    string path = AppendPath(valueTaint.Path, $"{variable} (line {lineNumber})");
-                    taintedVariables[variable] = valueTaint with { Path = path };
+                    activeMethodDepth = braceDepth + opens - closes;
+                    pendingMethodBody = false;
                 }
-            }
 
-            AddSinkFindings(code, originalLine, lineNumber, ProcessSinkPattern,
-                "UMV-SRC-009", "High", "Untrusted input reaches a command or code-execution sink",
-                "A value originating from a request or interactive input reaches a process-launch or dynamic-evaluation call through a tracked assignment or alias.",
-                "Validate and constrain the input at the trust boundary. Avoid shell execution and dynamic evaluation; use fixed executable paths and argument arrays with strict allow-lists.",
-                "Medium", taintedVariables, findings);
-
-            AddSinkFindings(code, originalLine, lineNumber, SqlSinkPattern,
-                "UMV-SRC-010", "High", "Untrusted input reaches a SQL execution sink",
-                "A value originating from a request or interactive input reaches a database execution call through a tracked assignment or alias.",
-                "Use parameterized queries and bind untrusted values as parameters. Do not concatenate request data into SQL text.",
-                "Medium", taintedVariables, findings);
-
-            int opens = CountCharacter(code, '{');
-            int closes = CountCharacter(code, '}');
-            if (pendingMethodBody && opens > 0)
-            {
-                activeMethodDepth = braceDepth + opens - closes;
-                pendingMethodBody = false;
-            }
-            braceDepth = Math.Max(0, braceDepth + opens - closes);
-            if (activeMethodDepth is int methodDepth && braceDepth < methodDepth)
-            {
-                taintedVariables.Clear();
-                activeMethodDepth = null;
-            }
-
+                braceDepth = Math.Max(0, braceDepth + opens - closes);
+                if (activeMethodDepth is int methodDepth && braceDepth < methodDepth)
+                {
+                    taintedVariables.Clear();
+                    activeMethodDepth = null;
+                }
             }
             catch (RegexMatchTimeoutException)
             {
@@ -208,9 +204,11 @@ internal static class SourceFlowAnalyzer
             int afterSink = sink.Index + sink.Length;
             while (afterSink < code.Length && char.IsWhiteSpace(code[afterSink]))
                 afterSink++;
+
             string arguments = afterSink < code.Length && code[afterSink] == '('
                 ? ExtractCallArguments(code, afterSink)
                 : code[afterSink..];
+
             Taint? taint = FindTaint(arguments, taintedVariables, lineNumber);
             if (taint is null)
                 continue;
@@ -364,63 +362,13 @@ internal static class SourceFlowAnalyzer
 
         ReadOnlySpan<char> prefix = line[..open].TrimEnd();
         int nameStart = prefix.Length;
-        while (nameStart > 0 &&
-               (char.IsLetterOrDigit(prefix[nameStart - 1]) || prefix[nameStart - 1] is '_' or '        extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".java", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".kt", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".py", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".js", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".mjs", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".cjs", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".ts", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".php", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".go", StringComparison.OrdinalIgnoreCase) ||
-        extension.Equals(".ps1", StringComparison.OrdinalIgnoreCase);
-
-    private static Regex CreateRegex(string pattern) =>
-        new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, MatchTimeout);
-
-    private static int CountIndentation(string value)
-    {
-        int count = 0;
-        foreach (char character in value)
+        while (nameStart > 0)
         {
-            if (character == ' ')
-                count++;
-            else if (character == '\t')
-                count += 4;
+            char previous = prefix[nameStart - 1];
+            if (char.IsLetterOrDigit(previous) || previous == '_' || previous == '$')
+                nameStart--;
             else
                 break;
-        }
-        return count;
-    }
-
-    private static int CountCharacter(string value, char target)
-    {
-        int count = 0;
-        foreach (char character in value)
-            if (character == target)
-                count++;
-        return count;
-    }
-
-    private static string AppendPath(string current, string next)
-    {
-        string combined = $"{current} -> {next}";
-        return combined.Length <= MaximumPathLength
-            ? combined
-            : combined[..(MaximumPathLength - 1)] + "…";
-    }
-
-    private static string TrimEvidence(string value)
-    {
-        string compact = Regex.Replace(value.Trim(), @"\s+", " ");
-        return compact.Length <= 180 ? compact : compact[..179] + "…";
-    }
-}
-))
-        {
-            nameStart--;
         }
 
         if (nameStart == prefix.Length)
@@ -430,7 +378,6 @@ internal static class SourceFlowAnalyzer
         if (ControlKeywords.Contains(name.ToString()))
             return false;
 
-        // A declaration needs a return type/modifier or an explicit function keyword.
         ReadOnlySpan<char> beforeName = prefix[..nameStart].TrimEnd();
         return beforeName.Length > 0 ||
                prefix.StartsWith("function ", StringComparison.Ordinal);
