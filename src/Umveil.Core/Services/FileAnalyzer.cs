@@ -130,7 +130,9 @@ public sealed class FileAnalyzer
 
         if (binaryStrings is not null)
         {
-            notes.Add($"Embedded ASCII strings extracted: {binaryStrings.Strings.Count} using {binaryStrings.Engine}.");
+            notes.Add($"Embedded printable strings extracted: {binaryStrings.Strings.Count} using {binaryStrings.Engine}.");
+            if (binaryStrings.ContentProfile is { } profile)
+                notes.Add($"Binary content profile: Shannon entropy {profile.ShannonEntropyBits:F3} bits per byte; printable ASCII {profile.PrintablePercent:F1}%; zero bytes {profile.ZeroBytePercent:F1}%. These metrics are descriptive and do not prove packing or maliciousness.");
             if (binaryStrings.Truncated)
                 notes.Add($"String extraction was bounded to {binaryStrings.ScannedBytes:N0} bytes or the result limit; the complete file may contain more strings.");
         }
