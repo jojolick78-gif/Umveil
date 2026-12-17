@@ -358,6 +358,26 @@ internal static class Program
                     elfDisassembly.Contains("Not reached", StringComparison.Ordinal),
                 "The ELF entry-point disassembly did not include instructions and its bounded CFG reachability view.");
 
+            string elfFunctionPath = Path.Combine(tempDirectory, "sample-elf64-function-symbol");
+            byte[] elfFunctionImage = BuildElf64Sample();
+            WriteUInt64(elfFunctionImage, 0x3C0, 0x400050);
+            WriteUInt64(elfFunctionImage, 0x1E0, 32);
+            elfFunctionImage[0x150] = 0xB9; // mov ecx, 99
+            elfFunctionImage[0x151] = 0x63;
+            elfFunctionImage[0x152] = 0x00;
+            elfFunctionImage[0x153] = 0x00;
+            elfFunctionImage[0x154] = 0x00;
+            elfFunctionImage[0x155] = 0xC3; // ret
+            await File.WriteAllBytesAsync(elfFunctionPath, elfFunctionImage);
+            var elfFunctionResult = await analyzer.AnalyzeAsync(elfFunctionPath);
+            string elfFunctionListing = await new PortableNativeDisassembler().DisassembleAsync(
+                elfFunctionPath, elfFunctionResult);
+            Require(elfFunctionListing.Contains("Target: ELF function symbol sample_entry", StringComparison.Ordinal) &&
+                    elfFunctionListing.Contains("Entry point: 0x400050", StringComparison.OrdinalIgnoreCase) &&
+                    elfFunctionListing.Contains("mov ecx", StringComparison.OrdinalIgnoreCase) &&
+                    elfFunctionListing.Contains("RET", StringComparison.OrdinalIgnoreCase),
+                "ELF dynamic FUNC symbol discovery did not produce a bounded preview for the additional function.");
+
             string branchElfPath = Path.Combine(tempDirectory, "sample-elf64-branch-cfg");
             byte[] branchElf = BuildElf64Sample();
             // JMP +2 skips two linear NOPs; the target RET is in a later basic block.
