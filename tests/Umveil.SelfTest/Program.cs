@@ -355,18 +355,45 @@ internal static class Program
                 "A Mach-O load command with an invalid cmdsize was not rejected safely.");
 
             string javaClassPath = Path.Combine(tempDirectory, "sample-java.class");
-            byte[] javaClass = new byte[16];
-            javaClass[0] = 0xCA; javaClass[1] = 0xFE; javaClass[2] = 0xBA; javaClass[3] = 0xBE;
-            WriteUInt16BigEndian(javaClass, 4, 0);
-            WriteUInt16BigEndian(javaClass, 6, 61);
-            WriteUInt16BigEndian(javaClass, 8, 5);
-            await File.WriteAllBytesAsync(javaClassPath, javaClass);
+            byte[] javaClassBytes = BuildJavaClassSample();
+            await File.WriteAllBytesAsync(javaClassPath, javaClassBytes);
             var javaClassResult = await analyzer.AnalyzeAsync(javaClassPath);
-            Require(javaClassResult.DetectedFormat == "Java class bytecode" && javaClassResult.MachO is null,
-                "The shared CAFEBABE signature caused a Java class file to be misidentified as a universal Mach-O binary.");
+            JavaClassMetadata javaMetadata = javaClassResult.JavaClass ??
+                throw new InvalidOperationException("A valid Java class file was not structurally inspected.");
+            Require(javaClassResult.DetectedFormat.StartsWith("Java Class File", StringComparison.Ordinal) &&
+                    javaClassResult.MachO is null &&
+                    javaMetadata.ClassName == "example.Sample" &&
+                    javaMetadata.SuperClassName == "java.lang.Object",
+                "Java class identity or CAFEBABE/Mach-O disambiguation failed.");
+            Require(javaMetadata.MajorVersion == 61 && javaMetadata.MinorVersion == 0 &&
+                    javaMetadata.SourceFile == "Sample.java" &&
+                    javaMetadata.Methods.Any(method => method.Name == "<init>" &&
+                        method.CodeLength == 1 && method.InstructionCount == 1),
+                "Java class versions, SourceFile or Code attribute instruction count were not decoded.");
+            Require(javaMetadata.ConstantPoolTagCounts.Any(item => item.Tag == "Utf8" && item.Count >= 5) &&
+                    javaMetadata.Attributes.Any(item => item.Name == "Code" && item.Scope == "Method"),
+                "Java constant-pool tags or method attributes were not enumerated.");
+
+            string malformedJavaPath = Path.Combine(tempDirectory, "malformed-java.class");
+            byte[] malformedJava = javaClassBytes[..^3];
+            await File.WriteAllBytesAsync(malformedJavaPath, malformedJava);
+            var malformedJavaResult = await analyzer.AnalyzeAsync(malformedJavaPath);
+            Require(malformedJavaResult.JavaClass is null &&
+                    malformedJavaResult.DetectedFormat.StartsWith("Java class candidate", StringComparison.Ordinal),
+                "A truncated Java class structure was not safely rejected.");
+
+            string malformedReferencePath = Path.Combine(tempDirectory, "malformed-java-reference.class");
+            byte[] malformedReference = (byte[])javaClassBytes.Clone();
+            WriteUInt16BigEndian(malformedReference, 28, 0x7FFF);
+            await File.WriteAllBytesAsync(malformedReferencePath, malformedReference);
+            var malformedReferenceResult = await analyzer.AnalyzeAsync(malformedReferencePath);
+            Require(malformedReferenceResult.JavaClass is null,
+                "An invalid Java constant-pool reference was accepted.");
 
             Console.WriteLine("PASS: Mach-O32/64 thin images, endianness, segments, sections and LC_MAIN entry point.");
             Console.WriteLine("PASS: Fat/universal Mach-O slices and Java CAFEBABE signature disambiguation.");
+            Console.WriteLine("PASS: Java class version, constant pool, members, attributes and bounded bytecode decoding.");
+            Console.WriteLine("PASS: Truncated Java class files and invalid constant-pool references are rejected.");
             Console.WriteLine("PASS: Mach-O malformed load-command bounds and HTML report export.");
 
             Console.WriteLine("PASS: ELF32/ELF64 headers, endianness, architecture, sections and segments.");
@@ -903,6 +930,48 @@ internal static class Program
         WriteUInt32(bytes, section + 20, 0x200);
         WriteUInt32(bytes, section + 36, 0x60000020);
         return bytes;
+    }
+
+    private static byte[] BuildJavaClassSample()
+    {
+        var bytes = new List<byte>();
+        void U1(byte value) => bytes.Add(value);
+        void U2(ushort value) { bytes.Add((byte)(value >> 8)); bytes.Add((byte)value); }
+        void U4(uint value)
+        {
+            bytes.Add((byte)(value >> 24)); bytes.Add((byte)(value >> 16));
+            bytes.Add((byte)(value >> 8)); bytes.Add((byte)value);
+        }
+        void Utf8(string value)
+        {
+            byte[] data = System.Text.Encoding.UTF8.GetBytes(value);
+            U1(1); U2(checked((ushort)data.Length)); bytes.AddRange(data);
+        }
+
+        U4(0xCAFEBABE);
+        U2(0); U2(61); // Java 17 class-file version
+        U2(10); // constant_pool_count
+        Utf8("example/Sample");       // #1
+        U1(7); U2(1);                  // #2 Class
+        Utf8("java/lang/Object");     // #3
+        U1(7); U2(3);                  // #4 Class
+        Utf8("<init>");               // #5
+        Utf8("()V");                  // #6
+        Utf8("Code");                 // #7
+        Utf8("SourceFile");           // #8
+        Utf8("Sample.java");          // #9
+
+        U2(0x0021); U2(2); U2(4);      // public + super, this, super
+        U2(0);                         // interfaces
+        U2(0);                         // fields
+        U2(1);                         // methods
+        U2(0x0001); U2(5); U2(6); U2(1); // public <init>()V
+        U2(7); U4(13);                 // Code attribute, 13 bytes
+        U2(1); U2(1); U4(1); U1(0xB1); // max stack/locals, return
+        U2(0); U2(0);                  // exception table, nested attributes
+        U2(1);                         // class attributes
+        U2(8); U4(2); U2(9);          // SourceFile -> #9
+        return bytes.ToArray();
     }
 
     private static byte[] BuildMachO64Sample(uint cpuType)
