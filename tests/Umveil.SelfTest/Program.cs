@@ -1115,6 +1115,51 @@ internal static class Program
                     interproceduralFinding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal),
                 "C# interprocedural evidence did not preserve the source, parameter and call-chain path.");
 
+            string ambiguousOverloadPath = Path.Combine(tempDirectory, "ambiguous-overload-flow.cs");
+            await File.WriteAllTextAsync(ambiguousOverloadPath, """
+                public sealed class AmbiguousHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Launch(command);
+                    }
+
+                    private static void Launch(string argument)
+                    {
+                        Process.Start(argument);
+                    }
+
+                    private static void Launch(object argument)
+                    {
+                        Process.Start(argument.ToString());
+                    }
+                }
+                """);
+            var ambiguousOverloadResult = new SourceCodeAnalyzer().Analyze(ambiguousOverloadPath);
+            Require(!ambiguousOverloadResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "C# interprocedural flow guessed between ambiguous same-name/same-arity overloads.");
+
+            string namedArgumentFlowPath = Path.Combine(tempDirectory, "named-argument-flow.cs");
+            await File.WriteAllTextAsync(namedArgumentFlowPath, """
+                public sealed class NamedArgumentHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Execute(suppliedCommand: command);
+                    }
+
+                    private static void Execute(string suppliedCommand)
+                    {
+                        Process.Start(suppliedCommand);
+                    }
+                }
+                """);
+            var namedArgumentFlowResult = new SourceCodeAnalyzer().Analyze(namedArgumentFlowPath);
+            Require(!namedArgumentFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "C# interprocedural flow treated an unsupported named argument as a positional argument.");
+
             string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");
             await File.WriteAllTextAsync(branchFlowPath, """
                 public sealed class BranchHandler
