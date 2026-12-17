@@ -421,9 +421,23 @@ internal static class MachOInspector
             }
             else if (command == LcCodeSignature)
             {
-                summary = commandSize >= 16
-                    ? $"Code-signature data at 0x{U32(commandData, 8, bigEndian):X} ({U32(commandData, 12, bigEndian)} bytes)."
-                    : "Invalid code-signature command size.";
+                if (commandSize < 16)
+                {
+                    notes.Add("LC_CODE_SIGNATURE is shorter than its required 16-byte structure.");
+                    summary = "Invalid code-signature command size.";
+                }
+                else
+                {
+                    uint dataOffset = U32(commandData, 8, bigEndian);
+                    uint dataSize = U32(commandData, 12, bigEndian);
+                    bool rangeValid = dataSize > 0 && RangeInsideFile(dataOffset, dataSize, sliceSize);
+                    if (!rangeValid)
+                    {
+                        notes.Add($"LC_CODE_SIGNATURE data range (offset 0x{dataOffset:X}, size 0x{dataSize:X}) is empty or extends beyond its Mach-O slice.");
+                    }
+
+                    summary = $"Code-signature data at 0x{dataOffset:X} ({dataSize} bytes); range {(rangeValid ? "valid" : "invalid")}. Cryptographic verification is not performed.";
+                }
             }
             else if (command is 4 or 5)
             {
