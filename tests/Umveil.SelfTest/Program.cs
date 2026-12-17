@@ -642,8 +642,9 @@ internal static class Program
                     controlFlow.CallSites[0].TargetHint.Contains("print", StringComparison.Ordinal) &&
                     controlFlow.CallSites[0].Evidence.Contains("not a resolved call edge", StringComparison.Ordinal),
                 "Python call-site name hints were not produced with an explicit uncertainty label.");
-            Require(controlFlow.CodeObjects[0].PseudoCode?.Contains("goto L14", StringComparison.Ordinal) == true &&
-                    controlFlow.CodeObjects[0].PseudoCode.Contains("stack state at this control-flow boundary", StringComparison.Ordinal),
+            Require(controlFlow.CodeObjects[0].PseudoCode is { } pythonPseudo &&
+                    pythonPseudo.Contains("goto L14", StringComparison.Ordinal) &&
+                    pythonPseudo.Contains("stack state at this control-flow boundary", StringComparison.Ordinal),
                 "Python-like pseudocode did not show branch targets and explicitly mark unknown stack state at block boundaries.");
 
             string flowHtml = new ReportExporter().CreateHtml(controlFlowResult);
@@ -1477,7 +1478,7 @@ internal static class Program
         WriteUInt32BigEndian(bytes, symbolCommand + 8, 0x140); // symoff
         WriteUInt32BigEndian(bytes, symbolCommand + 12, 1); // nsyms
         WriteUInt32BigEndian(bytes, symbolCommand + 16, 0x150); // stroff
-        WriteUInt32BigEndian(bytes, symbolCommand + 20, 8); // strsize
+        WriteUInt32BigEndian(bytes, symbolCommand + 20, 9); // strsize: NUL + 7-byte name + NUL
 
         WriteUInt32BigEndian(bytes, 0x140, 1); // n_strx -> "_main32"
         bytes[0x144] = 0x0F; // N_SECT | N_EXT
