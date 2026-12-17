@@ -346,6 +346,14 @@ internal static class Program
                 "ELF64 architecture or ABI metadata was not reported.");
             Require(elf64Result.EntryPointDisplay == "0x0000000000400040",
                 "ELF64 entry point was not formatted as a 64-bit address.");
+            Require(PortableNativeDisassembler.CanDisassemble(elf64Result),
+                "A little-endian x86-64 ELF executable with a file-backed executable entry segment was not enabled for disassembly.");
+            string elfDisassembly = await new PortableNativeDisassembler().DisassembleAsync(elf64Path, elf64Result);
+            Require(elfDisassembly.Contains("Format: ELF", StringComparison.Ordinal) &&
+                    elfDisassembly.Contains("Entry point: 0x400040", StringComparison.Ordinal) &&
+                    elfDisassembly.Contains("Decoded instructions:", StringComparison.Ordinal) &&
+                    elfDisassembly.Contains("RET", StringComparison.OrdinalIgnoreCase),
+                "The ELF entry-point disassembly did not include decoded instructions.");
             Require(elf64.Sections.Any(section => section.Name == ".text") &&
                     elf64.Sections.Any(section => section.Name == ".shstrtab"),
                 "ELF section names were not resolved from the section-name string table.");
@@ -501,6 +509,14 @@ internal static class Program
             Require(machO64.LoadCommands.Any(command => command.Command == "LC_LOAD_DYLIB" &&
                     command.Summary.Contains("/usr/lib/libSystem.B.dylib", StringComparison.Ordinal)),
                 "Mach-O dylib load-command name was not decoded.");
+            Require(PortableNativeDisassembler.CanDisassemble(machO64Result),
+                "A thin x86_64 Mach-O image with a file-backed LC_MAIN entry point was not enabled for disassembly.");
+            string machODisassembly = await new PortableNativeDisassembler().DisassembleAsync(machO64Path, machO64Result);
+            Require(machODisassembly.Contains("Format: Mach-O", StringComparison.Ordinal) &&
+                    machODisassembly.Contains("Entry point: 0x100000200", StringComparison.OrdinalIgnoreCase) &&
+                    machODisassembly.Contains("Decoded instructions:", StringComparison.Ordinal) &&
+                    machODisassembly.Contains("RET", StringComparison.OrdinalIgnoreCase),
+                "The Mach-O entry-point disassembly did not include decoded instructions.");
 
             Require(machO64.LoadCommands.Any(command => command.Command == "LC_SYMTAB" &&
                     command.Summary.Contains("1 symbol", StringComparison.Ordinal)) &&
@@ -508,6 +524,25 @@ internal static class Program
                         symbol.Type == "Section" && symbol.Binding == "External" &&
                         symbol.Section == "Section #1" && symbol.Value == "0x0000000100000200"),
                 "Mach-O LC_SYMTAB nlist64 entry or string-table symbol name was not decoded.");
+
+            string changedElfPath = Path.Combine(tempDirectory, "changed-after-analysis-elf");
+            byte[] changedElf = BuildElf64Sample();
+            changedElf[0x140] ^= 0x01;
+            await File.WriteAllBytesAsync(changedElfPath, changedElf);
+            bool changedElfRejected = false;
+            try
+            {
+                _ = await new PortableNativeDisassembler().DisassembleAsync(changedElfPath, elf64Result);
+            }
+            catch (InvalidDataException)
+            {
+                changedElfRejected = true;
+            }
+            Require(changedElfRejected,
+                "Portable native disassembly did not reject an ELF file that changed after initial analysis.");
+
+            Require(!PortableNativeDisassembler.CanDisassemble(fatMachOResult),
+                "A universal Mach-O image was incorrectly enabled for the thin-slice disassembler.");
 
             string machO32Path = Path.Combine(tempDirectory, "sample-macho32-big-endian");
             await File.WriteAllBytesAsync(machO32Path, BuildMachO32BigEndianSample());
@@ -1660,6 +1695,14 @@ internal static class Program
         WriteUInt32(bytes, 0x3E0, 1); // DT_HASH nbucket
         WriteUInt32(bytes, 0x3E4, 2); // DT_HASH nchain (symbol count)
 
+        // Small x86-64 entry-point instruction sequence: mov eax, 42; ret.
+        bytes[0x140] = 0xB8;
+        bytes[0x141] = 0x2A;
+        bytes[0x142] = 0x00;
+        bytes[0x143] = 0x00;
+        bytes[0x144] = 0x00;
+        bytes[0x145] = 0xC3;
+
         // Section-name string table.
         WriteAscii(bytes, 0x160, "\0.text\0.shstrtab\0");
 
@@ -2357,6 +2400,14 @@ internal static class Program
         WriteUInt32(bytes, segment + 56, 7);
         WriteUInt32(bytes, segment + 60, 5);
         WriteUInt32(bytes, segment + 64, 1);
+
+        // Small x86-64 entry-point instruction sequence: mov eax, 42; ret.
+        bytes[0x200] = 0xB8;
+        bytes[0x201] = 0x2A;
+        bytes[0x202] = 0x00;
+        bytes[0x203] = 0x00;
+        bytes[0x204] = 0x00;
+        bytes[0x205] = 0xC3;
 
         const int section = segment + 72;
         WriteAscii(bytes, section, "__text");
