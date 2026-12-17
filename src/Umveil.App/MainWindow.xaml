@@ -538,7 +538,7 @@
                                     <TextBlock Text="{DynamicResource StructureTitle}" Style="{StaticResource PageTitle}" />
                                     <TextBlock Text="{DynamicResource StructureSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                                 </StackPanel>
-                                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                                <Border x:Name="PeSectionsPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Sections}" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="{DynamicResource SectionsDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
@@ -554,7 +554,7 @@
                                         </DataGrid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                                <Border x:Name="ElfStructurePanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource ElfTitle}" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="{DynamicResource ElfDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
@@ -585,7 +585,7 @@
                                         </DataGrid>
                                     </StackPanel>
                                 </Border>
-                                <Grid>
+                                <Grid x:Name="PeDependenciesPanel">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="*" />
@@ -633,7 +633,7 @@
                                     <TextBlock Text="{DynamicResource ApiTitle}" Style="{StaticResource PageTitle}" />
                                     <TextBlock Text="{DynamicResource ApiSubtitle}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                                 </StackPanel>
-                                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                                <Border x:Name="PeSecurityPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource PeSecurityTitle}" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="{DynamicResource PeSecurityDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,10" />
@@ -649,7 +649,7 @@
                                         </DataGrid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                                <Border x:Name="ElfSecurityPanel" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource ElfSecurityTitle}" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="{DynamicResource ElfSecurityDescription}" Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
@@ -666,7 +666,7 @@
                                         </DataGrid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource CardBorder}">
+                                <Border x:Name="PeApiIndicatorsPanel" Style="{StaticResource CardBorder}">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource ApiDescription}" Foreground="#526A83"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,0,0,16" />

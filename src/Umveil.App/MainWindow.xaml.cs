@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        UpdateFormatPanels(null);
 
         _navigationButtons =
         [
@@ -211,6 +212,23 @@ public partial class MainWindow : Window
         AppendTerminal(T("LogLanguageChanged") + languageCode);
     }
 
+    private void UpdateFormatPanels(AnalysisResult? result)
+    {
+        bool isPe = result is not null &&
+            (string.Equals(result.DetectedFormat, "Windows Portable Executable (PE)", StringComparison.Ordinal) ||
+             result.DetectedFormat.StartsWith("Windows PE candidate", StringComparison.Ordinal));
+        bool isElf = result?.Elf is not null;
+
+        PeSectionsPanel.Visibility = isPe ? Visibility.Visible : Visibility.Collapsed;
+        PeDependenciesPanel.Visibility = isPe ? Visibility.Visible : Visibility.Collapsed;
+        PeSecurityPanel.Visibility = isPe ? Visibility.Visible : Visibility.Collapsed;
+        PeApiIndicatorsPanel.Visibility = result?.ApiIndicators.Count > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        ElfStructurePanel.Visibility = isElf ? Visibility.Visible : Visibility.Collapsed;
+        ElfSecurityPanel.Visibility = isElf ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void Navigate_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button || !int.TryParse(button.Tag?.ToString(), out int index) ||
@@ -312,6 +330,7 @@ public partial class MainWindow : Window
         _currentFileIsManaged = false;
         _currentFileIsNativeDisassemblable = false;
         _currentAnalysisResult = null;
+        UpdateFormatPanels(null);
         _currentSha256 = null;
         _decompiledArtifact = null;
         _nativeDisassembly = null;
@@ -332,6 +351,7 @@ public partial class MainWindow : Window
 
             _currentFilePath = result.FullPath;
             _currentAnalysisResult = result;
+            UpdateFormatPanels(result);
             _currentFileIsManaged = result.IsManaged == true;
             _currentFileIsNativeDisassemblable =
                 result.DetectedFormat == "Windows Portable Executable (PE)" &&

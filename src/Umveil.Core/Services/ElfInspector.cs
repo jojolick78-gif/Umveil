@@ -116,7 +116,7 @@ internal static class ElfInspector
             }
             else
             {
-                int count = Math.Min(programHeaderCount, MaximumProgramHeaders);
+                int count = Math.Min((int)programHeaderCount, MaximumProgramHeaders);
                 if (programHeaderCount > MaximumProgramHeaders)
                     notes.Add($"Program-header list capped at {MaximumProgramHeaders} of {programHeaderCount} entries.");
 
@@ -191,7 +191,7 @@ internal static class ElfInspector
         }
         else if (sectionTableUsable)
         {
-            int count = Math.Min(sectionHeaderCount, MaximumSections);
+            int count = Math.Min((int)sectionHeaderCount, MaximumSections);
             if (sectionHeaderCount > MaximumSections)
                 notes.Add($"Section list capped at {MaximumSections} of {sectionHeaderCount} entries.");
 
