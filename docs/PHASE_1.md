@@ -22,7 +22,7 @@ Phase 1 is the read-only static-analysis foundation: bounded format inspection, 
 | Interprocedural analysis | **Partial: bounded C# same-file argument flow** | C# can follow positional tainted arguments into uniquely resolved same-file methods, with recursion/depth limits. Cross-file/module resolution, return-value summaries, semantic binding, dynamic dispatch and full call graphs remain unimplemented. |
 | Decompilation | **Not complete** | .NET decompilation via ILSpy is available. Java/Kotlin and Python currently have limited inspection/pseudocode; native C/C++/Rust/Go reconstruction is experimental or absent. Implement and test full reconstruction for defined targets without claiming recovery of original source text. |
 | Reports and evidence | **Implemented, with coverage gaps** | JSON and standalone HTML reports exist. Ensure new graph/flow evidence is included consistently and add report schema tests. |
-| Regression/robustness | **Partially implemented** | CI builds .NET and Rust and runs synthetic parser tests. Expand malformed corpus, fuzz/property tests, large-file resource tests and differential tests against trusted format tools. |
+| Regression/robustness | **Partially implemented** | CI builds .NET and Rust and runs synthetic malformed cases plus a deterministic 60-case mutation smoke corpus across PE, ELF, Mach-O, JVM class and CPython pyc inputs. Continue with coverage-guided fuzzing, property tests, broader large-file/resource tests and differential tests against trusted format tools. |
 
 ## Completion gate
 
