@@ -684,10 +684,35 @@ internal static class MachOInspector
             uint sectionType = sectionFlags & 0xFF;
 
             bool isZeroFill = sectionType is 0x1 or 0xC or 0x12;
-            if (!isZeroFill && size > 0 && !RangeInsideFile(dataOffset, size, sliceSize))
-                notes.Add($"Mach-O section {sectionName} in {sectionSegmentName} has a file range outside its slice.");
+
+            if (!string.Equals(sectionSegmentName, name, StringComparison.Ordinal))
+            {
+                notes.Add($"Mach-O section {sectionName} declares segment {sectionSegmentName} but is contained by segment {name}.");
+            }
+
             if (AddOverflows(address, size))
+            {
                 notes.Add($"Mach-O section {sectionName} in {sectionSegmentName} has an overflowing address range.");
+            }
+            else if (size > 0 &&
+                     (address < virtualAddress ||
+                      !RangeInsideFile(address - virtualAddress, size, virtualSize)))
+            {
+                notes.Add($"Mach-O section {sectionName} in {sectionSegmentName} has a virtual-address range outside its segment.");
+            }
+
+            if (!isZeroFill && size > 0)
+            {
+                if (!RangeInsideFile(dataOffset, size, sliceSize))
+                {
+                    notes.Add($"Mach-O section {sectionName} in {sectionSegmentName} has a file range outside its slice.");
+                }
+                else if ((ulong)dataOffset < fileOffset ||
+                         !RangeInsideFile((ulong)dataOffset - fileOffset, size, fileSize))
+                {
+                    notes.Add($"Mach-O section {sectionName} in {sectionSegmentName} has a file range outside its segment.");
+                }
+            }
 
             if (collectDetails && sections.Count < MaximumSections)
             {
