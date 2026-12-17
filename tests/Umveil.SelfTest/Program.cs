@@ -365,13 +365,6 @@ internal static class Program
             Require(javaClassResult.DetectedFormat == "Java class bytecode" && javaClassResult.MachO is null,
                 "The shared CAFEBABE signature caused a Java class file to be misidentified as a universal Mach-O binary.");
 
-            string machOHtmlReport = reportExporter.CreateHtml(machO64Result);
-            Require(machOHtmlReport.Contains("<h2>Mach-O metadata</h2>", StringComparison.Ordinal) &&
-                    machOHtmlReport.Contains("libSystem.B.dylib", StringComparison.Ordinal) &&
-                    machOHtmlReport.Contains("__TEXT", StringComparison.Ordinal) &&
-                    machOHtmlReport.Contains("__text", StringComparison.Ordinal),
-                "HTML report did not include Mach-O slices, load commands, segments and sections.");
-
             Console.WriteLine("PASS: Mach-O32/64 thin images, endianness, segments, sections and LC_MAIN entry point.");
             Console.WriteLine("PASS: Fat/universal Mach-O slices and Java CAFEBABE signature disambiguation.");
             Console.WriteLine("PASS: Mach-O malformed load-command bounds and HTML report export.");
@@ -509,6 +502,13 @@ internal static class Program
                     elfHtmlReport.Contains("sample_entry", StringComparison.Ordinal) &&
                     elfHtmlReport.Contains("<h2>ELF structural review</h2>", StringComparison.Ordinal),
                 "HTML report did not include ELF metadata, dependencies, symbols and structural review.");
+
+            string machOHtmlReport = reportExporter.CreateHtml(machO64Result);
+            Require(machOHtmlReport.Contains("<h2>Mach-O metadata</h2>", StringComparison.Ordinal) &&
+                    machOHtmlReport.Contains("libSystem.B.dylib", StringComparison.Ordinal) &&
+                    machOHtmlReport.Contains("__TEXT", StringComparison.Ordinal) &&
+                    machOHtmlReport.Contains("__text", StringComparison.Ordinal),
+                "HTML report did not include Mach-O slices, load commands, segments and sections.");
 
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
             Console.WriteLine("PASS: ZIP/JAR/APK central-directory listing and unsafe path detection.");
@@ -998,13 +998,13 @@ internal static class Program
         WriteUInt32BigEndian(bytes, 8, 0x01000007);
         WriteUInt32BigEndian(bytes, 12, 3);
         WriteUInt32BigEndian(bytes, 16, firstSliceOffset);
-        WriteUInt32BigEndian(bytes, 20, x64.Length);
+        WriteUInt32BigEndian(bytes, 20, checked((uint)x64.Length));
         WriteUInt32BigEndian(bytes, 24, 8);
 
         WriteUInt32BigEndian(bytes, 28, 0x0100000C);
         WriteUInt32BigEndian(bytes, 32, 0);
         WriteUInt32BigEndian(bytes, 36, secondSliceOffset);
-        WriteUInt32BigEndian(bytes, 40, arm64.Length);
+        WriteUInt32BigEndian(bytes, 40, checked((uint)arm64.Length));
         WriteUInt32BigEndian(bytes, 44, 8);
 
         x64.CopyTo(bytes, firstSliceOffset);
