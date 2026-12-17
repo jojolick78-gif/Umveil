@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private readonly FileAnalyzer _analyzer = new();
     private readonly DotNetDecompiler _dotNetDecompiler = new();
     private readonly NativeDisassembler _nativeDisassembler = new();
+    private readonly PortableNativeDisassembler _portableNativeDisassembler = new();
     private readonly ReportExporter _reportExporter = new();
     private readonly Button[] _navigationButtons;
     private string _languageCode = "en";
@@ -654,10 +655,12 @@ public partial class MainWindow : Window
             _currentAnalysisResult = result;
             UpdateFormatPanels(result);
             _currentFileIsManaged = result.IsManaged == true;
-            _currentFileIsNativeDisassemblable =
+            bool isNativePeDisassemblable =
                 result.DetectedFormat == "Windows Portable Executable (PE)" &&
                 result.IsManaged == false &&
                 (result.Architecture == "x64 (64-bit)" || result.Architecture == "x86 (32-bit)");
+            _currentFileIsNativeDisassemblable =
+                isNativePeDisassemblable || PortableNativeDisassembler.CanDisassemble(result);
             _currentSha256 = result.Sha256;
 
             FileNameText.Text = result.FileName;
@@ -1006,7 +1009,9 @@ public partial class MainWindow : Window
 
         try
         {
-            string listing = await _nativeDisassembler.DisassembleAsync(targetPath, analysis);
+            string listing = analysis.DetectedFormat == "Windows Portable Executable (PE)"
+                ? await _nativeDisassembler.DisassembleAsync(targetPath, analysis)
+                : await _portableNativeDisassembler.DisassembleAsync(targetPath, analysis);
             if (selectionVersion != _fileSelectionVersion ||
                 !string.Equals(_currentFilePath, targetPath, StringComparison.OrdinalIgnoreCase))
             {
