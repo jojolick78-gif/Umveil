@@ -378,9 +378,17 @@ public partial class MainWindow : Window
     private void SetBrush(string key, string color) =>
         Resources[key] = new SolidColorBrush(ParseColor(color));
 
+    private void SetBrush(string key, Color color) =>
+        Resources[key] = new SolidColorBrush(color);
+
     private static LinearGradientBrush Gradient(string top, string bottom, bool horizontal = false) =>
         new(ParseColor(top), ParseColor(bottom),
-            horizontal ? new Point(0, 0) : new Point(0, 0),
+            new Point(0, 0),
+            horizontal ? new Point(1, 0) : new Point(0, 1));
+
+    private static LinearGradientBrush Gradient(Color top, Color bottom, bool horizontal = false) =>
+        new(top, bottom,
+            new Point(0, 0),
             horizontal ? new Point(1, 0) : new Point(0, 1));
 
     private static Color ParseColor(string hex) =>
