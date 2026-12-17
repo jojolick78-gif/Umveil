@@ -2,7 +2,7 @@
 
 🌐 [Русский](README.md) · [English](README.en.md) · **Español** · [Français](README.fr.md) · [Italiano](README.it.md)
 
-**Umveil** es un laboratorio de escritorio para el análisis estático de software en Windows.
+**Umveil** es un entorno de escritorio para el análisis estático de software en Windows. Inspecciona archivos PE/ELF/Mach-O, extrae cadenas ASCII y UTF-16LE en flujo hasta 50 GiB por archivo, muestra el progreso y permite cancelar el análisis de forma cooperativa. Los archivos analizados no se ejecutan.
 
 Reúne inspección segura de archivos, identificación de formatos, análisis de PE/ELF, descompilación de .NET, revisión heurística de código fuente y generación de informes. Durante la inspección normal no se ejecutan los archivos analizados.
 
@@ -22,7 +22,8 @@ Reúne inspección segura de archivos, identificación de formatos, análisis de
 - [x] Desensamblado nativo limitado x86/x64 de Windows PE para el punto de entrada y funciones exportadas, con indicios de referencias a llamadas. No es un grafo de flujo de control completo.
 - [x] Análisis ELF32/ELF64 de solo lectura: orden de bytes, ABI, arquitectura, tipo de archivo, punto de entrada, secciones y cabeceras de programa.
 - [x] Comprobaciones ELF para secciones/segmentos W+X, solicitudes de pila ejecutable y rangos fuera del archivo.
-- [x] Extracción de cadenas ASCII imprimibles incrustadas en PE/ELF mediante un módulo nativo Rust multihilo, con alternativa en C# si falta la DLL. Límite: 50 GiB por archivo (lectura en flujo en bloques de 8 MiB con Rust; C# usa un búfer de 128 KiB), hasta 2.000 resultados. Los archivos de más de 50 GiB se analizan parcialmente y se marcan como truncados.
+- [x] Extracción en flujo de cadenas ASCII y UTF-16LE imprimibles de archivos PE/ELF/Mach-O. El motor Rust multihilo opcional dispone de una alternativa C#; ambos admiten progreso y cancelación cooperativa. Límite: 50 GiB por archivo (ventanas Rust de 8 MiB o búfer C# fijo de 128 KiB), hasta 2.000 resultados. Al alcanzar el límite de bytes o resultados, el análisis se marca como incompleto.
+- [x] Etapa y porcentaje del análisis en tiempo real en la barra de estado, progreso separado para el hash SHA-256 y la extracción de cadenas, y botón Cancelar. Rust comprueba la cancelación entre ventanas de lectura; C# entre lecturas del búfer.
 - [x] Detección de cabecera CLR y descompilación a C# de ensamblados .NET administrados mediante ILSpy.
 - [x] Revisión heurística para C#, Java, Kotlin, Python, JavaScript/TypeScript, Go, Rust, C/C++, PowerShell, PHP, Ruby, Swift, SQL y scripts shell. Los resultados incluyen ID de regla, gravedad, línea, evidencia, confianza y recomendación.
 - [x] Listado de entradas ZIP/JAR/APK sin extraerlas; avisos sobre path traversal y compresión inusualmente alta.
