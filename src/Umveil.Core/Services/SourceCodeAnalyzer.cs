@@ -197,7 +197,9 @@ public sealed class SourceCodeAnalyzer
         if (findings.Count < MaximumFindings)
         {
             IReadOnlyList<SourceFinding> flowFindings =
-                SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
+                extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                    ? CSharpAstFlowAnalyzer.Analyze(source, cancellationToken)
+                    : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
             foreach (SourceFinding finding in flowFindings)
             {
                 if (findings.Count >= MaximumFindings)
