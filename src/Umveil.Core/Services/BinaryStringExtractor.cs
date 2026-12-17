@@ -41,6 +41,8 @@ internal static class BinaryStringExtractor
             BufferSize,FileOptions.SequentialScan);
         long limit=Math.Min(stream.Length,MaximumScanBytes),scanned=0,nextProgress=1024*1024;
         byte[] buffer=new byte[BufferSize];
+        var frequencies = new long[256];
+        long profiledBytes = 0, printableBytes = 0, zeroBytes = 0;
         var ascii=new List<byte>(128); var wide=new List<char>(128);
         long asciiOffset=0,wideOffset=0,pendingOffset=0;
         byte? pendingLow=null;
@@ -82,14 +84,36 @@ internal static class BinaryStringExtractor
                 {pendingLow=buffer[pos];pendingOffset=scanned+pos;}
             }
 
-            scanned+=read;
+            int profileCount = limitReached ? Math.Min(consumed, read) : read;
+            for (int i = 0; i < profileCount; i++)
+            {
+                byte value = buffer[i];
+                frequencies[value]++;
+                profiledBytes++;
+                if (value is >= 0x20 and <= 0x7e) printableBytes++;
+                if (value == 0) zeroBytes++;
+            }
+            scanned += profileCount;
             if(scanned>=nextProgress||scanned==limit||limitReached)
             {progress?.Report(new AnalysisProgress("ProgressStringScan",scanned,limit));nextProgress=scanned+1024*1024;}
         }
         if(!limitReached){FlushAscii();FlushWide();}
         strings.Sort((a,b)=>a.Offset.CompareTo(b.Offset));
+        double entropy = 0;
+        if (profiledBytes > 0)
+        {
+            foreach (long count in frequencies)
+            {
+                if (count == 0) continue;
+                double probability = count / (double)profiledBytes;
+                entropy -= probability * Math.Log2(probability);
+            }
+        }
+        double printablePercent = profiledBytes == 0 ? 0 : printableBytes * 100d / profiledBytes;
+        double zeroPercent = profiledBytes == 0 ? 0 : zeroBytes * 100d / profiledBytes;
+        var profile = new BinaryContentProfile(profiledBytes, entropy, printablePercent, zeroPercent);
         return new BinaryStringScanInfo("C# managed fallback",scanned,
-            stream.Length>scanned||limitReached,strings);
+            stream.Length>scanned||limitReached,strings,profile);
 
         void FlushAscii()
         {
@@ -173,8 +197,14 @@ internal static class BinaryStringExtractor
                     new BinaryStringInfo(item.GetProperty("offset").GetInt64(),
                         item.GetProperty("encoding").GetString()??"ASCII",
                         item.GetProperty("value").GetString()??string.Empty)).ToArray();
+                var profileJson = root.GetProperty("profile");
+                var profile = new BinaryContentProfile(
+                    profileJson.GetProperty("sampledBytes").GetInt64(),
+                    profileJson.GetProperty("shannonEntropyBits").GetDouble(),
+                    profileJson.GetProperty("printablePercent").GetDouble(),
+                    profileJson.GetProperty("zeroBytePercent").GetDouble());
                 return new BinaryStringScanInfo(root.GetProperty("engine").GetString()??"Rust native engine",
-                    root.GetProperty("scannedBytes").GetInt64(),root.GetProperty("truncated").GetBoolean(),values);
+                    root.GetProperty("scannedBytes").GetInt64(),root.GetProperty("truncated").GetBoolean(),values,profile);
             }finally{
                 if(jsonPtr!=IntPtr.Zero)free(jsonPtr);
                 handle.Free();Marshal.FreeHGlobal(pathPtr);
