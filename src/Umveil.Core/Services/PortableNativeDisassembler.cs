@@ -92,7 +92,7 @@ public sealed class PortableNativeDisassembler
     private static (int Bitness, bool BigEndian, ulong EntryPoint, ExecutableRange Range, string Format)
         ResolveElfEntry(byte[] image)
     {
-        if (image.Length < 64 || image[0] != 0x7F || image[1] != (byte)'E' ||
+        if (image.Length < 16 || image[0] != 0x7F || image[1] != (byte)'E' ||
             image[2] != (byte)'L' || image[3] != (byte)'F')
             throw new InvalidDataException("A valid ELF header is missing.");
 
@@ -100,8 +100,10 @@ public sealed class PortableNativeDisassembler
         int data = image[5];
         bool is64 = elfClass == 2;
         bool bigEndian = data == 2;
-        if (elfClass is not (1 or 2) || data is not (1 or 2) || image[6] != 1)
-            throw new InvalidDataException("The ELF class, byte order or version is invalid.");
+        int headerSize = is64 ? 64 : 52;
+        if (elfClass is not (1 or 2) || data is not (1 or 2) || image[6] != 1 ||
+            image.Length < headerSize)
+            throw new InvalidDataException("The ELF class, byte order, version or header length is invalid.");
 
         bool littleEndian = !bigEndian;
         ushort machine = ReadU16(image, 18, littleEndian);
