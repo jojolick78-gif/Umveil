@@ -1384,6 +1384,26 @@ internal static class Program
             string htmlReport = reportExporter.CreateHtml(archiveResult);
             Require(jsonReport.Contains("ArchiveEntries", StringComparison.Ordinal),
                 "JSON report did not include archive metadata.");
+
+            AnalysisResult sourceReportResult = archiveResult with
+            {
+                SourceFindings =
+                [
+                    new SourceFinding("UMV-SRC-009", "High", "Untrusted input reaches Process.Start",
+                        16, "Process.Start(argument);",
+                        "C# interprocedural AST flow trace: request input -> Execute -> Launch -> Process.Start.",
+                        "Validate input and avoid shell execution.", "Medium")
+                ]
+            };
+            string sourceJsonReport = reportExporter.CreateJson(sourceReportResult);
+            string sourceHtmlReport = reportExporter.CreateHtml(sourceReportResult);
+            Require(sourceJsonReport.Contains("Confidence", StringComparison.Ordinal) &&
+                    sourceJsonReport.Contains("interprocedural AST flow trace", StringComparison.Ordinal),
+                "JSON source findings omitted confidence or source-to-sink evidence.");
+            Require(sourceHtmlReport.Contains("<th>Confidence</th>", StringComparison.Ordinal) &&
+                    sourceHtmlReport.Contains(">Medium</td>", StringComparison.Ordinal) &&
+                    sourceHtmlReport.Contains("interprocedural AST flow trace", StringComparison.Ordinal),
+                "HTML source findings omitted confidence or source-to-sink evidence.");
             Require(htmlReport.Contains("UMVEIL / STATIC INSPECTION REPORT", StringComparison.Ordinal),
                 "HTML report header was not generated.");
             Require(htmlReport.Contains("Unsafe path", StringComparison.Ordinal) &&
