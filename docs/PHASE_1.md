@@ -1,0 +1,47 @@
+# Phase 1 — static-analysis foundation
+
+**Status: IN PROGRESS — not accepted as complete.**
+
+This document defines the first-stage acceptance boundary for Umveil. It is deliberately stricter than a feature inventory: a parser or preview is not considered a complete decompiler, and a local heuristic is not considered interprocedural analysis.
+
+## Scope
+
+Phase 1 is the read-only static-analysis foundation: bounded format inspection, useful control-flow and data-flow evidence, initial source-to-sink analysis, partial code reconstruction where the implementation can support it, reliable reports, and repeatable regression tests. Dynamic execution in a disposable VM, telemetry collection and an evidence-grounded AI assistant are later-stage work and are not prerequisites for Phase 1.
+
+## Acceptance checklist
+
+| Area | Current state | Acceptance still required |
+|---|---|---|
+| Bounded file inspection | **Partially implemented** | PE, ELF, Mach-O, JVM class, CPython pyc and archive parsers exist with explicit limits and malformed-input checks. Expand corpus and fuzz coverage; implement remaining metadata such as Mach-O export tries/chained fixups and other format gaps. |
+| Native code inspection | **Partially implemented** | PE x86/x64 has bounded disassembly, partial CFG, selected x64 function discovery and an experimental pseudocode view. Add robust function discovery and equivalent code inspection for ELF and Mach-O. |
+| JVM analysis | **Partially implemented** | Class structures, bytecode instruction views, per-method CFG, exception edges and an exact-match same-class call graph exist. Complete verifier-aware semantics, dynamic/virtual resolution and Java/Kotlin source reconstruction. |
+| Python analysis | **Partially implemented** | PEP 552 header and bounded marshal code-object parsing cover CPython 3.11–3.13; the opcode/CFG/pseudocode pass currently covers CPython 3.11. Add version-matched 3.12/3.13 opcode tables and source reconstruction. |
+| Source heuristics | **Implemented as triage** | Rule-based checks cover common patterns in supported languages. Results remain hypotheses and must retain evidence and confidence. |
+| Source-to-sink data flow | **Initial local pass implemented** | Current pass tracks selected request/interactive-input sources through simple assignments and aliases to process/evaluation and SQL sinks. Build AST-aware expression and CFG analysis, sanitizer modeling, branch joins and interprocedural propagation. |
+| AST and control-flow analysis | **Not complete** | Add language parsers/ASTs for an explicitly selected first set of languages; build reliable CFGs and syntax-aware data-flow. |
+| Interprocedural analysis | **Not complete** | Resolve methods/functions and calls across files/modules, propagate arguments/returns, and produce evidence-backed call and taint paths. |
+| Decompilation | **Not complete** | .NET decompilation via ILSpy is available. Java/Kotlin and Python currently have limited inspection/pseudocode; native C/C++/Rust/Go reconstruction is experimental or absent. Implement and test full reconstruction for defined targets without claiming recovery of original source text. |
+| Reports and evidence | **Implemented, with coverage gaps** | JSON and standalone HTML reports exist. Ensure new graph/flow evidence is included consistently and add report schema tests. |
+| Regression/robustness | **Partially implemented** | CI builds .NET and Rust and runs synthetic parser tests. Expand malformed corpus, fuzz/property tests, large-file resource tests and differential tests against trusted format tools. |
+
+## Completion gate
+
+Phase 1 may be marked complete only when:
+
+1. The language and binary-format support matrix is explicit, with implemented/partial/unsupported states.
+2. The chosen first languages have syntax-aware AST and CFG analysis with malformed-input and edge-case tests.
+3. Interprocedural call/data-flow analysis can produce reproducible source-to-sink traces and explain unresolved paths.
+4. The defined decompilation targets produce structured, tested output; experimental pseudocode is clearly labeled and is not counted as full decompilation.
+5. Reports preserve evidence, limitations and confidence without presenting heuristics as confirmed vulnerabilities.
+6. CI, malformed-input tests, resource-limit tests and the documented local build all pass on the same commit.
+
+## Engineering constraints
+
+- Inspected files remain untrusted data: parsers must be bounded, read-only and must not execute samples.
+- Prefer correctness and measurable performance over rewriting code into another language for its own sake.
+- Rust is appropriate for bounded native scanning or CPU-heavy components when C# parity tests exist. The C#/.NET core remains the integration layer unless benchmarks justify a change.
+- A check is marked complete only after implementation, regression tests, documentation and CI all agree.
+
+## Latest implementation note
+
+The initial local source-flow pass is implemented in `SourceFlowAnalyzer`. It tracks a small set of request/interactive-input sources through straightforward variable assignments/aliases and checks process/evaluation and SQL execution sinks. It is deliberately not marked as AST-aware or interprocedural. The exact limitations are documented in the architecture guide and localized README files.
