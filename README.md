@@ -1,6 +1,6 @@
 # Umveil
 
-🌐 **English** · [Русский](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
+🌐 **English** · [Русский](README.ru.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
 **Umveil** is a Windows desktop environment for static software analysis. It inspects PE/ELF/Mach-O files, streams printable ASCII strings and ASCII-range text stored as UTF-16LE up to 50 GiB per file, and calculates Shannon entropy and byte distribution. It reports progress, supports cooperative cancellation, and never executes analyzed files.
 
@@ -10,7 +10,7 @@ The goal is to bring safe file inspection, format identification, decompilation,
 
 ## Current status
 
-Initial project foundation:
+Implemented capabilities:
 
 - [x] WPF application built with C# / .NET 10.
 - [x] Customizable UI: Windows 7 Aero, dark and classic themes, four accent colors, workspace scale and navigation width.
@@ -26,7 +26,7 @@ Initial project foundation:
 - [x] Live analysis phase and percentage in the status bar, separate progress for SHA-256 hashing and string extraction, and a Cancel button. Rust checks cancellation between read windows; the C# fallback checks between buffer reads.
 - [x] Detection of PE architecture, subsystem, entry point, and sections.
 - [x] PE import/export parsing and static API review indicators.
-- [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, embedded certificate metadata and trailing overlay data.
+- [x] PE structural review: writable/executable sections, ASLR/DEP/CFG flags, entry-point placement, overlapping/out-of-file section ranges, certificate metadata, trailing overlay data and `SizeOfHeaders` bounds. The checks run in Rust when the native DLL is available, with a C# fallback.
 - [x] CLR header detection as an indicator of a .NET assembly.
 - [x] Bounded native x86/x64 PE disassembly for the entry point and exported functions.
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
@@ -58,7 +58,7 @@ Planned directions include Java/Kotlin bytecode, Python bytecode, native C/C++/R
 ## Technologies
 
 - C# and .NET 10.
-- Rust (cdylib) for bounded parallel string extraction; C# remains the fallback.
+- Rust (cdylib) for bounded parallel string extraction and PE structural security triage; C# provides managed fallbacks for both modules.
 - WPF for the Windows desktop interface.
 - Umveil.Core library for analysis logic.
 - ICSharpCode.Decompiler (ILSpy) for .NET decompilation.
@@ -99,7 +99,7 @@ See the [architecture overview](docs/ARCHITECTURE.md).
 - [x] Offline JSON and standalone HTML reports covering file metadata, PE structures, imports/exports, API indicators, source findings, archive entries and notes.
 - [x] English, Russian, Spanish, French and Italian UI language selection.
 
-The source scanner is heuristic. It does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Archive inspection reads metadata only and never extracts or executes entries.
+The source scanner is heuristic. It does not perform full AST parsing, interprocedural taint analysis or prove exploitability. Dynamic-evaluation and credential checks are language-scoped pattern rules. Source and archive enumeration support cooperative cancellation. Archive inspection reads metadata only and never extracts or executes entries.
 
 ## Remaining roadmap
 

@@ -74,7 +74,7 @@ C#/.NET остаётся основой настольного приложен�
 
 ### Native x86/x64 disassembly
 
-Статический PE-анализ также проверяет флаги ASLR, DEP/NX и CFG, сочетание прав записи/исполнения у секций, RVA точки входа, пересечения и выход raw-диапазонов за пределы файла, security directory и trailing overlay. Это triage-сигналы, а не подтверждение вредоносности; отсутствие встроенного сертификата не исключает внешнюю catalog-подпись.
+Разбор заголовков и таблиц PE выполняет `PeInspector` на C#. Структурную проверку безопасности выполняет `PeSecurityAnalyzer`: при наличии `umveil_native.dll` метаданные секций передаются через C ABI в Rust-модуль `pe_security`; при недоступности DLL, ошибке ABI или некорректном JSON используется управляемая C#-реализация. Проверяются флаги ASLR, DEP/NX и CFG, сочетание прав записи/исполнения у секций, RVA точки входа, пересечения и выход raw-диапазонов за пределы файла, `SizeOfHeaders`, security directory и trailing overlay. Число секций ограничено 96, число находок — 128. Это triage-сигналы, а не подтверждение вредоносности; отсутствие встроенного сертификата не исключает внешнюю catalog-подпись.
 
 Для нативных PE-файлов добавлен ограниченный линейный дизассемблер на базе Iced. Он отображает инструкции с файловых байтов точки входа и экспортированных функций в исполняемых секциях x86/x64. Входной файл ограничен 128 MiB, число целевых адресов, байтов и инструкций ограничено; перед запуском проверяется SHA-256 из первоначального анализа. Файл читается как данные и не загружается в процесс.
 
@@ -97,8 +97,8 @@ C#/.NET остаётся основой настольного приложен�
 4. Format detection проверяет сигнатуры форматов.
 5. Для PE-файла PeInspector проверяет DOS/PE/COFF/Optional Header, секции и безопасно отображает RVA в диапазоны файла.
 6. Извлекаются ограниченные по количеству записи таблиц импортов и экспортов; некорректные ссылки пропускаются.
-6. Результат возвращается в UI как обычная модель данных.
-7. Если обнаружена CLR Directory, пользователь может вручную запустить декомпиляцию .NET-сборки.
+7. Результат возвращается в UI как обычная модель данных.
+8. Если обнаружена CLR Directory, пользователь может вручную запустить декомпиляцию .NET-сборки.
 
 ## Точность определения языка
 
@@ -134,11 +134,11 @@ The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with k
 
 ## Source-code heuristic review
 
-`SourceCodeAnalyzer` reads supported text source files up to 8 MiB and applies bounded-time regular-expression rules for process execution, dynamic evaluation, unsafe deserialization, disabled TLS validation, possible hard-coded credentials, legacy cryptography, dynamic SQL construction and selected unsafe C/C++ buffer functions. Every result contains a rule ID, severity, line number, excerpt, confidence, explanation and recommendation. This is triage, not a compiler, AST, taint engine or proof of vulnerability. Each regex match has a 40 ms timeout; timed-out lines are skipped instead of aborting analysis.
+`SourceCodeAnalyzer` reads supported text source files up to 8 MiB and applies bounded-time regular-expression rules for process execution, dynamic evaluation, unsafe deserialization, disabled TLS validation, possible hard-coded credentials, legacy cryptography, dynamic SQL construction and selected unsafe C/C++ buffer functions. Every result contains a rule ID, severity, line number, excerpt, confidence, explanation and recommendation. This is triage, not a compiler, AST, taint engine or proof of vulnerability. Each regex match has a 40 ms timeout; timed-out lines are skipped instead of aborting analysis. Cancellation is checked during line traversal.
 
 ## ZIP/JAR/APK archive inspection
 
-`ArchiveInspector` reads the ZIP central directory only. It does not extract, load or execute entries. It limits the compressed archive to 128 MiB, lists at most 10,000 entries, budgets total declared uncompressed size to 1 GiB, and flags rooted/traversal paths and unusually high compression ratios. These are triage signals; compressed content and nested archives are not unpacked.
+`ArchiveInspector` reads the ZIP central directory only. It does not extract, load or execute entries. It limits the compressed archive to 128 MiB, lists at most 10,000 entries, budgets total declared uncompressed size to 1 GiB, and flags rooted/traversal paths and unusually high compression ratios. These are triage signals; compressed content and nested archives are not unpacked. Cancellation is checked while enumerating archive entries.
 
 ## Report generation
 
@@ -149,12 +149,17 @@ The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with k
 Full AST/data-flow analysis, real call graphs, Java/Kotlin and Python bytecode decompilers, native pseudocode decompilation, dynamic VM execution, VM network telemetry, and an evidence-grounded AI assistant remain separate roadmap items. The desktop app does not simulate a VM sandbox or execute unknown binaries on the host.
 
 
-## Optional Rust native engine
+## Rust native engine
 
-The desktop application and primary analysis pipeline remain in C#/.NET. A separate Rust `cdylib` extracts printable ASCII strings and ASCII-range text stored as UTF-16LE from PE/ELF/Mach-O samples. The app loads `umveil_native.dll` dynamically through a controlled C ABI; if the library is absent or returns an invalid result, a managed C# implementation performs the bounded scan.
+The desktop application, WPF interface, primary file-format parsers and shared models remain in C#/.NET. The Rust `cdylib` currently contains two native modules:
+
+1. `lib.rs` provides bounded, parallel ASCII/UTF-16LE string extraction and streaming byte-profile metrics for PE/ELF/Mach-O files.
+2. `pe_security.rs` performs structural PE security triage over section metadata already parsed by `PeInspector`. It does not replace the PE header parser and does not read the target file directly.
+
+The app loads `umveil_native.dll` dynamically through a controlled C ABI. The PE ABI accepts at most 96 fixed-layout section records and returns JSON containing at most 128 findings. The managed wrapper validates the JSON and frees native return buffers through the exported free function. If the library is absent, the native call fails, or the result is invalid, `PeSecurityAnalyzer` uses its managed C# implementation. This keeps the app usable without Cargo or the native DLL.
 
 The native scanner can inspect up to 50 GiB per file using 8 MiB streaming windows with bounded look-ahead; it does not allocate memory proportional to the file size. Each window is divided across up to four worker threads for ASCII extraction, while a bounded UTF-16LE pass preserves byte offsets. The C# fallback streams through the file with a fixed 128 KiB buffer and the same 50 GiB scan ceiling. Both engines emit at most 2,000 strings and ignore printable runs shorter than 5 or longer than 512 characters. Reaching the byte ceiling or result limit is reported as truncated. The scanner does not execute or load the inspected file.
 
 The controlled C ABI exposes cancellation and progress callbacks with an opaque user-data pointer. Rust checks cancellation before reading and between 8 MiB windows; a window already being processed is allowed to finish. The managed fallback checks cancellation between its 128 KiB buffer reads. During that same streaming pass, both engines accumulate a 256-entry byte-frequency histogram and report Shannon entropy, printable-ASCII percentage and zero-byte percentage; no second full-file pass or file-sized allocation is needed. The analyzer reports incremental SHA-256 progress followed by string-scan progress. The WPF status bar displays the current phase, percentage and byte counts, and includes a Cancel button. Cancellation is cooperative rather than forced thread termination. Entropy is a descriptive indicator: high values can occur in compressed, encrypted or packed data and are not proof of maliciousness.
 
-Rust is an optional build-time dependency for local builds: when Cargo is available, `build.bat` builds the native DLL; otherwise the app remains functional using the managed fallback. CI builds and tests the Rust module and verifies that the DLL is deployed beside the self-test executable. This first native module is a practical integration point, not a claim that every workload becomes faster; performance should be benchmarked before moving more analyzers out of .NET.
+Rust is an optional build-time dependency for local builds: when Cargo is available, `build.bat` builds the native DLL; otherwise the app remains functional using the managed fallbacks. CI runs the Rust unit tests, builds the DLL, verifies deployment and then runs the .NET parser self-tests. Native Rust is used only where a bounded native implementation is useful; moving further analyzers out of .NET requires correctness-parity tests and benchmarks rather than language rewrites for their own sake.

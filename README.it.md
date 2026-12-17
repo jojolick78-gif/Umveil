@@ -1,6 +1,6 @@
 # Umveil
 
-🌐 [English](README.en.md) · [Русский](README.md) · [Español](README.es.md) · [Français](README.fr.md) · **Italiano**
+🌐 [English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Français](README.fr.md) · **Italiano**
 
 **Umveil** è un ambiente desktop Windows per l'analisi statica del software. Esamina file PE/ELF/Mach-O, estrae in streaming stringhe ASCII e testo dell'intervallo ASCII codificato in UTF-16LE fino a 50 GiB per file e calcola l'entropia di Shannon e la distribuzione dei byte. Mostra l'avanzamento, supporta l'annullamento cooperativo e non esegue i file analizzati.
 
@@ -18,7 +18,7 @@ Riunisce l'ispezione sicura dei file, il riconoscimento dei formati, l'analisi P
 - [x] Analisi Windows PE: architettura, sottosistema, punto di ingresso e sezioni.
 - [x] Analisi degli import/export PE: DLL, funzioni importate, import per ordinal, export ed export inoltrati.
 - [x] Indicatori euristici delle API basati sugli import PE, con spiegazioni e avvisi per la revisione manuale.
-- [x] Controlli PE: sezioni RWX, flag ASLR/DEP/CFG, posizione del punto di ingresso, intervalli di sezione non validi o sovrapposti, metadati dei certificati e indicatori di dati overlay.
+- [x] Controlli PE: sezioni RWX, flag ASLR/DEP/CFG, posizione del punto di ingresso, intervalli di sezione non validi o sovrapposti, metadati dei certificati, dati overlay e limiti di `SizeOfHeaders`. La revisione strutturale viene eseguita in Rust quando è disponibile la DLL nativa e dispone di un fallback C#.
 - [x] Disassemblaggio nativo limitato x86/x64 dei file Windows PE per il punto di ingresso e le funzioni esportate, con indizi sui riferimenti alle chiamate. Non è un grafo completo del flusso di controllo.
 - [x] Analisi ELF32/ELF64 in sola lettura: ordine dei byte, ABI, architettura, tipo di file, punto di ingresso, sezioni e intestazioni dei programmi.
 - [x] Controlli ELF per sezioni/segmenti W+X, richieste di stack eseguibile e intervalli oltre la fine del file.
@@ -50,7 +50,7 @@ Lavori pianificati:
 ## Tecnologie
 
 - C# e .NET 10; WPF per l'interfaccia Windows.
-- Rust (cdylib) per l'estrazione parallela limitata di stringhe; C# resta l'alternativa.
+- Rust (cdylib) per l'estrazione parallela di stringhe e la revisione strutturale della sicurezza PE; C# fornisce fallback gestiti per entrambi i moduli.
 - Umveil.Core per la logica di analisi.
 - ICSharpCode.Decompiler (ILSpy) per la decompilazione .NET.
 - Iced per la decodifica e la formattazione delle istruzioni native x86/x64.

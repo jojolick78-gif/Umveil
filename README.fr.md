@@ -1,6 +1,6 @@
 # Umveil
 
-🌐 [English](README.en.md) · [Русский](README.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md)
+🌐 [English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md)
 
 **Umveil** est un environnement de bureau Windows pour l'analyse statique des logiciels. Il inspecte les fichiers PE/ELF/Mach-O, extrait en flux les chaînes ASCII et texte de la plage ASCII encodé en UTF-16LE jusqu'à 50 Gio par fichier et calcule l'entropie de Shannon et la distribution des octets. Il affiche la progression, permet l'annulation coopérative et n'exécute pas les fichiers analysés.
 
@@ -18,7 +18,7 @@ Il réunit l'inspection sûre des fichiers, l'identification des formats, l'anal
 - [x] Analyse Windows PE : architecture, sous-système, point d'entrée et sections.
 - [x] Analyse des imports/exports PE : DLL, fonctions importées, imports par ordinal, exports et exports transférés.
 - [x] Indicateurs heuristiques d'API fondés sur les imports PE, avec explications et demande de vérification manuelle.
-- [x] Vérifications PE : sections RWX, indicateurs ASLR/DEP/CFG, emplacement du point d'entrée, plages de sections invalides ou chevauchantes, métadonnées de certificat et indices de données overlay.
+- [x] Vérifications PE : sections RWX, indicateurs ASLR/DEP/CFG, emplacement du point d'entrée, plages de sections invalides ou chevauchantes, métadonnées de certificat, données overlay et limites de `SizeOfHeaders`. Le contrôle structurel s'exécute en Rust lorsque la DLL native est disponible et dispose d'un repli C#.
 - [x] Désassemblage natif limité x86/x64 des fichiers Windows PE pour le point d'entrée et les fonctions exportées, avec des indices de références d'appels. Ce n'est pas un graphe de flot de contrôle complet.
 - [x] Analyse ELF32/ELF64 en lecture seule : ordre des octets, ABI, architecture, type de fichier, point d'entrée, sections et en-têtes de programme.
 - [x] Vérifications ELF des sections/segments W+X, demandes de pile exécutable et plages dépassant les limites du fichier.
@@ -50,7 +50,7 @@ Travaux prévus :
 ## Technologies
 
 - C# et .NET 10 ; WPF pour l'interface Windows.
-- Rust (cdylib) pour l'extraction parallèle limitée de chaînes ; C# reste la solution de repli.
+- Rust (cdylib) pour l'extraction parallèle de chaînes et l'examen structurel de sécurité PE ; C# fournit un repli géré pour les deux modules.
 - Umveil.Core pour la logique d'analyse.
 - ICSharpCode.Decompiler (ILSpy) pour la décompilation .NET.
 - Iced pour le décodage et le formatage des instructions natives x86/x64.
