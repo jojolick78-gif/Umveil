@@ -789,6 +789,7 @@ internal static class ElfInspector
         uint bloomCount = U32(header, 8, bigEndian);
         if (bucketCount > MaximumHashTraversal || bloomCount > MaximumHashTraversal) return false;
 
+        if (AddOverflows(hashAddress, 16)) return false;
         ulong bloomBytes = (ulong)bloomCount * (ulong)(is64Bit ? 8 : 4);
         ulong bucketAddress = hashAddress + 16;
         if (AddOverflows(bucketAddress, bloomBytes)) return false;
@@ -798,6 +799,7 @@ internal static class ElfInspector
         ulong chainAddress = bucketAddress + bucketBytes;
 
         uint maximumSymbol = firstHashedSymbol;
+        bool hasBucketSymbol = false;
         int chainReads = 0;
         for (uint bucketIndex = 0; bucketIndex < bucketCount; bucketIndex++)
         {
@@ -808,6 +810,7 @@ internal static class ElfInspector
 
             uint symbolIndex = U32(bucketData, 0, bigEndian);
             if (symbolIndex < firstHashedSymbol) continue;
+            hasBucketSymbol = true;
             while (chainReads < MaximumHashTraversal)
             {
                 ulong chainIndex = (ulong)(symbolIndex - firstHashedSymbol);
@@ -827,9 +830,7 @@ internal static class ElfInspector
             if (chainReads >= MaximumHashTraversal) return false;
         }
 
-        symbolCount = maximumSymbol == firstHashedSymbol
-            ? firstHashedSymbol
-            : (ulong)maximumSymbol + 1;
+        symbolCount = hasBucketSymbol ? (ulong)maximumSymbol + 1 : firstHashedSymbol;
         return symbolCount > 0;
     }
 
