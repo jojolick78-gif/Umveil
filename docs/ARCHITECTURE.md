@@ -10,6 +10,10 @@
 
 WPF-интерфейс. Отвечает за выбор файлов, drag-and-drop, отображение результатов и управление сценариями пользователя. Не содержит низкоуровневых парсеров.
 
+### Saved UI preferences
+
+The Settings page persists the selected language, theme (`aero`, `dark`, `classic`), accent color, workspace scale and sidebar width in `%LOCALAPPDATA%/Umveil/settings.json`. Each setting change is saved through a temporary file followed by an atomic replacement. Older settings files containing only the language remain supported. Invalid or unsupported values fall back to safe defaults. The code editor and diagnostic terminal intentionally retain dark surfaces in every theme.
+
 ### Umveil.Core
 
 Общие модели и сервисы:

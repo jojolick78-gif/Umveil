@@ -13,6 +13,8 @@ The goal is to bring safe file inspection, format identification, decompilation,
 Initial project foundation:
 
 - [x] WPF application built with C# / .NET 10.
+- [x] Customizable UI: Windows 7 Aero, dark and classic themes, four accent colors, workspace scale and navigation width.
+- [x] Persisted language and appearance preferences in `%LOCALAPPDATA%/Umveil/settings.json` using an atomic file replacement.
 - [x] File selection and drag-and-drop.
 - [x] Signature-based identification of several common file formats.
 - [x] SHA-256 hash, file size, path, and modification date.

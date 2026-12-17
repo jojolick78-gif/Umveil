@@ -13,6 +13,8 @@ L'objectif est de réunir dans une seule application l'inspection sécurisée de
 Fondations initiales du projet :
 
 - [x] Application WPF développée en C# / .NET 10.
+- [x] Apparence personnalisable : thèmes Windows 7 Aero, sombre et classique, quatre couleurs d'accentuation, échelle et largeur de navigation.
+- [x] Enregistrement local de la langue et de l'apparence dans `%LOCALAPPDATA%/Umveil/settings.json`.
 - [x] Sélection de fichiers et glisser-déposer.
 - [x] Identification de plusieurs formats courants à partir de leurs signatures.
 - [x] Empreinte SHA-256, taille, chemin et date de modification.

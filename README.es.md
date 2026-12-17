@@ -7,6 +7,8 @@
 ## Funciones implementadas
 
 - Aplicación WPF para .NET 10.
+- Temas personalizables: Windows 7 Aero, oscuro y clásico; cuatro colores de énfasis, escala y ancho de navegación.
+- Guardado local de idioma y apariencia en `%LOCALAPPDATA%/Umveil/settings.json`.
 - Selección de archivos y arrastrar y soltar.
 - Identificación de formatos comunes por firmas.
 - Cálculo de SHA-256 y metadatos del archivo.

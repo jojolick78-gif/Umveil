@@ -3,9 +3,11 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Umveil.Core.Models;
 using Umveil.Core.Services;
 
@@ -28,6 +30,10 @@ public partial class MainWindow : Window
     private bool _currentFileIsNativeDisassemblable;
     private bool _isInitializing = true;
     private int _fileSelectionVersion;
+    private string _themeCode = "aero";
+    private string _accentCode = "blue";
+    private double _uiScale = 1.0;
+    private double _sidebarWidth = 224;
 
     private static string SettingsPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -71,9 +77,20 @@ public partial class MainWindow : Window
         NativeDisassembleButton.IsEnabled = false;
         SaveNativeDisassemblyButton.IsEnabled = false;
 
-        _languageCode = LoadLanguagePreference();
+        UserPreferences preferences = LoadPreferences();
+        _languageCode = preferences.Language;
+        _themeCode = preferences.Theme;
+        _accentCode = preferences.Accent;
+        _uiScale = preferences.UiScale;
+        _sidebarWidth = preferences.SidebarWidth;
+
         LanguageComboBox.SelectedValue = _languageCode;
+        ThemeComboBox.SelectedValue = _themeCode;
+        AccentComboBox.SelectedValue = _accentCode;
+        UiScaleComboBox.SelectedValue = _uiScale.ToString("0.0", CultureInfo.InvariantCulture);
+        SidebarWidthComboBox.SelectedValue = _sidebarWidth.ToString("0", CultureInfo.InvariantCulture);
         ApplyLanguage(_languageCode);
+        ApplyAppearance();
         _isInitializing = false;
 
         UpdateNavigationState(0);
@@ -157,45 +174,99 @@ public partial class MainWindow : Window
             grid.Columns[index].Header = T(keys[index]);
     }
 
-    private string LoadLanguagePreference()
+    private UserPreferences LoadPreferences()
     {
         try
         {
             if (!File.Exists(SettingsPath))
-                return "en";
+                return new UserPreferences();
 
             using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
-            if ((document.RootElement.TryGetProperty("Language", out JsonElement language) ||
-                 document.RootElement.TryGetProperty("language", out language)) &&
-                language.ValueKind == JsonValueKind.String)
+            JsonElement root = document.RootElement;
+
+            string ReadString(string name, string fallback)
             {
-                string? value = language.GetString();
-                if (!string.IsNullOrWhiteSpace(value) && LocalizationCatalog.IsSupported(value))
-                    return value;
+                if (TryGetSetting(root, name, out JsonElement value) &&
+                    value.ValueKind == JsonValueKind.String)
+                {
+                    return value.GetString() ?? fallback;
+                }
+                return fallback;
             }
+
+            double ReadNumber(string name, double fallback)
+            {
+                if (TryGetSetting(root, name, out JsonElement value))
+                {
+                    if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double number))
+                        return number;
+                    if (value.ValueKind == JsonValueKind.String &&
+                        double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+                        return number;
+                }
+                return fallback;
+            }
+
+            string language = ReadString("Language", "en");
+            string theme = ReadString("Theme", "aero").ToLowerInvariant();
+            string accent = ReadString("Accent", "blue").ToLowerInvariant();
+            double scale = ReadNumber("UiScale", 1.0);
+            double sidebar = ReadNumber("SidebarWidth", 224);
+
+            return new UserPreferences(
+                LocalizationCatalog.IsSupported(language) ? language : "en",
+                theme is "aero" or "dark" or "classic" ? theme : "aero",
+                accent is "blue" or "teal" or "purple" or "orange" ? accent : "blue",
+                scale is >= 0.9 and <= 1.2 ? scale : 1.0,
+                sidebar is 200 or 224 or 260 ? sidebar : 224);
         }
         catch
         {
-            // Invalid or inaccessible settings are ignored; English remains the safe default.
+            // A corrupt or inaccessible settings file must not prevent the application from starting.
+            return new UserPreferences();
         }
-
-        return "en";
     }
 
-    private void SaveLanguagePreference()
+    private static bool TryGetSetting(JsonElement root, string name, out JsonElement value)
     {
+        value = default;
+        if (root.ValueKind != JsonValueKind.Object)
+            return false;
+
+        if (root.TryGetProperty(name, out value))
+            return true;
+
+        string camelCaseName = char.ToLowerInvariant(name[0]).ToString() + name[1..];
+        return root.TryGetProperty(camelCaseName, out value);
+    }
+
+    private void SavePreferences()
+    {
+        string? temporaryPath = null;
         try
         {
             string? directory = Path.GetDirectoryName(SettingsPath);
             if (!string.IsNullOrWhiteSpace(directory))
                 Directory.CreateDirectory(directory);
 
-            string json = JsonSerializer.Serialize(new UserPreferences(_languageCode));
-            File.WriteAllText(SettingsPath, json, new UTF8Encoding(false));
+            temporaryPath = SettingsPath + ".tmp";
+            string json = JsonSerializer.Serialize(new UserPreferences(
+                _languageCode, _themeCode, _accentCode, _uiScale, _sidebarWidth));
+            File.WriteAllText(temporaryPath, json, new UTF8Encoding(false));
+            File.Move(temporaryPath, SettingsPath, overwrite: true);
+            AppearanceStatusText.Text = T("AppearanceSaved");
         }
         catch (Exception exception)
         {
+            AppearanceStatusText.Text = T("AppearanceSaveFailed");
             AppendTerminal($"[{DateTime.Now:HH:mm:ss}] Settings could not be saved: {exception.Message}");
+            try
+            {
+                if (temporaryPath is not null && File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -208,9 +279,119 @@ public partial class MainWindow : Window
         }
 
         ApplyLanguage(languageCode);
-        SaveLanguagePreference();
+        SavePreferences();
         AppendTerminal(T("LogLanguageChanged") + languageCode);
     }
+
+    private void AppearanceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing)
+            return;
+
+        _themeCode = ThemeComboBox.SelectedValue as string ?? "aero";
+        _accentCode = AccentComboBox.SelectedValue as string ?? "blue";
+
+        if (UiScaleComboBox.SelectedValue is string scaleText &&
+            double.TryParse(scaleText, NumberStyles.Float, CultureInfo.InvariantCulture, out double scale))
+            _uiScale = scale;
+
+        if (SidebarWidthComboBox.SelectedValue is string widthText &&
+            double.TryParse(widthText, NumberStyles.Float, CultureInfo.InvariantCulture, out double width))
+            _sidebarWidth = width;
+
+        ApplyAppearance();
+        SavePreferences();
+        AppendTerminal(T("AppearanceApplied"));
+    }
+
+    private void ResetAppearanceButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isInitializing = true;
+        _themeCode = "aero";
+        _accentCode = "blue";
+        _uiScale = 1.0;
+        _sidebarWidth = 224;
+        ThemeComboBox.SelectedValue = _themeCode;
+        AccentComboBox.SelectedValue = _accentCode;
+        UiScaleComboBox.SelectedValue = "1.0";
+        SidebarWidthComboBox.SelectedValue = "224";
+        _isInitializing = false;
+
+        ApplyAppearance();
+        SavePreferences();
+        AppendTerminal(T("AppearanceResetDone"));
+    }
+
+    private void ApplyAppearance()
+    {
+        AppearancePalette palette = _themeCode switch
+        {
+            "dark" => new(
+                "#172331", "#213247", "#3B526A", "#E4EDF7", "#A6B8CA", "#B8C9D9",
+                "#283D53", "#304A63", "#335C7C", "#FFFFFF"),
+            "classic" => new(
+                "#F0F0F0", "#FFFFFF", "#A0A0A0", "#202020", "#686868", "#505050",
+                "#E6E6E6", "#DCEBFA", "#C6DCF0", "#173D63"),
+            _ => new(
+                "#EDF3FA", "#FFFFFF", "#8EAAC6", "#233B54", "#5B7188", "#526A83",
+                "#E6EEF7", "#E4EFF8", "#D2E3F2", "#1D4B73")
+        };
+
+        string accentHex = _accentCode switch
+        {
+            "teal" => "#168A83",
+            "purple" => "#7356AE",
+            "orange" => "#C66A2B",
+            _ => "#2E79B8"
+        };
+        Color accent = ParseColor(accentHex);
+        Color accentLight = Blend(accent, Colors.White, 0.38);
+        Color accentDark = Blend(accent, Colors.Black, 0.22);
+
+        SetBrush("CanvasBrush", palette.Canvas);
+        SetBrush("SurfaceBrush", palette.Surface);
+        SetBrush("LineBrush", palette.Line);
+        SetBrush("MutedBrush", palette.Muted);
+        SetBrush("SecondaryBrush", palette.Secondary);
+        SetBrush("TextBrush", palette.Text);
+        SetBrush("SoftBrush", palette.Soft);
+        SetBrush("HoverBrush", palette.Hover);
+        SetBrush("SelectedBrush", palette.Selected);
+        SetBrush("SelectedTextBrush", palette.SelectedText);
+        SetBrush("AccentBrush", accent);
+        SetBrush("AccentDarkBrush", accentDark);
+
+        Resources["AeroHeaderBrush"] = Gradient(palette.Surface, palette.Canvas);
+        Resources["AeroSidebarBrush"] = Gradient(palette.Surface, palette.Soft, horizontal: true);
+        Resources["AeroFooterBrush"] = Gradient(palette.Canvas, palette.Surface);
+        Resources["AeroBrandBrush"] = Gradient(accentLight, accentDark);
+        Resources["AeroButtonBrush"] = Gradient(palette.Surface, palette.Soft);
+        Resources["AeroPrimaryButtonBrush"] = Gradient(accentLight, accent);
+
+        Background = new SolidColorBrush(ParseColor(palette.Canvas));
+        Foreground = new SolidColorBrush(ParseColor(palette.Text));
+        WorkspaceLayout.LayoutTransform = new ScaleTransform(_uiScale, _uiScale);
+        WorkspaceLayout.ColumnDefinitions[0].Width = new GridLength(_sidebarWidth);
+        UpdateNavigationState(WorkspaceTabs.SelectedIndex);
+    }
+
+    private void SetBrush(string key, string color) =>
+        Resources[key] = new SolidColorBrush(ParseColor(color));
+
+    private static LinearGradientBrush Gradient(string top, string bottom, bool horizontal = false) =>
+        new(ParseColor(top), ParseColor(bottom),
+            horizontal ? new Point(0, 0) : new Point(0, 0),
+            horizontal ? new Point(1, 0) : new Point(0, 1));
+
+    private static Color ParseColor(string hex) =>
+        (Color)ColorConverter.ConvertFromString(hex)!;
+
+    private static Color Blend(Color first, Color second, double amount) =>
+        Color.FromArgb(
+            (byte)(first.A + (second.A - first.A) * amount),
+            (byte)(first.R + (second.R - first.R) * amount),
+            (byte)(first.G + (second.G - first.G) * amount),
+            (byte)(first.B + (second.B - first.B) * amount));
 
     private void UpdateFormatPanels(AnalysisResult? result)
     {
@@ -247,14 +428,14 @@ public partial class MainWindow : Window
         {
             bool selected = index == selectedIndex;
             _navigationButtons[index].Background = selected
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(218, 234, 247))
-                : System.Windows.Media.Brushes.Transparent;
+                ? (Brush)Resources["SelectedBrush"]
+                : Brushes.Transparent;
             _navigationButtons[index].BorderBrush = selected
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(137, 181, 215))
-                : System.Windows.Media.Brushes.Transparent;
+                ? (Brush)Resources["AccentBrush"]
+                : Brushes.Transparent;
             _navigationButtons[index].Foreground = selected
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 79, 119))
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(61, 91, 120));
+                ? (Brush)Resources["SelectedTextBrush"]
+                : (Brush)Resources["SecondaryBrush"];
         }
     }
 
@@ -888,5 +1069,21 @@ public partial class MainWindow : Window
     }
 
     private sealed record DecompiledArtifact(int SelectionVersion, string SourcePath, string SourceSha256, string Code);
-    private sealed record UserPreferences(string Language);
+    private sealed record UserPreferences(
+        string Language = "en",
+        string Theme = "aero",
+        string Accent = "blue",
+        double UiScale = 1.0,
+        double SidebarWidth = 224);
+    private sealed record AppearancePalette(
+        string Canvas,
+        string Surface,
+        string Line,
+        string Text,
+        string Muted,
+        string Secondary,
+        string Soft,
+        string Hover,
+        string Selected,
+        string SelectedText);
 }

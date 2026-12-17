@@ -13,6 +13,8 @@ L'obiettivo è riunire in un'unica applicazione l'ispezione sicura dei file, il 
 Fondamenta iniziali del progetto:
 
 - [x] Applicazione WPF sviluppata in C# / .NET 10.
+- [x] Interfaccia personalizzabile: temi Windows 7 Aero, scuro e classico, quattro colori principali, scala e larghezza della navigazione.
+- [x] Salvataggio locale della lingua e dell'aspetto in `%LOCALAPPDATA%/Umveil/settings.json`.
 - [x] Selezione dei file e trascinamento nella finestra.
 - [x] Riconoscimento di diversi formati comuni tramite firme.
 - [x] Hash SHA-256, dimensione, percorso e data di modifica.
