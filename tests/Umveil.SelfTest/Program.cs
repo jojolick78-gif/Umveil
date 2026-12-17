@@ -505,6 +505,14 @@ internal static class Program
                     castPseudo.Contains("((demo.Model)local_0)", StringComparison.Ordinal),
                 "JVM checkcast did not resolve its class name into pseudocode.");
 
+            JavaCodeFlowResult multiArrayFlow = JavaBytecodeFlowAnalyzer.Inspect(
+                [0x04, 0x04, 0xC5, 0x00, 0x01, 0x02, 0xB0], "matrix", "()Ljava/lang/Object;",
+                _ => null, null, index => index == 1 ? "Class demo.Matrix" : null);
+            string multiArrayPseudo = JavaPseudoDecompiler.Build(multiArrayFlow.Instructions) ?? string.Empty;
+            Require(multiArrayFlow.Instructions[2].Operand.Contains("Class demo.Matrix", StringComparison.Ordinal) &&
+                    multiArrayPseudo.Contains("new demo.Matrix[1][1]", StringComparison.Ordinal),
+                "JVM multianewarray did not resolve the declared class and dimensions.");
+
             JavaCodeFlowResult callFlow = JavaBytecodeFlowAnalyzer.Inspect(
                 [0xB8, 0x00, 0x01, 0xB1], "call", "()V",
                 index => index == 1 ? "Methodref demo.Helper.work()V" : null);

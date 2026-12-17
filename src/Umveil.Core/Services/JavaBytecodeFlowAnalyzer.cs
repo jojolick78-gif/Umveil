@@ -259,7 +259,10 @@ public static class JavaBytecodeFlowAnalyzer
                     position += 3;
                     if (dimensions == 0)
                         throw new InvalidDataException("JVM multianewarray dimensions cannot be zero.");
-                    operand = $"#{cpIndex}, dimensions={dimensions}";
+                    string className = resolveConstantPoolOperand?.Invoke(cpIndex) ?? string.Empty;
+                    if (!className.StartsWith("Class ", StringComparison.Ordinal))
+                        throw new InvalidDataException("multianewarray does not reference a Class constant.");
+                    operand = $"#{cpIndex}, dimensions={dimensions} {className}";
                 }
                 else if (operandBytes == 1)
                 {
