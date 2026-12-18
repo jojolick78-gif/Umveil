@@ -441,7 +441,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
         string name = GetInvokedMemberName(invocation.Expression);
         if (invocation.Expression is IdentifierNameSyntax or GenericNameSyntax &&
-            IsShadowedByParameter(invocation, name))
+            IsShadowedByLocalValue(invocation, name))
             return null;
 
         int arity = invocation.ArgumentList.Arguments.Count;
@@ -615,7 +615,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         return containingType?.BaseList is BaseListSyntax baseList && baseList.Types.Count > 0;
     }
 
-    private static bool IsShadowedByParameter(InvocationExpressionSyntax invocation, string name)
+    private static bool IsShadowedByLocalValue(InvocationExpressionSyntax invocation, string name)
     {
         foreach (SyntaxNode ancestor in invocation.Ancestors())
         {
@@ -631,6 +631,37 @@ internal static class CSharpInterproceduralFlowAnalyzer
             };
 
             if (parameters.Any(parameter => parameter.Identifier.ValueText == name))
+                return true;
+
+            if (ancestor is BlockSyntax block)
+            {
+                bool localValueDeclaredBeforeCall = block.DescendantNodes()
+                    .OfType<VariableDeclaratorSyntax>()
+                    .Any(variable =>
+                        variable.Identifier.ValueText == name &&
+                        variable.SpanStart < invocation.SpanStart &&
+                        ReferenceEquals(variable.Ancestors().OfType<BlockSyntax>().FirstOrDefault(), block));
+                if (localValueDeclaredBeforeCall)
+                    return true;
+
+                bool patternValueDeclaredBeforeCall = block.DescendantNodes()
+                    .OfType<SingleVariableDesignationSyntax>()
+                    .Any(variable =>
+                        variable.Identifier.ValueText == name &&
+                        variable.SpanStart < invocation.SpanStart &&
+                        ReferenceEquals(variable.Ancestors().OfType<BlockSyntax>().FirstOrDefault(), block));
+                if (patternValueDeclaredBeforeCall)
+                    return true;
+            }
+
+            if (ancestor is ForEachStatementSyntax forEach &&
+                forEach.Identifier.ValueText == name)
+                return true;
+            if (ancestor is ForStatementSyntax forStatement &&
+                forStatement.Declaration?.Variables.Any(variable => variable.Identifier.ValueText == name) == true)
+                return true;
+            if (ancestor is CatchClauseSyntax catchClause &&
+                catchClause.Declaration?.Identifier.ValueText == name)
                 return true;
         }
 

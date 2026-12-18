@@ -1667,6 +1667,29 @@ internal static class Program
                 "An unqualified delegate parameter shadowing a same-name method was incorrectly resolved as a local method call.");
             Console.WriteLine("PASS: Interprocedural C# resolution rejects unqualified calls shadowed by callable parameters.");
 
+            string localDelegateShadowFlowPath = Path.Combine(tempDirectory, "local-delegate-shadow-flow.cs");
+            await File.WriteAllTextAsync(localDelegateShadowFlowPath, """
+                public sealed class LocalDelegateShadowHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        System.Func<string, string> Execute = value => value;
+                        _ = Execute(command);
+                    }
+
+                    private string Execute(string supplied)
+                    {
+                        Process.Start(supplied);
+                        return supplied;
+                    }
+                }
+                """);
+            var localDelegateShadowFlowResult = new SourceCodeAnalyzer().Analyze(localDelegateShadowFlowPath);
+            Require(!localDelegateShadowFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "A local delegate variable shadowing a same-name method was incorrectly resolved as a local method call.");
+            Console.WriteLine("PASS: Interprocedural C# resolution rejects calls shadowed by parameters or local delegate variables.");
+
             string inheritedOverloadFlowPath = Path.Combine(tempDirectory, "inherited-overload-flow.cs");
             await File.WriteAllTextAsync(inheritedOverloadFlowPath, """
                 public class BaseOverloadHandler
