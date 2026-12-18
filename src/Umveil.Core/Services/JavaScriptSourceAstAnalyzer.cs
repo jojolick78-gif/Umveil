@@ -1199,6 +1199,9 @@ internal static class JavaScriptSourceAstAnalyzer
 
                 case CallExpression call:
                 {
+                    JavaScriptTaint? receiverTaint = call.Target is MemberExpression memberTarget
+                        ? Evaluate(memberTarget.Receiver, state, depth)
+                        : null;
                     var argumentTaints = call.Arguments
                         .Select(argument => Evaluate(argument.Value, state, depth))
                         .ToArray();
@@ -1241,7 +1244,7 @@ internal static class JavaScriptSourceAstAnalyzer
                         if (returned is not null)
                             return returned;
                     }
-                    return argumentTaints.FirstOrDefault(item => item is not null);
+                    return argumentTaints.FirstOrDefault(item => item is not null) ?? receiverTaint;
                 }
 
                 case BinaryExpression binary:
