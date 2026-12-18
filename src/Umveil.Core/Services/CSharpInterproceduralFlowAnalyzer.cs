@@ -619,7 +619,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 if (taint is null) state.Remove(variable);
                 else state[variable] = taint with
                 {
-                    Path = AppendPath(taint.Path, $"{variable} (line {LineOf(assignment, sourceText)})")
+                    Path = AppendPath(taint.Path, $"{assignment.Left} (line {LineOf(assignment, sourceText)})")
                 };
             }
             else if (node is InvocationExpressionSyntax invocation)
