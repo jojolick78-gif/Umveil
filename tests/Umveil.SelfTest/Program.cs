@@ -1645,6 +1645,28 @@ internal static class Program
                 "A supported explicit this.Method call did not preserve its same-type taint path.");
             Console.WriteLine("PASS: Interprocedural method resolution stays within the containing type and rejects unrelated receivers.");
 
+            string delegateShadowFlowPath = Path.Combine(tempDirectory, "delegate-shadow-flow.cs");
+            await File.WriteAllTextAsync(delegateShadowFlowPath, """
+                public sealed class DelegateShadowHandler
+                {
+                    public void Handle(System.Func<string, string> Execute)
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        _ = Execute(command);
+                    }
+
+                    private string Execute(string supplied)
+                    {
+                        Process.Start(supplied);
+                        return supplied;
+                    }
+                }
+                """);
+            var delegateShadowFlowResult = new SourceCodeAnalyzer().Analyze(delegateShadowFlowPath);
+            Require(!delegateShadowFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "An unqualified delegate parameter shadowing a same-name method was incorrectly resolved as a local method call.");
+            Console.WriteLine("PASS: Interprocedural C# resolution rejects unqualified calls shadowed by callable parameters.");
+
             string inheritedOverloadFlowPath = Path.Combine(tempDirectory, "inherited-overload-flow.cs");
             await File.WriteAllTextAsync(inheritedOverloadFlowPath, """
                 public class BaseOverloadHandler

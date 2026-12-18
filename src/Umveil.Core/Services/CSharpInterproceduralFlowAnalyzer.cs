@@ -440,6 +440,10 @@ internal static class CSharpInterproceduralFlowAnalyzer
             return null;
 
         string name = GetInvokedMemberName(invocation.Expression);
+        if (invocation.Expression is IdentifierNameSyntax or GenericNameSyntax &&
+            IsShadowedByParameter(invocation, name))
+            return null;
+
         int arity = invocation.ArgumentList.Arguments.Count;
         string owner = GetContainingTypeKey(invocation);
         if (!callables.TryGetValue((owner, name, arity), out Callable? target))
@@ -609,6 +613,28 @@ internal static class CSharpInterproceduralFlowAnalyzer
             .OfType<TypeDeclarationSyntax>()
             .FirstOrDefault();
         return containingType?.BaseList is BaseListSyntax baseList && baseList.Types.Count > 0;
+    }
+
+    private static bool IsShadowedByParameter(InvocationExpressionSyntax invocation, string name)
+    {
+        foreach (SyntaxNode ancestor in invocation.Ancestors())
+        {
+            IEnumerable<ParameterSyntax> parameters = ancestor switch
+            {
+                BaseMethodDeclarationSyntax method => method.ParameterList.Parameters,
+                LocalFunctionStatementSyntax localFunction => localFunction.ParameterList.Parameters,
+                ParenthesizedLambdaExpressionSyntax lambda => lambda.ParameterList.Parameters,
+                SimpleLambdaExpressionSyntax lambda => [lambda.Parameter],
+                AnonymousMethodExpressionSyntax { ParameterList: not null } anonymous =>
+                    anonymous.ParameterList.Parameters,
+                _ => Enumerable.Empty<ParameterSyntax>()
+            };
+
+            if (parameters.Any(parameter => parameter.Identifier.ValueText == name))
+                return true;
+        }
+
+        return false;
     }
 
     private static string GetContainingTypeKey(SyntaxNode node)
