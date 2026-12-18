@@ -2318,7 +2318,10 @@ internal static class Program
                     finding.Description.Contains("HttpContext.Request.Query", StringComparison.Ordinal) &&
                     finding.Description.Contains("alias.Launch", StringComparison.Ordinal) &&
                     finding.Description.Contains("this.Command", StringComparison.Ordinal)),
-                "Taint stored in a this-qualified property was not preserved through a local alias chain to the same-instance method.");
+                "Taint stored in a this-qualified property was not preserved through a local alias chain to the same-instance method. Findings=[" +
+                string.Join(" || ", thisAliasPropertyResult.Findings.Select(finding =>
+                    $"{finding.RuleId}@{finding.LineNumber} {finding.Title}: {finding.Description}")) +
+                "]. Note=" + thisAliasPropertyResult.Note);
             Console.WriteLine("PASS: C# instance field/property state follows a bounded local alias chain initialized from this.");
 
 
