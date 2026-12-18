@@ -389,7 +389,8 @@ internal static class Program
             Require(elfStaticSymbolListing.Contains("Target: ELF function symbol local_helper", StringComparison.Ordinal) &&
                     elfStaticSymbolListing.Contains("Entry point: 0x400060", StringComparison.OrdinalIgnoreCase) &&
                     elfStaticSymbolListing.Contains("edx,7h", StringComparison.OrdinalIgnoreCase),
-                "ELF SHT_SYMTAB local function discovery did not produce a bounded instruction preview.");
+                "ELF SHT_SYMTAB local function discovery did not produce a bounded instruction preview. " +
+                $"Dynamic symbols: {elfStaticSymbolResult.Elf?.DynamicSymbols.Count ?? -1}. Listing: {elfStaticSymbolListing}");
 
             string branchElfPath = Path.Combine(tempDirectory, "sample-elf64-branch-cfg");
             byte[] branchElf = BuildElf64Sample();
