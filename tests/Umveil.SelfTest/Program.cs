@@ -1029,7 +1029,8 @@ internal static class Program
                             .SequenceEqual(versionFixture.Expected) &&
                         versionCode.BasicBlocks.Count == 0 &&
                         versionCode.ExceptionHandlers.Count == 0 &&
-                        versionCode.PseudoCode is null &&
+                        versionCode.CodeObjects.Count == 1 &&
+                        versionCode.CodeObjects[0].PseudoCode is null &&
                         versionCode.Notes.Any(note =>
                             note.Contains(versionFixture.Version, StringComparison.Ordinal) &&
                             note.Contains("raw numeric arguments", StringComparison.Ordinal)),
