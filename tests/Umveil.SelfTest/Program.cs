@@ -2472,8 +2472,8 @@ internal static class Program
                     {
                         public void Handle()
                         {
-                            System.Diagnostics.Process.Start(Console.ReadLine());
-                            System.Diagnostics.Process.Start(Environment.GetCommandLineArgs()[0]);
+                            System.Diagnostics.Process.Start((string)Console.ReadLine());
+                            System.Diagnostics.Process.Start((string)Environment.GetCommandLineArgs()[0]);
                         }
                     }
                 }
