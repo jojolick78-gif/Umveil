@@ -677,7 +677,8 @@ internal static class CSharpInterproceduralFlowAnalyzer
         }
 
         bool carriesThisMemberState =
-            invocation.Expression is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } &&
+            invocation.Expression is MemberAccessExpressionSyntax receiverCall &&
+            IsThisInstanceReceiver(receiverCall.Expression, invocation) &&
             target.Owner == GetContainingTypeKey(invocation);
         if (carriesThisMemberState)
         {
@@ -902,6 +903,59 @@ internal static class CSharpInterproceduralFlowAnalyzer
             .OfType<TypeDeclarationSyntax>()
             .FirstOrDefault();
         return containingType?.BaseList is BaseListSyntax baseList && baseList.Types.Count > 0;
+    }
+
+    private static bool IsThisInstanceReceiver(
+        ExpressionSyntax receiver,
+        InvocationExpressionSyntax invocation)
+    {
+        if (receiver is ThisExpressionSyntax)
+            return true;
+
+        if (receiver is not IdentifierNameSyntax identifier)
+            return false;
+
+        // Support a deliberately narrow alias model: locals in the current callable,
+        // declared in a lexical block containing the call, and initialized from this
+        // or from an earlier alias in the same scope. Arbitrary object assignments,
+        // parameters and heap aliases are not inferred.
+        SyntaxNode? callable = invocation.Ancestors().FirstOrDefault(node =>
+            node is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AccessorDeclarationSyntax);
+        if (callable is null)
+            return false;
+
+        HashSet<BlockSyntax> callScopes = invocation.Ancestors()
+            .OfType<BlockSyntax>()
+            .ToHashSet();
+        if (callScopes.Count == 0)
+            return false;
+
+        var thisAliases = new HashSet<string>(StringComparer.Ordinal);
+        foreach (VariableDeclaratorSyntax variable in callable.DescendantNodes()
+                     .OfType<VariableDeclaratorSyntax>()
+                     .Where(variable => variable.SpanStart < invocation.SpanStart)
+                     .OrderBy(variable => variable.SpanStart))
+        {
+            if (variable.Initializer is null ||
+                variable.Ancestors().OfType<BlockSyntax>().FirstOrDefault() is not BlockSyntax declarationScope ||
+                !callScopes.Contains(declarationScope))
+            {
+                continue;
+            }
+
+            ExpressionSyntax value = variable.Initializer.Value;
+            while (value is ParenthesizedExpressionSyntax parenthesized)
+                value = parenthesized.Expression;
+
+            if (value is ThisExpressionSyntax ||
+                value is IdentifierNameSyntax sourceAlias &&
+                thisAliases.Contains(sourceAlias.Identifier.ValueText))
+            {
+                thisAliases.Add(variable.Identifier.ValueText);
+            }
+        }
+
+        return thisAliases.Contains(identifier.Identifier.ValueText);
     }
 
     private static bool IsLocalFunctionInScope(
