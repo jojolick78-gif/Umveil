@@ -319,6 +319,56 @@ internal static class CSharpInterproceduralFlowAnalyzer
                     activeCallStack, depth, callBudget, cancellationToken);
                 break;
 
+            case LockStatementSyntax lockStatement:
+                AnalyzeExpression(lockStatement.Expression, state, callables, sourceText,
+                    findings, activeCallStack, depth, callBudget, cancellationToken);
+                AnalyzeStatement(lockStatement.Statement, state, callables, sourceText, findings,
+                    activeCallStack, depth, callBudget, cancellationToken);
+                break;
+
+            case CheckedStatementSyntax checkedStatement:
+                AnalyzeStatement(checkedStatement.Block, state, callables, sourceText, findings,
+                    activeCallStack, depth, callBudget, cancellationToken);
+                break;
+
+            case UnsafeStatementSyntax unsafeStatement:
+                AnalyzeStatement(unsafeStatement.Block, state, callables, sourceText, findings,
+                    activeCallStack, depth, callBudget, cancellationToken);
+                break;
+
+            case FixedStatementSyntax fixedStatement:
+                foreach (VariableDeclaratorSyntax variable in fixedStatement.Declaration.Variables)
+                {
+                    if (variable.Initializer is null) continue;
+                    AnalyzeExpression(variable.Initializer.Value, state, callables, sourceText,
+                        findings, activeCallStack, depth, callBudget, cancellationToken);
+                    Taint? fixedTaint = FindTaint(variable.Initializer.Value, state, sourceText);
+                    if (fixedTaint is null) state.Remove(variable.Identifier.ValueText);
+                    else state[variable.Identifier.ValueText] = fixedTaint;
+                }
+                AnalyzeStatement(fixedStatement.Statement, state, callables, sourceText, findings,
+                    activeCallStack, depth, callBudget, cancellationToken);
+                break;
+
+            case ForEachVariableStatementSyntax deconstructionLoop:
+                AnalyzeExpression(deconstructionLoop.Expression, state, callables, sourceText,
+                    findings, activeCallStack, depth, callBudget, cancellationToken);
+                Taint? deconstructedTaint = FindTaint(deconstructionLoop.Expression, state, sourceText);
+                var deconstructionState = Clone(state);
+                if (deconstructedTaint is not null)
+                {
+                    foreach (SingleVariableDesignationSyntax designation in
+                        deconstructionLoop.Variable.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>())
+                        deconstructionState[designation.Identifier.ValueText] = deconstructedTaint with
+                        {
+                            Path = AppendPath(deconstructedTaint.Path, $"{designation.Identifier.ValueText} (foreach)")
+                        };
+                }
+                AnalyzeStatement(deconstructionLoop.Statement, deconstructionState, callables, sourceText,
+                    findings, activeCallStack, depth, callBudget, cancellationToken);
+                MergeInto(state, state, deconstructionState);
+                break;
+
             case LabeledStatementSyntax labeled:
                 AnalyzeStatement(labeled.Statement, state, callables, sourceText, findings,
                     activeCallStack, depth, callBudget, cancellationToken);
