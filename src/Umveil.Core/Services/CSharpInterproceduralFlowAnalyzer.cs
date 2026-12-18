@@ -8,8 +8,8 @@ namespace Umveil.Core.Services;
 
 /// <summary>
 /// Bounded, syntax-only interprocedural taint propagation for C# methods in one source file.
-/// It follows positional arguments into uniquely-resolved local methods; it does not perform
-/// semantic binding, cross-file resolution, return-value summaries or sanitizer modeling.
+/// It follows positional arguments and conservative return-value flows through uniquely-resolved
+/// local methods; it does not perform semantic binding, cross-file resolution or sanitizer modeling.
 /// </summary>
 internal static class CSharpInterproceduralFlowAnalyzer
 {
