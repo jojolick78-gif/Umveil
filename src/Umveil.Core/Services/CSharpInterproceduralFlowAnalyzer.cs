@@ -804,7 +804,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 ? "Untrusted input reaches a SQL execution sink"
                 : "Untrusted input reaches a command or code-execution sink";
         string description = resolvedProcessStart
-            ? $"C# semantic flow trace: {taint.Path} -> {target}(...) at line {line}. Roslyn resolved this call to System.Diagnostics.Process.Start and the tainted value is bound to its string fileName parameter."
+            ? $"C# interprocedural AST flow trace (Roslyn semantic binding): {taint.Path} -> {target}(...) at line {line}. Roslyn resolved this call to System.Diagnostics.Process.Start and the tainted value is bound to its string fileName parameter."
             : sqlSink
                 ? $"C# interprocedural AST flow trace: {taint.Path} -> {target}(...) at line {line}. A request/input-controlled value reaches a SQL execution API."
                 : $"C# interprocedural AST flow trace: {taint.Path} -> {target}(...) at line {line}. A request/input-controlled value reaches a process or dynamic-evaluation API.";
