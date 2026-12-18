@@ -1242,6 +1242,68 @@ internal static class Program
                     interproceduralFinding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal),
                 "C# interprocedural evidence did not preserve the source, parameter and call-chain path.");
 
+            string returnValueFlowPath = Path.Combine(tempDirectory, "interprocedural-return-value-flow.cs");
+            await File.WriteAllTextAsync(returnValueFlowPath, """
+                public sealed class ReturningHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Process.Start(Return(command));
+                    }
+
+                    private static string Return(string value)
+                    {
+                        return value.Trim();
+                    }
+                }
+                """);
+            var returnValueFlowResult = new SourceCodeAnalyzer().Analyze(returnValueFlowPath);
+            SourceFinding returnValueFinding = returnValueFlowResult.Findings.SingleOrDefault(finding =>
+                finding.RuleId == "UMV-SRC-009" && finding.LineNumber == 6) ??
+                throw new InvalidOperationException("C# taint was not propagated through a returned value into Process.Start.");
+            Require(returnValueFinding.Description.Contains("Return(value)", StringComparison.Ordinal) &&
+                    returnValueFinding.Description.Contains("Return returned", StringComparison.Ordinal),
+                "C# return-value evidence did not preserve the helper argument and returned-value path.");
+
+            string nestedReturnFlowPath = Path.Combine(tempDirectory, "interprocedural-nested-return-flow.cs");
+            await File.WriteAllTextAsync(nestedReturnFlowPath, """
+                public sealed class NestedReturnHandler
+                {
+                    public void Handle()
+                    {
+                        Process.Start(GetCommand());
+                    }
+
+                    private static string GetCommand() => ReadInput();
+                    private static string ReadInput() => Console.ReadLine();
+                }
+                """);
+            var nestedReturnFlowResult = new SourceCodeAnalyzer().Analyze(nestedReturnFlowPath);
+            SourceFinding nestedReturnFinding = nestedReturnFlowResult.Findings.SingleOrDefault(finding =>
+                finding.RuleId == "UMV-SRC-009" && finding.LineNumber == 5) ??
+                throw new InvalidOperationException("C# input returned through bounded no-argument helpers was not detected.");
+            Require(nestedReturnFinding.Description.Contains("Console.ReadLine", StringComparison.Ordinal) &&
+                    nestedReturnFinding.Description.Contains("ReadInput returned", StringComparison.Ordinal) &&
+                    nestedReturnFinding.Description.Contains("GetCommand returned", StringComparison.Ordinal),
+                "C# nested return-value evidence did not preserve both helper boundaries and the input source.");
+
+            string safeReturnFlowPath = Path.Combine(tempDirectory, "interprocedural-safe-return-flow.cs");
+            await File.WriteAllTextAsync(safeReturnFlowPath, """
+                public sealed class SafeReturnHandler
+                {
+                    public void Handle()
+                    {
+                        Process.Start(FixedCommand());
+                    }
+
+                    private static string FixedCommand() => "fixed.exe";
+                }
+                """);
+            var safeReturnFlowResult = new SourceCodeAnalyzer().Analyze(safeReturnFlowPath);
+            Require(!safeReturnFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "A constant returned by a local helper was incorrectly treated as untrusted input.");
+
             string interproceduralSwitchPath = Path.Combine(tempDirectory, "interprocedural-switch-flow.cs");
             await File.WriteAllTextAsync(interproceduralSwitchPath, """
                 public sealed class SwitchFlowHandler
