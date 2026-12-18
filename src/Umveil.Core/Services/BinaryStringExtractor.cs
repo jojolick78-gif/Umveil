@@ -33,13 +33,14 @@ internal static class BinaryStringExtractor
         return ExtractManaged(path,cancellationToken,progress);
     }
 
-    private static BinaryStringScanInfo ExtractManaged(string path,CancellationToken cancellationToken,
+    internal static BinaryStringScanInfo ExtractManaged(string path,CancellationToken cancellationToken,
         IProgress<AnalysisProgress>? progress)
     {
         var strings=new List<BinaryStringInfo>();
         using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,
             BufferSize,FileOptions.SequentialScan);
-        long limit=Math.Min(stream.Length,MaximumScanBytes),scanned=0,nextProgress=1024*1024;
+        long initialLength = stream.Length;
+        long limit = Math.Min(initialLength, MaximumScanBytes), scanned = 0, nextProgress = 1024 * 1024;
         byte[] buffer=new byte[BufferSize];
         var frequencies = new long[256];
         long profiledBytes = 0, printableBytes = 0, zeroBytes = 0;
@@ -112,8 +113,8 @@ internal static class BinaryStringExtractor
         double printablePercent = profiledBytes == 0 ? 0 : printableBytes * 100d / profiledBytes;
         double zeroPercent = profiledBytes == 0 ? 0 : zeroBytes * 100d / profiledBytes;
         var profile = new BinaryContentProfile(profiledBytes, entropy, printablePercent, zeroPercent);
-        return new BinaryStringScanInfo("C# managed fallback",scanned,
-            stream.Length>scanned||limitReached,strings,profile);
+        return new BinaryStringScanInfo("C# managed fallback", scanned,
+            stream.Length != initialLength || stream.Length > scanned || limitReached, strings, profile);
 
         void FlushAscii()
         {

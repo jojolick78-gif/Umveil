@@ -2045,6 +2045,26 @@ internal static class Program
                 "Untrusted file names, notes or embedded strings were not safely HTML-encoded in the report.");
             Console.WriteLine("PASS: Untrusted report metadata, notes and embedded strings are HTML-encoded.");
 
+            string shrinkingStringScanPath = Path.Combine(tempDirectory, "shrinking-string-scan.bin");
+            await File.WriteAllBytesAsync(shrinkingStringScanPath, new byte[512 * 1024]);
+            using (var shrinkHandle = new FileStream(
+                shrinkingStringScanPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                var shrinkProgress = new CallbackProgress(_ =>
+                {
+                    if (shrinkHandle.Length > 0)
+                    {
+                        shrinkHandle.SetLength(0);
+                        shrinkHandle.Flush();
+                    }
+                });
+                BinaryStringScanInfo shrinkingScan = BinaryStringExtractor.ExtractManaged(
+                    shrinkingStringScanPath, CancellationToken.None, shrinkProgress);
+                Require(shrinkingScan.Truncated && shrinkingScan.ScannedBytes == 0,
+                    "The C# fallback did not mark a file truncated when it shrank during scanning.");
+            }
+            Console.WriteLine("PASS: Managed string scanning reports files that shrink during an active scan.");
+
             string oversizedArchiveSizePath = Path.Combine(tempDirectory, "oversized-archive-size.zip");
             await using (var oversizedArchiveSizeStream = new FileStream(
                 oversizedArchiveSizePath, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -3415,6 +3435,11 @@ internal static class Program
         x64.CopyTo(bytes, firstSliceOffset);
         arm64.CopyTo(bytes, secondSliceOffset);
         return bytes;
+    }
+
+    private sealed class CallbackProgress(Action<AnalysisProgress> callback) : IProgress<AnalysisProgress>
+    {
+        public void Report(AnalysisProgress value) => callback(value);
     }
 
     private sealed class GrowingMemoryStream : MemoryStream
