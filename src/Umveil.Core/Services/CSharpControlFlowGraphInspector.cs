@@ -72,10 +72,11 @@ internal static class CSharpControlFlowGraphInspector
 
     private static CSharpControlFlowBlockInfo CreateBlockInfo(BasicBlock block, SyntaxTree tree)
     {
-        var spans = block.Operations.Select(operation => operation.Syntax.Span)
-            .Concat(block.BranchValue is null
-                ? Enumerable.Empty<TextSpan>()
-                : [block.BranchValue.Syntax.Span])
+        IEnumerable<TextSpan> branchSpans = block.BranchValue is null
+            ? Enumerable.Empty<TextSpan>()
+            : new[] { block.BranchValue.Syntax.Span };
+        TextSpan[] spans = block.Operations.Select(operation => operation.Syntax.Span)
+            .Concat(branchSpans)
             .ToArray();
         int startLine = 0;
         int endLine = 0;
