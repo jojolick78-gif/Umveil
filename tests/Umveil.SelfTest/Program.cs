@@ -2324,6 +2324,32 @@ internal static class Program
                 "]. Note=" + thisAliasPropertyResult.Note);
             Console.WriteLine("PASS: C# instance field/property state follows a bounded local alias chain initialized from this.");
 
+            string unrelatedInstancePath = Path.Combine(tempDirectory, "unrelated-instance-member-flow.cs");
+            await File.WriteAllTextAsync(unrelatedInstancePath, """
+                public sealed class UnrelatedInstanceHandler
+                {
+                    private string Command { get; set; } = string.Empty;
+
+                    public void Handle()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        this.Command = command;
+                        var other = new UnrelatedInstanceHandler();
+                        other.Launch();
+                    }
+
+                    private void Launch()
+                    {
+                        System.Diagnostics.Process.Start(this.Command);
+                    }
+                }
+                """);
+            var unrelatedInstanceResult = new SourceCodeAnalyzer().Analyze(unrelatedInstancePath);
+            Require(!unrelatedInstanceResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "Taint from the current instance was incorrectly transferred to a newly constructed, separate instance.");
+            Console.WriteLine("PASS: C# instance-member propagation does not cross to an unrelated newly constructed instance.");
+
+
 
             string delegateShadowFlowPath = Path.Combine(tempDirectory, "delegate-shadow-flow.cs");
             await File.WriteAllTextAsync(delegateShadowFlowPath, """
