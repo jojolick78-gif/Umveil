@@ -1543,7 +1543,7 @@ internal static class Program
                 {
                     public void Run()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         if (command.Length > 0)
                         {
                             Process.Start(command);
@@ -1629,7 +1629,7 @@ internal static class Program
                 {
                     public void Run()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Process.Start(command);
                     }
                 }
@@ -1653,7 +1653,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Execute(command);
                     }
 
@@ -1687,7 +1687,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Process.Start(Return(command));
                     }
 
@@ -1752,7 +1752,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Execute(command);
                     }
 
@@ -1790,7 +1790,7 @@ internal static class Program
 
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Execute(command);
                     }
 
@@ -1870,7 +1870,7 @@ internal static class Program
                 {
                     public void Handle(dynamic remote)
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         remote.Execute(command);
                     }
                 }
@@ -2230,7 +2230,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         this.Execute(command);
                     }
 
@@ -2255,7 +2255,7 @@ internal static class Program
                 {
                     public void Handle(System.Func<string, string> Execute)
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         _ = Execute(command);
                     }
 
@@ -2278,7 +2278,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         System.Func<string, string> Execute = value => value;
                         _ = Execute(command);
                     }
@@ -2302,7 +2302,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Execute(command);
                     }
 
@@ -2326,7 +2326,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Execute(command);
 
                         void Execute(string supplied)
@@ -2363,7 +2363,7 @@ internal static class Program
 
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         this.Execute(command);
                     }
                 }
