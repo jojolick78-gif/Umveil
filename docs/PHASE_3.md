@@ -2,7 +2,7 @@
 
 **Status: IN PROGRESS.**
 
-Phase 3 expands source review from bounded syntax and line-oriented heuristics toward compiler-backed program analysis. The first implementation slice improves C# interprocedural resolution within a single source file. It is not yet project-wide analysis and does not claim a complete vulnerability or call-graph model.
+Phase 3 expands source review from bounded syntax and line-oriented heuristics toward compiler-backed program analysis. The first implementation slice adds same-file C# interprocedural taint propagation; the second adds a bounded call-reference graph over an explicitly supplied set of C# source files. Cross-file taint propagation, automatic project discovery and a complete runtime call graph are not implemented.
 
 ## Phase 3 workstreams
 
