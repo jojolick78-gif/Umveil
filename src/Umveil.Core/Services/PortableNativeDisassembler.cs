@@ -116,6 +116,17 @@ public sealed class PortableNativeDisassembler
                         format, cancellationToken, $"ELF function symbol {target.Name}"));
                 }
             }
+            else if (analysis.MachO is { IsUniversal: false } machO)
+            {
+                foreach (FunctionTarget target in DiscoverMachOSymbolTargets(image, machO, entryPoint))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    byte[] targetCode = image.AsSpan((int)target.FileOffset, target.Length).ToArray();
+                    output.AppendLine();
+                    output.Append(Decode(targetCode, bitness, target.Address, target.FileOffset,
+                        format, cancellationToken, $"Mach-O section symbol {target.Name} (inferred extent)"));
+                }
+            }
 
             return output.ToString();
         }, cancellationToken);
@@ -588,6 +599,108 @@ public sealed class PortableNativeDisassembler
         }
 
         return symbols;
+    }
+
+    private static IReadOnlyList<FunctionTarget> DiscoverMachOSymbolTargets(
+        byte[] image,
+        MachOMetadata machO,
+        ulong entryPoint)
+    {
+        if (machO.Symbols.Count == 0 || machO.Sections.Count == 0)
+            return Array.Empty<FunctionTarget>();
+
+        // Mach-O nlist records do not contain function sizes. Restrict candidates to
+        // named N_SECT symbols in __text sections, then infer each bounded extent from
+        // the next symbol in the same section (or the section end for the final symbol).
+        var candidates = new List<(int Section, string Name, string Binding, ulong Address)>();
+        int examined = 0;
+        foreach (MachOSymbolInfo symbol in machO.Symbols)
+        {
+            if (++examined > MaximumElfSymbols)
+                break;
+            if (symbol.Type != "Section" || string.IsNullOrWhiteSpace(symbol.Name) ||
+                !symbol.Section.StartsWith("Section #", StringComparison.Ordinal) ||
+                !int.TryParse(symbol.Section.AsSpan("Section #".Length),
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int ordinal) ||
+                ordinal < 1 || ordinal > machO.Sections.Count ||
+                !TryParseHex(symbol.Value, out ulong address))
+                continue;
+
+            MachOSectionInfo section = machO.Sections[ordinal - 1];
+            bool textSection = section.Name.Equals("__text", StringComparison.Ordinal) &&
+                section.Segment is "__TEXT" or "__TEXT_EXEC";
+            if (!textSection || !TryParseHex(section.Address, out ulong sectionAddress) ||
+                !TryParseHex(section.Size, out ulong sectionSize) ||
+                sectionSize == 0 || sectionSize > ulong.MaxValue - sectionAddress ||
+                address < sectionAddress || address >= sectionAddress + sectionSize)
+                continue;
+
+            candidates.Add((ordinal, symbol.Name, symbol.Binding, address));
+        }
+
+        if (candidates.Count == 0)
+            return Array.Empty<FunctionTarget>();
+
+        var targets = new List<FunctionTarget>();
+        var seenAddresses = new HashSet<ulong> { entryPoint };
+        foreach (var sectionGroup in candidates
+            .GroupBy(item => item.Section)
+            .OrderBy(group => group.Key))
+        {
+            MachOSectionInfo section = machO.Sections[sectionGroup.Key - 1];
+            if (!TryParseHex(section.Address, out ulong sectionAddress) ||
+                !TryParseHex(section.Size, out ulong sectionSize) ||
+                !TryParseHex(section.FileOffset, out ulong sectionFileOffset) ||
+                sectionSize == 0 || sectionSize > ulong.MaxValue - sectionAddress)
+                continue;
+
+            ulong sectionEnd = sectionAddress + sectionSize;
+            var ordered = sectionGroup
+                .GroupBy(item => item.Address)
+                .Select(group => group
+                    .OrderByDescending(item => item.Binding.Equals("External", StringComparison.Ordinal))
+                    .ThenBy(item => item.Name, StringComparer.Ordinal)
+                    .First())
+                .OrderBy(item => item.Address)
+                .ToArray();
+
+            for (int index = 0; index < ordered.Length && targets.Count < MaximumFunctionTargets; index++)
+            {
+                var symbol = ordered[index];
+                if (symbol.Address == entryPoint || !seenAddresses.Add(symbol.Address))
+                    continue;
+
+                ulong boundary = sectionEnd;
+                for (int next = index + 1; next < ordered.Length; next++)
+                {
+                    if (ordered[next].Address > symbol.Address)
+                    {
+                        boundary = ordered[next].Address;
+                        break;
+                    }
+                }
+
+                ulong inferredSize = boundary - symbol.Address;
+                ulong delta = symbol.Address - sectionAddress;
+                if (inferredSize == 0 || delta >= sectionSize ||
+                    sectionFileOffset > ulong.MaxValue - delta)
+                    continue;
+
+                ulong fileOffset = sectionFileOffset + delta;
+                int length = (int)Math.Min(inferredSize, (ulong)MaximumBytes);
+                if (length <= 0 || fileOffset > int.MaxValue ||
+                    !RangeInside(fileOffset, (ulong)length, (ulong)image.Length))
+                    continue;
+
+                targets.Add(new FunctionTarget(symbol.Name, symbol.Address, fileOffset, length));
+            }
+
+            if (targets.Count >= MaximumFunctionTargets)
+                break;
+        }
+
+        return targets;
     }
 
     private static bool TryParseHex(string value, out ulong parsed)
