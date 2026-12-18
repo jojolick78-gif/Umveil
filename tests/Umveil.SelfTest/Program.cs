@@ -1639,6 +1639,66 @@ internal static class Program
                 "A user-defined Process.Start method was incorrectly classified as the .NET process-execution API.");
             Console.WriteLine("PASS: C# sink recognition rejects a user-defined Process.Start method with the same name.");
 
+            string shadowedSystemProcessPath = Path.Combine(tempDirectory, "shadowed-system-diagnostics-process.cs");
+            await File.WriteAllTextAsync(shadowedSystemProcessPath, """
+                namespace System.Diagnostics
+                {
+                    public static class Process
+                    {
+                        public static void Start(string fileName) { }
+                    }
+                }
+
+                public sealed class Handler
+                {
+                    public void Run()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        System.Diagnostics.Process.Start(command);
+                    }
+                }
+                """);
+            var shadowedSystemProcessResult = new SourceCodeAnalyzer().Analyze(shadowedSystemProcessPath);
+            Require(!shadowedSystemProcessResult.Findings.Any(finding =>
+                    finding.RuleId is "UMV-SRC-001" or "UMV-SRC-009"),
+                "A source-defined System.Diagnostics.Process type was incorrectly classified as the .NET framework API.");
+            Console.WriteLine("PASS: C# sink recognition rejects a source-defined type that shadows the full framework type name.");
+
+            string argumentsOnlyPath = Path.Combine(tempDirectory, "process-arguments-only-flow.cs");
+            await File.WriteAllTextAsync(argumentsOnlyPath, """
+                public sealed class ArgumentsOnlyHandler
+                {
+                    public void Run()
+                    {
+                        string arguments = HttpContext.Request.Query["args"];
+                        System.Diagnostics.Process.Start("fixed-tool", arguments);
+                    }
+                }
+                """);
+            var argumentsOnlyResult = new SourceCodeAnalyzer().Analyze(argumentsOnlyPath);
+            Require(!argumentsOnlyResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "Tainted Process.Start arguments were incorrectly treated as tainted fileName.");
+            Console.WriteLine("PASS: C# Process.Start analysis distinguishes fileName from the separate arguments parameter.");
+
+            string namedFileNamePath = Path.Combine(tempDirectory, "process-named-file-name-flow.cs");
+            await File.WriteAllTextAsync(namedFileNamePath, """
+                public sealed class NamedFileNameHandler
+                {
+                    public void Run()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        System.Diagnostics.Process.Start(fileName: command);
+                    }
+                }
+                """);
+            var namedFileNameResult = new SourceCodeAnalyzer().Analyze(namedFileNamePath);
+            Require(namedFileNameResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("fileName", StringComparison.Ordinal)),
+                "A tainted named fileName argument was not bound to the Process.Start sink.");
+            Console.WriteLine("PASS: C# Process.Start analysis recognizes a named fileName argument.");
+
+
             var csharpAnalysisResult = await analyzer.AnalyzeAsync(taintedCSharpPath);
             Require(csharpAnalysisResult.CSharpControlFlowGraphs is { Count: > 0 } &&
                     new ReportExporter().CreateHtml(csharpAnalysisResult)
