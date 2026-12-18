@@ -1348,11 +1348,9 @@ internal static class JavaScriptSourceAstAnalyzer
             target.StartsWith("request.body.get", StringComparison.Ordinal);
 
         private static bool IsProcessSink(string target) =>
-            target is "child_process.exec" or "child_process.execSync" or
-                "child_process.spawn" or "child_process.spawnSync" or
-                "child_process.execFile" or "child_process.execFileSync" or
-                "exec" or "execSync" or "spawn" or "spawnSync" or
-                "execFile" or "execFileSync";
+            // exec/execSync always route the command string through a shell. Other
+            // child_process APIs need argument-shape and shell-option analysis first.
+            target is "child_process.exec" or "child_process.execSync" or "exec" or "execSync";
 
         private static bool IsDynamicSink(string target) =>
             target is "eval" or "globalThis.eval" or "Function" or "vm.runInNewContext" or "vm.runInThisContext";
