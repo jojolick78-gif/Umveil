@@ -738,7 +738,12 @@ internal static class PythonSourceAstAnalyzer
                         ? part[asIndex + 1].Text
                         : importedName.Split('.').LastOrDefault() ?? string.Empty;
                     if (IsIdentifier(local) && IsDottedName(importedName))
-                        imports.Add(new ImportBinding(local, module + "." + importedName));
+                    {
+                        string qualified = module == "flask" && importedName == "request"
+                            ? "request"
+                            : module + "." + importedName;
+                        imports.Add(new ImportBinding(local, qualified));
+                    }
                 }
             }
 
