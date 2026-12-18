@@ -1959,6 +1959,57 @@ internal static class Program
                 "The project call graph did not preserve virtual, external and ambiguous call references separately.");
 
 
+            var crossFileFlow = CSharpProjectSourceAnalyzer.Analyze(
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Handler.cs"] = """
+                        namespace CrossFileFlow;
+
+                        public sealed class CrossFileHandler
+                        {
+                            public void Handle()
+                            {
+                                var command = HttpContext.Request.Query["cmd"];
+                                CrossFileHelper.Execute(supplied: command);
+                            }
+                        }
+                        """,
+                    ["CrossFileHelper.cs"] = """
+                        namespace CrossFileFlow;
+
+                        public static class CrossFileHelper
+                        {
+                            public static void Execute(string supplied)
+                            {
+                                Launch(Normalize(supplied));
+                            }
+
+                            private static string Normalize(string value) => value.Trim();
+
+                            private static void Launch(string argument)
+                            {
+                                Process.Start(argument);
+                            }
+                        }
+                        """
+                });
+            SourceFinding crossFileFinding = crossFileFlow.Findings.SingleOrDefault(finding =>
+                finding.RuleId == "UMV-SRC-009" &&
+                finding.SourceFile == "CrossFileHelper.cs" &&
+                finding.LineNumber == 14) ??
+                throw new InvalidOperationException(
+                    $"Cross-file C# taint did not reach the sink or did not retain sink-file coordinates. Findings=[{string.Join(" || ", crossFileFlow.Findings.Select(finding => $"{finding.SourceFile}:{finding.LineNumber} {finding.RuleId} {finding.Description}"))}]");
+            Require(crossFileFlow.AnalyzedFiles.Count == 2 &&
+                    crossFileFlow.CallEdges.Any(edge =>
+                        edge.CallerFile == "Handler.cs" &&
+                        edge.TargetFile == "CrossFileHelper.cs" &&
+                        edge.Resolution == CSharpProjectCallResolution.Resolved) &&
+                    crossFileFinding.Description.Contains("Handler.cs", StringComparison.Ordinal) &&
+                    crossFileFinding.Description.Contains("Normalize(value)", StringComparison.Ordinal) &&
+                    crossFileFinding.Confidence == "Medium",
+                "Cross-file taint propagation did not retain source, named-argument, return-value and sink evidence.");
+            Console.WriteLine("PASS: C# project analysis propagates taint across files, named parameters and returned values with correct sink-file coordinates.");
+
             const string allowedProjectSource = """
                 public static class BoundedProjectSample
                 {

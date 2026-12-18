@@ -77,7 +77,8 @@ public sealed record SourceFinding(
     string Evidence,
     string Description,
     string Recommendation,
-    string Confidence);
+    string Confidence,
+    string? SourceFile = null);
 
 public sealed record ArchiveEntryInfo(
     string Path,

@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,13 +9,18 @@ using Umveil.Core.Models;
 namespace Umveil.Core.Services;
 
 /// <summary>
-/// Bounded semantic interprocedural taint propagation for C# methods declared in one source file.
+/// Bounded semantic interprocedural taint propagation over one C# source file or an explicit source set.
 /// Roslyn binds call sites; only unique, non-virtual source declarations are followed.
 /// </summary>
 internal static class CSharpInterproceduralFlowAnalyzer
 {
     private const int MaximumSourceLength = 8 * 1024 * 1024;
+    private const int MaximumProjectFiles = 128;
+    private const long MaximumProjectSourceLength = 32L * 1024 * 1024;
+    private const int MaximumProjectMethods = 8192;
+    private const int MaximumProjectCallSites = 32768;
     private const int MaximumMethods = 512;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private const int MaximumCallDepth = 8;
     private const int MaximumUnseededCallDepth = 2;
     private const int MaximumInterproceduralCallExpansions = 2048;
@@ -25,6 +31,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static readonly Lazy<IReadOnlyList<MetadataReference>> PlatformReferences =
         new(CreatePlatformReferences, LazyThreadSafetyMode.ExecutionAndPublication);
 
+    private readonly record struct InvocationKey(SyntaxTree Tree, int Start, int Length);
     private sealed record Taint(string Origin, int SourceLine, string Path);
     private sealed record ArgumentBinding(ArgumentSyntax Syntax, string ParameterName);
     private sealed record BoundCall(
@@ -37,7 +44,9 @@ internal static class CSharpInterproceduralFlowAnalyzer
         ParameterListSyntax Parameters,
         BlockSyntax? Body,
         ExpressionSyntax? ExpressionBody,
-        SyntaxNode Identity);
+        SyntaxNode Identity,
+        string FilePath,
+        SourceText SourceText);
 
     public static IReadOnlyList<SourceFinding> Analyze(
         string source,
@@ -47,112 +56,210 @@ internal static class CSharpInterproceduralFlowAnalyzer
         if (source.Length == 0 || source.Length > MaximumSourceLength)
             return Array.Empty<SourceFinding>();
 
-        SyntaxTree tree = CSharpSyntaxTree.ParseText(
-            source, CSharpParseOptions.Default, cancellationToken: cancellationToken);
-        CompilationUnitSyntax root = tree.GetCompilationUnitRoot(cancellationToken);
-        SourceText sourceText = tree.GetText(cancellationToken);
+        return AnalyzeCore(
+            new Dictionary<string, string> { [string.Empty] = source },
+            projectMode: false,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Propagates taint across direct, compiler-resolved calls in an explicitly supplied set of
+    /// C# source files. No project discovery, directory traversal, or arbitrary reference loading occurs.
+    /// </summary>
+    public static IReadOnlyList<SourceFinding> AnalyzeProject(
+        IReadOnlyDictionary<string, string> sourceFiles,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sourceFiles);
+        return AnalyzeCore(sourceFiles, projectMode: true, cancellationToken);
+    }
+
+    private static IReadOnlyList<SourceFinding> AnalyzeCore(
+        IReadOnlyDictionary<string, string> sourceFiles,
+        bool projectMode,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (projectMode && sourceFiles.Count > MaximumProjectFiles)
+            return Array.Empty<SourceFinding>();
+
+        int maximumFiles = projectMode ? MaximumProjectFiles : 1;
+        int maximumMethods = projectMode ? MaximumProjectMethods : MaximumMethods;
+        int maximumCallSites = projectMode ? MaximumProjectCallSites : int.MaxValue;
+        long maximumTotalBytes = projectMode ? MaximumProjectSourceLength : MaximumSourceLength;
+        var documents = new List<(string Path, SyntaxTree Tree, SourceText Text, CompilationUnitSyntax Root)>();
+        var sourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long totalBytes = 0;
+
+        foreach (KeyValuePair<string, string> item in sourceFiles
+                     .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (documents.Count >= maximumFiles)
+                break;
+
+            string path = projectMode ? item.Key?.Trim() ?? string.Empty : string.Empty;
+            string source = item.Value ?? string.Empty;
+            if (projectMode &&
+                (path.Length == 0 ||
+                 !Path.GetExtension(path).Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
+                 !sourcePaths.Add(path)))
+                continue;
+            if (source.Length == 0 || source.IndexOf('\\0') >= 0)
+                continue;
+
+            int sourceBytes;
+            try
+            {
+                sourceBytes = StrictUtf8.GetByteCount(source);
+            }
+            catch (EncoderFallbackException)
+            {
+                continue;
+            }
+
+            if (sourceBytes > MaximumSourceLength || totalBytes + sourceBytes > maximumTotalBytes)
+                continue;
+
+            SyntaxTree tree = CSharpSyntaxTree.ParseText(
+                source,
+                CSharpParseOptions.Default,
+                path,
+                cancellationToken: cancellationToken);
+            SourceText text = tree.GetText(cancellationToken);
+            CompilationUnitSyntax root = tree.GetCompilationUnitRoot(cancellationToken);
+            documents.Add((path, tree, text, root));
+            totalBytes += sourceBytes;
+        }
+
+        if (documents.Count == 0)
+            return Array.Empty<SourceFinding>();
+
         CSharpCompilation compilation = CSharpCompilation.Create(
             "Umveil.SemanticSourceFlow",
-            [tree],
+            documents.Select(document => document.Tree),
             PlatformReferences.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        SemanticModel semanticModel = compilation.GetSemanticModel(tree, ignoreAccessibility: true);
+        var semanticModels = documents.ToDictionary(
+            document => document.Tree,
+            document => compilation.GetSemanticModel(document.Tree, ignoreAccessibility: true));
 
         var declarations = new List<Callable>();
-        declarations.AddRange(root.DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Select(method => new Callable(
-                GetContainingTypeKey(method), method.Identifier.ValueText, method.ParameterList, method.Body,
-                method.ExpressionBody?.Expression, method)));
-        declarations.AddRange(root.DescendantNodes().OfType<LocalFunctionStatementSyntax>()
-            .Select(method => new Callable(
-                GetContainingTypeKey(method), method.Identifier.ValueText, method.ParameterList, method.Body,
-                method.ExpressionBody?.Expression, method)));
+        foreach (var document in documents)
+        {
+            declarations.AddRange(document.Root.DescendantNodes().OfType<MethodDeclarationSyntax>()
+                .Select(method => new Callable(
+                    GetContainingTypeKey(method), method.Identifier.ValueText, method.ParameterList, method.Body,
+                    method.ExpressionBody?.Expression, method, document.Path, document.Text)));
+            declarations.AddRange(document.Root.DescendantNodes().OfType<LocalFunctionStatementSyntax>()
+                .Select(method => new Callable(
+                    GetContainingTypeKey(method), method.Identifier.ValueText, method.ParameterList, method.Body,
+                    method.ExpressionBody?.Expression, method, document.Path, document.Text)));
+        }
 
-        if (declarations.Count > MaximumMethods)
-            declarations = declarations.Take(MaximumMethods).ToList();
+        if (declarations.Count > maximumMethods)
+            declarations = declarations.Take(maximumMethods).ToList();
 
         var callablesBySymbol = new Dictionary<ISymbol, Callable>(SymbolEqualityComparer.Default);
         foreach (Callable declaration in declarations)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            SemanticModel semanticModel = semanticModels[declaration.Identity.SyntaxTree];
             ISymbol? declaredSymbol = declaration.Identity switch
             {
                 MethodDeclarationSyntax method => semanticModel.GetDeclaredSymbol(method, cancellationToken),
                 LocalFunctionStatementSyntax localFunction => semanticModel.GetDeclaredSymbol(localFunction, cancellationToken),
                 _ => null
             };
-            if (declaredSymbol is IMethodSymbol methodSymbol)
-                callablesBySymbol[methodSymbol.OriginalDefinition] = declaration;
+            if (declaredSymbol is not IMethodSymbol methodSymbol)
+                continue;
+
+            IMethodSymbol key = methodSymbol.OriginalDefinition;
+            if (!callablesBySymbol.TryGetValue(key, out Callable? existing) ||
+                (!HasExecutableBody(existing) && HasExecutableBody(declaration)))
+                callablesBySymbol[key] = declaration;
         }
 
-        var resolvedCalls = new Dictionary<(int Start, int Length), BoundCall>();
-        foreach (InvocationExpressionSyntax invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        var resolvedCalls = new Dictionary<InvocationKey, BoundCall>();
+        int examinedCallSites = 0;
+        foreach (var document in documents)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            SymbolInfo symbolInfo = semanticModel.GetSymbolInfo(invocation, cancellationToken);
-            IMethodSymbol? methodSymbol = symbolInfo.Symbol as IMethodSymbol;
-            Callable? target = null;
-            bool usedSingleCandidateFallback = false;
-
-            if (methodSymbol is null)
+            SemanticModel semanticModel = semanticModels[document.Tree];
+            foreach (InvocationExpressionSyntax invocation in document.Root.DescendantNodes()
+                         .OfType<InvocationExpressionSyntax>())
             {
-                // A host-framework type may be missing when this one source file is compiled alone.
-                // In that case Roslyn can leave exactly one same-file method candidate after an
-                // argument receives an error type (for example, var command = Request.Query[...]).
-                // Permit only a unique positional/by-value candidate with exact arity; never
-                // choose between overload candidates or infer a target for dynamic calls.
-                if (symbolInfo.CandidateSymbols.Length != 1 ||
-                    symbolInfo.CandidateSymbols[0] is not IMethodSymbol candidate ||
-                    !callablesBySymbol.TryGetValue(candidate.OriginalDefinition, out target) ||
-                    candidate.ReducedFrom is not null ||
-                    candidate.IsAbstract || candidate.IsVirtual || candidate.IsOverride ||
-                    candidate.IsExtern || candidate.ContainingType.TypeKind == TypeKind.Interface ||
-                    candidate.Parameters.Length != invocation.ArgumentList.Arguments.Count ||
-                    candidate.Parameters.Any(parameter =>
-                        parameter.IsOptional || parameter.IsParams || parameter.RefKind != RefKind.None) ||
-                    invocation.ArgumentList.Arguments.Any(argument =>
-                        argument.NameColon is not null || argument.RefOrOutKeyword.RawKind != 0))
+                cancellationToken.ThrowIfCancellationRequested();
+                if (examinedCallSites >= maximumCallSites)
+                    break;
+                examinedCallSites++;
+
+                SymbolInfo symbolInfo = semanticModel.GetSymbolInfo(invocation, cancellationToken);
+                IMethodSymbol? methodSymbol = symbolInfo.Symbol as IMethodSymbol;
+                Callable? target = null;
+                bool usedSingleCandidateFallback = false;
+
+                if (methodSymbol is null)
+                {
+                    // Missing host-framework types may leave one local method candidate. Only use
+                    // this conservative fallback for exact positional/by-value arity.
+                    if (symbolInfo.CandidateSymbols.Length != 1 ||
+                        symbolInfo.CandidateSymbols[0] is not IMethodSymbol candidate ||
+                        !callablesBySymbol.TryGetValue(candidate.OriginalDefinition, out target) ||
+                        candidate.ReducedFrom is not null ||
+                        candidate.IsAbstract || candidate.IsVirtual || candidate.IsOverride ||
+                        candidate.IsExtern || candidate.ContainingType.TypeKind == TypeKind.Interface ||
+                        candidate.Parameters.Length != invocation.ArgumentList.Arguments.Count ||
+                        candidate.Parameters.Any(parameter =>
+                            parameter.IsOptional || parameter.IsParams || parameter.RefKind != RefKind.None) ||
+                        invocation.ArgumentList.Arguments.Any(argument =>
+                            argument.NameColon is not null || argument.RefOrOutKeyword.RawKind != 0))
+                    {
+                        continue;
+                    }
+
+                    methodSymbol = candidate;
+                    usedSingleCandidateFallback = true;
+                }
+                else if (symbolInfo.CandidateSymbols.Length != 0 ||
+                         methodSymbol.ReducedFrom is not null ||
+                         methodSymbol.IsAbstract || methodSymbol.IsVirtual || methodSymbol.IsOverride ||
+                         methodSymbol.IsExtern || methodSymbol.ContainingType.TypeKind == TypeKind.Interface ||
+                         !callablesBySymbol.TryGetValue(methodSymbol.OriginalDefinition, out target))
                 {
                     continue;
                 }
 
-                methodSymbol = candidate;
-                usedSingleCandidateFallback = true;
-            }
-            else if (symbolInfo.CandidateSymbols.Length != 0 ||
-                     methodSymbol.ReducedFrom is not null ||
-                     methodSymbol.IsAbstract || methodSymbol.IsVirtual || methodSymbol.IsOverride ||
-                     methodSymbol.IsExtern || methodSymbol.ContainingType.TypeKind == TypeKind.Interface ||
-                     !callablesBySymbol.TryGetValue(methodSymbol.OriginalDefinition, out target))
-            {
-                continue;
-            }
-
-            if (target is null || !IsLocalFunctionInScope(target, invocation))
-                continue;
-
-            ArgumentBinding[] arguments;
-            if (usedSingleCandidateFallback)
-            {
-                arguments = invocation.ArgumentList.Arguments
-                    .Select((argument, index) => new ArgumentBinding(
-                        argument, methodSymbol.Parameters[index].Name))
-                    .ToArray();
-            }
-            else
-            {
-                if (semanticModel.GetOperation(invocation, cancellationToken) is not IInvocationOperation operation)
+                if (target is null || !IsLocalFunctionInScope(target, invocation))
                     continue;
 
-                arguments = operation.Arguments
-                    .Where(argument => argument.Syntax is ArgumentSyntax &&
-                        argument.Parameter is { RefKind: RefKind.None })
-                    .Select(argument => new ArgumentBinding(
-                        (ArgumentSyntax)argument.Syntax, argument.Parameter!.Name))
-                    .ToArray();
+                ArgumentBinding[] arguments;
+                if (usedSingleCandidateFallback)
+                {
+                    arguments = invocation.ArgumentList.Arguments
+                        .Select((argument, index) => new ArgumentBinding(
+                            argument, methodSymbol.Parameters[index].Name))
+                        .ToArray();
+                }
+                else
+                {
+                    if (semanticModel.GetOperation(invocation, cancellationToken) is not IInvocationOperation operation)
+                        continue;
+
+                    arguments = operation.Arguments
+                        .Where(argument => argument.Syntax is ArgumentSyntax &&
+                            argument.Parameter is { RefKind: RefKind.None })
+                        .Select(argument => new ArgumentBinding(
+                            (ArgumentSyntax)argument.Syntax, argument.Parameter!.Name))
+                        .ToArray();
+                }
+
+                resolvedCalls[new InvocationKey(invocation.SyntaxTree, invocation.SpanStart, invocation.Span.Length)] =
+                    new BoundCall(target, arguments, usedSingleCandidateFallback);
             }
 
-            resolvedCalls[(invocation.SpanStart, invocation.Span.Length)] =
-                new BoundCall(target, arguments, usedSingleCandidateFallback);
+            if (examinedCallSites >= maximumCallSites)
+                break;
         }
 
         var findings = new List<SourceFinding>();
@@ -161,21 +268,24 @@ internal static class CSharpInterproceduralFlowAnalyzer
         {
             cancellationToken.ThrowIfCancellationRequested();
             AnalyzeCallable(callable, new Dictionary<string, Taint>(StringComparer.Ordinal),
-                resolvedCalls, sourceText, findings, new HashSet<SyntaxNode>(), 0, callBudget, cancellationToken);
+                resolvedCalls, callable.SourceText, findings, new HashSet<SyntaxNode>(), 0, callBudget, cancellationToken);
             if (findings.Count >= MaximumFindings)
                 break;
         }
 
         return findings
-            .DistinctBy(item => (item.RuleId, item.LineNumber, item.Description))
+            .DistinctBy(item => (item.RuleId, item.SourceFile, item.LineNumber, item.Description))
             .Take(MaximumFindings)
             .ToArray();
     }
 
+    private static bool HasExecutableBody(Callable callable) =>
+        callable.Body is not null || callable.ExpressionBody is not null;
+
     private static Taint? AnalyzeCallable(
         Callable callable,
         Dictionary<string, Taint> state,
-        IReadOnlyDictionary<(int Start, int Length), BoundCall> resolvedCalls,
+        IReadOnlyDictionary<InvocationKey, BoundCall> resolvedCalls,
         SourceText sourceText,
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
@@ -186,6 +296,8 @@ internal static class CSharpInterproceduralFlowAnalyzer
         if (depth > MaximumCallDepth || !activeCallStack.Add(callable.Identity))
             return null;
 
+        // Recursive callees must use their own syntax tree's line map.
+        sourceText = callable.SourceText;
         try
         {
             foreach (ParameterSyntax parameter in callable.Parameters.Parameters)
@@ -220,7 +332,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static void AnalyzeStatement(
         StatementSyntax statement,
         Dictionary<string, Taint> state,
-        IReadOnlyDictionary<(int Start, int Length), BoundCall> resolvedCalls,
+        IReadOnlyDictionary<InvocationKey, BoundCall> resolvedCalls,
         SourceText sourceText,
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
@@ -471,7 +583,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static void AnalyzeExpression(
         ExpressionSyntax expression,
         Dictionary<string, Taint> state,
-        IReadOnlyDictionary<(int Start, int Length), BoundCall> resolvedCalls,
+        IReadOnlyDictionary<InvocationKey, BoundCall> resolvedCalls,
         SourceText sourceText,
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
@@ -516,7 +628,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static Taint? PropagateIntoLocalMethod(
         InvocationExpressionSyntax invocation,
         IReadOnlyDictionary<string, Taint> state,
-        IReadOnlyDictionary<(int Start, int Length), BoundCall> resolvedCalls,
+        IReadOnlyDictionary<InvocationKey, BoundCall> resolvedCalls,
         SourceText sourceText,
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
@@ -525,7 +637,9 @@ internal static class CSharpInterproceduralFlowAnalyzer
         CancellationToken cancellationToken)
     {
         if (depth >= MaximumCallDepth ||
-            !resolvedCalls.TryGetValue((invocation.SpanStart, invocation.Span.Length), out BoundCall? boundCall))
+            !resolvedCalls.TryGetValue(
+                new InvocationKey(invocation.SyntaxTree, invocation.SpanStart, invocation.Span.Length),
+                out BoundCall? boundCall))
         {
             return null;
         }
@@ -621,7 +735,10 @@ internal static class CSharpInterproceduralFlowAnalyzer
             ? "Low"
             : "Medium";
         findings.Add(new SourceFinding(ruleId, "High", title, line, evidence,
-            description, recommendation, confidence));
+            description, recommendation, confidence,
+            string.IsNullOrWhiteSpace(invocation.SyntaxTree.FilePath)
+                ? null
+                : invocation.SyntaxTree.FilePath));
     }
 
     private static Taint? FindTaint(
@@ -645,7 +762,11 @@ internal static class CSharpInterproceduralFlowAnalyzer
             {
                 string origin = node.ToString();
                 int line = LineOf(node, sourceText);
-                return new Taint(origin, line, $"{origin} (line {line})");
+                string file = node.SyntaxTree.FilePath;
+                string location = string.IsNullOrWhiteSpace(file)
+                    ? $"line {line}"
+                    : $"{Path.GetFileName(file)}:line {line}";
+                return new Taint(origin, line, $"{origin} ({location})");
             }
         }
 

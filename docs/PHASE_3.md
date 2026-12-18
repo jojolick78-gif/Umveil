@@ -2,15 +2,15 @@
 
 **Status: IN PROGRESS.**
 
-Phase 3 expands source review from bounded syntax and line-oriented heuristics toward compiler-backed program analysis. The first implementation slice adds same-file C# interprocedural taint propagation; the second adds a bounded call-reference graph over an explicitly supplied set of C# source files. Cross-file taint propagation, automatic project discovery and a complete runtime call graph are not implemented.
+Phase 3 expands source review from bounded syntax and line-oriented heuristics toward compiler-backed program analysis. Implemented slices include same-file C# interprocedural taint propagation, a bounded call-reference graph over an explicitly supplied source set, and cross-file taint propagation through compiler-resolved direct calls with by-value argument mapping and return-value flow. Automatic project discovery, project-file evaluation and complete runtime dispatch remain out of scope.
 
 ## Phase 3 workstreams
 
 | Workstream | Current state | Acceptance target |
 |---|---|---|
 | C# method binding | Roslyn SemanticModel resolves source method symbols and explicit arguments in one syntax tree. | Keep overloads, named arguments, typed receivers and same-file cross-type calls correct; skip unresolved and dynamic dispatch. |
-| C# multi-file/project analysis | A bounded Roslyn call-reference graph compiles an explicitly supplied source set and resolves direct non-virtual calls across files. | Expand compiler-bound edges into conservative cross-file argument/return data flow; retain unresolved, ambiguous, dynamic and virtual targets. |
-| Interprocedural data flow | Bounded positional/named argument propagation and conservative return propagation are implemented for resolved same-file calls. | Add field/property propagation and explicit alias/parameter mapping with conservative joins and regression tests. |
+| C# multi-file/project analysis | A bounded Roslyn compilation resolves direct non-virtual calls across an explicitly supplied source set; the project analyzer also transfers taint across file boundaries. | Integrate the API into project-folder scanning without implicit project evaluation; retain unresolved, ambiguous, dynamic and virtual targets. |
+| Interprocedural data flow | Bounded positional/named argument propagation and conservative return propagation work within one file and across explicitly supplied files. Sink findings retain the sink file path and line. | Add field/property state and explicit alias/parameter mapping with conservative joins and regression tests. |
 | Sanitizer and sink modeling | Selected request sources, process/evaluation sinks and SQL sinks exist; sanitizer modeling is not general. | Add API-specific, evidence-backed sanitizer models with tests against bypasses and false trust assumptions. |
 | Other source languages | Several languages still use bounded line-oriented passes. | Add a parser/AST and bounded control/data-flow support one language at a time; publish exact supported syntax and limitations. |
 | Call graphs | A bounded C# project call-reference graph now resolves direct non-virtual targets across the explicitly supplied files; unresolved, ambiguous, dynamic, virtual and external references are retained with separate states. | Add richer source graph views and connect verified edges to conservative data-flow summaries without implying complete runtime dispatch. |
@@ -31,13 +31,15 @@ Phase 3 expands source review from bounded syntax and line-oriented heuristics t
 - A single Roslyn compilation covers up to 128 supplied C# files, 8 MiB per file, 32 MiB total source, 8,192 method declarations and 32,768 invocation sites. The platform reference set is bounded to 512 trusted platform assemblies.
 - Compiler-bound non-virtual calls are linked to the exact declaration file across the supplied source set. Overload selection and named-argument binding use Roslyn symbols.
 - Dynamic/delegate, virtual/interface, ambiguous, unresolved and external calls are preserved as distinct edge states. The analyzer does not invent a target when Roslyn cannot bind one.
-- This graph is separate from the per-file taint analyzer: it does not yet propagate tainted values across file boundaries, and it is not a complete runtime call graph.
-- Self-tests exercise cross-file overload binding plus dynamic, virtual, external and ambiguous calls.
+- `CSharpProjectSourceAnalyzer` combines this graph with interprocedural taint propagation over the same explicit source set. Direct non-virtual calls transfer by-value arguments, and tainted helper return values can flow into later calls and sinks in another file.
+- Cross-file findings include `SourceFile` for the sink; line/evidence coordinates refer to that source file. Source origins are retained in the flow trace.
+- Self-tests exercise cross-file named-argument binding, return-value flow, sink attribution, plus dynamic, virtual, external and ambiguous call states.
+- The project API remains bounded to 128 files, 8 MiB per file, 32 MiB combined source, 8,192 method declarations, 32,768 invocation sites, 2,048 interprocedural expansions and 200 findings.
 
 ## Explicit non-goals for this slice
 
-- No implicit directory/project crawl, no automatic `.csproj` evaluation and no loading of project-defined build properties or NuGet references.
-- No claim of a complete runtime call graph, complete C# language semantics, all-framework API modeling or vulnerability proof.
+- No implicit directory/project crawl, no automatic `.csproj` evaluation and no loading of project-defined build properties or NuGet references. Callers must explicitly supply source files and project-specific references remain unsupported.
+- No field/property taint propagation or general alias analysis yet; no claim of a complete runtime call graph, complete C# language semantics, all-framework API modeling or vulnerability proof.
 - No automatic execution of analyzed code.
 - No general sanitizer inference; only explicit, reviewed models may be added.
 
