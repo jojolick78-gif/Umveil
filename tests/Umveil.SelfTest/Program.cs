@@ -610,6 +610,26 @@ internal static class Program
                 $"Symbols: {string.Join(" | ", machOSymbolResult.MachO?.Symbols.Select(symbol =>
                     $"{symbol.Name}:{symbol.Type}:{symbol.Section}:{symbol.Value}") ?? [])}. Listing: {machOSymbolListing}");
 
+            string zeroFillMachOSymbolPath = Path.Combine(tempDirectory, "sample-macho64-zerofill-symbol");
+            byte[] zeroFillMachO = BuildMachO64WithHelperSymbolSample();
+            WriteUInt32(zeroFillMachO, 0x20 + 72 + 64, 0x1); // S_ZEROFILL
+            await File.WriteAllBytesAsync(zeroFillMachOSymbolPath, zeroFillMachO);
+            var zeroFillMachOResult = await analyzer.AnalyzeAsync(zeroFillMachOSymbolPath);
+            string zeroFillMachOListing = await new PortableNativeDisassembler().DisassembleAsync(
+                zeroFillMachOSymbolPath, zeroFillMachOResult);
+            Require(!zeroFillMachOListing.Contains("section symbol _helper", StringComparison.Ordinal),
+                "Mach-O symbol discovery treated a zero-fill __text section as file-backed code.");
+
+            string mismappedMachOSymbolPath = Path.Combine(tempDirectory, "sample-macho64-mismapped-symbol");
+            byte[] mismappedMachO = BuildMachO64WithHelperSymbolSample();
+            WriteUInt32(mismappedMachO, 0x20 + 72 + 48, 0x220); // Offset no longer matches section VM address.
+            await File.WriteAllBytesAsync(mismappedMachOSymbolPath, mismappedMachO);
+            var mismappedMachOResult = await analyzer.AnalyzeAsync(mismappedMachOSymbolPath);
+            string mismappedMachOListing = await new PortableNativeDisassembler().DisassembleAsync(
+                mismappedMachOSymbolPath, mismappedMachOResult);
+            Require(!mismappedMachOListing.Contains("section symbol _helper", StringComparison.Ordinal),
+                "Mach-O symbol discovery accepted a __text section with inconsistent segment file mapping.");
+
             string changedElfPath = Path.Combine(tempDirectory, "changed-after-analysis-elf");
             byte[] changedElf = BuildElf64Sample();
             changedElf[0x140] ^= 0x01;
