@@ -380,13 +380,6 @@ internal static class CSharpAstFlowAnalyzer
             if (requestReceiver && name is "Query" or "Form" or "Headers" or "Body" or "Params")
                 return true;
 
-            if (name == "ReadLine" &&
-                receiver.Equals("Console", StringComparison.Ordinal))
-                return true;
-
-            if (name == "GetCommandLineArgs" &&
-                receiver.Equals("Environment", StringComparison.Ordinal))
-                return true;
         }
 
         if (node is InvocationExpressionSyntax invocation)
@@ -396,7 +389,15 @@ internal static class CSharpAstFlowAnalyzer
                 ? memberAccess.Expression.ToString()
                 : string.Empty;
 
-            if (method is "input" or "ReadLine")
+            if (method == "ReadLine" &&
+                (receiver.Equals("Console", StringComparison.Ordinal) ||
+                 receiver.Equals("System.Console", StringComparison.Ordinal) ||
+                 receiver.Equals("Console.In", StringComparison.Ordinal) ||
+                 receiver.Equals("System.Console.In", StringComparison.Ordinal)))
+                return true;
+            if (method == "GetCommandLineArgs" &&
+                (receiver.Equals("Environment", StringComparison.Ordinal) ||
+                 receiver.Equals("System.Environment", StringComparison.Ordinal)))
                 return true;
             if (method == "getParameter" &&
                 receiver.Contains("request", StringComparison.OrdinalIgnoreCase))

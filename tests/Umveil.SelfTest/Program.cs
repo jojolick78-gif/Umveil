@@ -1645,6 +1645,25 @@ internal static class Program
                 "A supported explicit this.Method call did not preserve its same-type taint path.");
             Console.WriteLine("PASS: Interprocedural method resolution stays within the containing type and rejects unrelated receivers.");
 
+            string localInputMethodFlowPath = Path.Combine(tempDirectory, "local-input-methods-flow.cs");
+            await File.WriteAllTextAsync(localInputMethodFlowPath, """
+                public sealed class LocalInputMethodHandler
+                {
+                    public void Handle()
+                    {
+                        Process.Start(input());
+                        Process.Start(ReadLine());
+                    }
+
+                    private static string input() => "fixed command";
+                    private static string ReadLine() => "fixed command";
+                }
+                """);
+            var localInputMethodFlowResult = new SourceCodeAnalyzer().Analyze(localInputMethodFlowPath);
+            Require(!localInputMethodFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "Ordinary local methods named input or ReadLine were incorrectly treated as untrusted input sources.");
+            Console.WriteLine("PASS: C# source detection distinguishes Console input APIs from ordinary methods named input or ReadLine.");
+
             string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");
             await File.WriteAllTextAsync(branchFlowPath, """
                 public sealed class BranchHandler
