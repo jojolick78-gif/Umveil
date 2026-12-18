@@ -131,6 +131,14 @@ internal static class Program
             byte[] overlappingMetadataStreams = BuildManagedPeSample();
             WriteUInt32(overlappingMetadataStreams, 0x4C0 + 36, 0x20);
             RequireNotManaged(overlappingMetadataStreams, "Overlapping metadata stream payloads were accepted.");
+
+            byte[] unalignedMetadataStream = BuildManagedPeSample();
+            WriteUInt32(unalignedMetadataStream, 0x4C0 + 36, 0x17);
+            RequireNotManaged(unalignedMetadataStream, "A metadata stream size not divisible by four was accepted.");
+
+            byte[] unalignedMetadataVersion = BuildManagedPeSample();
+            WriteUInt32(unalignedMetadataVersion, 0x4C0 + 12, 11);
+            RequireNotManaged(unalignedMetadataVersion, "A metadata version allocation not divisible by four was accepted.");
             byte[] truncatedMetadataHeaders = BuildManagedPeSample();
             WriteUInt16(truncatedMetadataHeaders, 0x4C0 + 30, 3);
             RequireNotManaged(truncatedMetadataHeaders, "A truncated metadata stream-header list was accepted.");
