@@ -45,7 +45,7 @@ Supported file extensions currently include: C#, Java, Kotlin, Python, JavaScrip
 
 ## C# explicit multi-file flow
 
-The source analyzer exposes `CSharpProjectSourceAnalyzer.Analyze` for caller-supplied path-to-source maps and `AnalyzeFilesAsync` for explicitly selected file paths. The WPF Source Review page supports multi-select `.cs` files. It builds a bounded Roslyn call-reference graph and transfers taint through compiler-resolved direct non-virtual calls, named/by-value parameters and returned values across files. Findings carry the sink's `SourceFile` and line. The single-file `SourceCodeAnalyzer.Analyze(path)` path remains file-scoped; the project API does not crawl directories or evaluate `.csproj`/NuGet references. Only explicit `this.Member` state through same-type `this.Method()` calls is modeled; general field/property semantics, object aliases, virtual runtime dispatch and general sanitizer models remain unsupported.
+The source analyzer exposes `CSharpProjectSourceAnalyzer.Analyze` for caller-supplied path-to-source maps and `AnalyzeFilesAsync` for explicitly selected file paths. The WPF Source Review page supports multi-select `.cs` files. It builds a bounded Roslyn call-reference graph and transfers taint through compiler-resolved direct non-virtual calls, named/by-value parameters and returned values across files. Findings carry the sink's `SourceFile` and line. The single-file `SourceCodeAnalyzer.Analyze(path)` path remains file-scoped; the project API does not crawl directories or evaluate `.csproj`/NuGet references. In the single-file C# taint pass, explicitly `this.Member` field/property state is carried through same-type method calls on `this` and through simple local alias chains initialized from `this` within the same callable and lexical scope. The project-wide source-set analyzer remains limited to explicit `this.Member` state through same-type `this.Method()` calls. Arbitrary object/heap aliases, aliases passed through parameters, virtual runtime dispatch and general sanitizer models remain unsupported.
 
 
 ## C# process-launch sink semantics
@@ -54,3 +54,8 @@ The bounded C# semantic flow pass recognizes System.Diagnostics.Process.Start on
 
 
 The Process.Start sink is additionally restricted to the runtime framework assembly identity, not merely the fully qualified type display name. This prevents a source-defined System.Diagnostics.Process type in the analyzed compilation from impersonating the framework API. The supported taint boundary is the string fileName argument (including named arguments); taint confined to the separate arguments parameter is deliberately not treated as a fileName finding. ProcessStartInfo state and broader process-launch API coverage remain unsupported.
+
+
+## Bounded current-instance aliases in single-file C# analysis
+
+For the file-scoped SourceCodeAnalyzer path, a receiver local is treated as the current instance only when its declaration is before the call, lies in a lexical block containing the call, and is initialized directly from this or from an earlier supported local alias. The state transferred is limited to explicit this.Member field/property values and only crosses a direct same-containing-type method call. This does not generalize to arbitrary object references or the multi-file project analyzer.

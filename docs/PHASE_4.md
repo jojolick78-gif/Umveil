@@ -97,8 +97,15 @@ The regression suite includes the existing real-framework positive flows and a n
 
 The bounded C# semantic flow pass recognizes System.Diagnostics.Process.Start only when Roslyn resolves the fully qualified framework type and the tainted expression is bound to the first string fileName parameter. The syntax-only C# pass and generic command-execution regex no longer provide C# Process.Start findings; non-C# heuristics remain separate. CI run #491 passed both the Rust-native and managed-fallback self-test legs for the baseline implementation at commit 3005ca054c78066176723d2312850e9be56e0d69.
 
-### Slice 4.1.1 — runtime assembly identity and argument-binding boundaries (implementation committed; CI pending)
+### Slice 4.1.1 — runtime assembly identity and argument-binding boundaries (validated by CI runs #492–#494)
 
-The sink check additionally compares the resolved symbol's containing assembly identity with the runtime assembly that defines System.Diagnostics.Process. Regression coverage now rejects both a same-simple-name user-defined Process type and a source-defined shadow of the full System.Diagnostics.Process name. It also confirms that taint passed only as the separate arguments parameter is not misreported as taint in fileName, while a named fileName argument is recognized through Roslyn's parameter binding. This slice is not accepted until both CI test legs pass for the same final commit.
+The sink check additionally compares the resolved symbol's containing assembly identity with the runtime assembly that defines System.Diagnostics.Process. Regression coverage now rejects both a same-simple-name user-defined Process type and a source-defined shadow of the full System.Diagnostics.Process name. It also confirms that taint passed only as the separate arguments parameter is not misreported as taint in fileName, while a named fileName argument is recognized through Roslyn's parameter binding. The runtime assembly guard and the type-shadow, named-fileName and arguments-only regression cases were validated by successful CI runs #492–#494. Both native and managed-fallback legs passed.
 
 The implementation still does not model ProcessStartInfo property/field state, tainted command-line arguments as a separate risk rule, all process-launch APIs, general sanitizer semantics, or project-wide propagation beyond the documented bounded model.
+
+
+### Slice 4.2.1 — bounded local aliases of the current C# instance (implementation committed; CI pending)
+
+The single-file C# interprocedural flow pass now carries explicit this-member state across a same-containing-type method call when the receiver is either this or a local variable initialized from this, including a simple earlier alias chain (self = this; alias = self). The alias must be declared before the call in a lexical block that contains the call and in the same callable. This lets a value stored in an explicit this-qualified field or property flow into a helper invoked through the local alias.
+
+This is not general alias analysis: arbitrary assignments, aliases supplied through parameters, references stored in fields/properties, newly constructed objects, captured outer aliases and dynamic receivers are not inferred. This is a single-file taint-flow feature; the separate project source-set analyzer remains separately bounded. CI must validate the implementation and its positive property-flow regression before acceptance.

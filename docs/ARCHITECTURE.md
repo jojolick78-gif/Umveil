@@ -243,3 +243,8 @@ The syntax-only C# flow pass no longer infers Process.Start from receiver text, 
 
 
 The Process.Start sink also compares the Roslyn symbol's containing assembly identity against typeof(System.Diagnostics.Process).Assembly. A same-named source type in the analyzed compilation therefore cannot impersonate the runtime framework type. `IInvocationOperation` parameter binding is used to inspect only the argument mapped to ordinal 0 (fileName), including named arguments; a tainted value only in the separate arguments parameter does not produce this fileName sink finding. ProcessStartInfo property/field state is outside this slice.
+
+
+## Bounded local aliases for C# instance-member state
+
+The file-scoped interprocedural analyzer recognizes a local receiver as the current instance only for a bounded syntax pattern: a local declaration in a lexical block containing the invocation, declared before the invocation, initialized from this or from a previously recognized local alias in that same callable. On a resolved direct method call to the same containing type, explicit this.Member state (field or property) is copied into the callee's analysis state and merged back after the call. Parenthesized alias expressions are unwrapped. The current implementation deliberately does not follow arbitrary assignments, object construction, parameter aliases, field/property-held object references, captured outer aliases, or dynamic dispatch. This is a single-file taint-flow feature; the separate project source-set analyzer has its own documented cross-file boundary.
