@@ -883,6 +883,7 @@ public partial class MainWindow : Window
 
         SetBusy(true);
         DecompileButton.IsEnabled = false;
+        NativeDisassembleButton.IsEnabled = false;
         DecompileStatusText.Text = T("StatusDecompiling");
         SetStatus("StatusDecompiling");
         AppendTerminal($"[{DateTime.Now:HH:mm:ss}] .NET decompilation started: {targetPath} [{sourceSha256}]");
@@ -947,6 +948,7 @@ public partial class MainWindow : Window
             if (ownsOperation && !_isClosing && selectionVersion == _fileSelectionVersion)
             {
                 DecompileButton.IsEnabled = _currentFileIsManaged;
+                NativeDisassembleButton.IsEnabled = _currentFileIsNativeDisassemblable;
                 SetBusy(false);
             }
 
@@ -1063,6 +1065,7 @@ public partial class MainWindow : Window
 
         SetBusy(true);
         NativeDisassembleButton.IsEnabled = false;
+        DecompileButton.IsEnabled = false;
         SaveNativeDisassemblyButton.IsEnabled = false;
         NativeDisassemblyText.Clear();
         NativeDisassemblyStatusText.Text = T("StatusDisassembling");
@@ -1119,6 +1122,7 @@ public partial class MainWindow : Window
             if (ownsOperation && !_isClosing && selectionVersion == _fileSelectionVersion)
             {
                 NativeDisassembleButton.IsEnabled = _currentFileIsNativeDisassemblable;
+                DecompileButton.IsEnabled = _currentFileIsManaged;
                 SetBusy(false);
             }
 
