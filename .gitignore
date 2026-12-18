@@ -19,3 +19,6 @@ reports/
 # OS
 Thumbs.db
 .DS_Store
+
+# Rust build output
+/native/umveil-native/target/
