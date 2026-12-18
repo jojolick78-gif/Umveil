@@ -684,7 +684,11 @@ internal static class CSharpInterproceduralFlowAnalyzer
         {
             foreach ((string key, Taint value) in state)
                 if (key.StartsWith(ThisMemberStatePrefix, StringComparison.Ordinal))
-                    parameterState[key] = value;
+                    parameterState[key] = value with
+                    {
+                        Path = AppendPath(value.Path,
+                            $"{invocation.Expression} (this-member state) at line {callLine}")
+                    };
         }
 
         bool hasTaintedThisMemberState = parameterState.Any(pair =>
