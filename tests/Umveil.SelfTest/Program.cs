@@ -3028,6 +3028,91 @@ internal static class Program
             Require(javascriptResult.SourceFindings.Any(finding => finding.RuleId == "UMV-SRC-002"),
                 "JavaScript eval was not inspected by the dynamic-code rule.");
 
+            string javascriptAstPath = Path.Combine(tempDirectory, "javascript-ast-flow.js");
+            await File.WriteAllTextAsync(javascriptAstPath, """
+                import { exec as run } from "child_process";
+                const launch = (value) => {
+                    run(value);
+                };
+
+                function handleRequest(flag) {
+                    const command = req.query.cmd;
+                    let selected = "safe";
+                    if (flag) {
+                        selected = command;
+                    } else {
+                        selected = "safe";
+                    }
+                    launch(selected);
+                }
+
+                const child = require("child_process");
+                function handleArguments() {
+                    const command = process.argv[2];
+                    child.execSync(command);
+                }
+
+                function handleSql() {
+                    const input = req.body.query;
+                    db.query(`SELECT * FROM records WHERE name = '${input}'`);
+                }
+
+                function safeOverwrite() {
+                    let command = req.query.cmd;
+                    command = "fixed";
+                    run(command);
+                }
+
+                // exec(req.query.ignored);
+                const inertExample = "eval(req.query.ignored)";
+                """);
+            var javascriptAstResult = new SourceCodeAnalyzer().Analyze(javascriptAstPath);
+            SourceFinding[] javascriptAstFindings = javascriptAstResult.Findings
+                .Where(finding => finding.RuleId is "UMV-SRC-009" or "UMV-SRC-010")
+                .ToArray();
+            Require(javascriptAstFindings.Count(finding => finding.RuleId == "UMV-SRC-009") == 2 &&
+                    javascriptAstFindings.Count(finding => finding.RuleId == "UMV-SRC-010") == 1 &&
+                    javascriptAstFindings.Any(finding =>
+                        finding.Description.Contains("JavaScript/TypeScript AST data-flow", StringComparison.Ordinal) &&
+                        finding.Description.Contains("launch(selected)", StringComparison.Ordinal) &&
+                        finding.Description.Contains("child_process.exec", StringComparison.Ordinal)) &&
+                    javascriptAstFindings.Any(finding =>
+                        finding.Description.Contains("process.argv", StringComparison.Ordinal)) &&
+                    javascriptAstFindings.All(finding =>
+                        !finding.Description.Contains("inertExample", StringComparison.Ordinal)),
+                "JavaScript AST did not propagate aliased imports, arrow-function parameters, branch joins, require/process.argv, SQL templates, or safe-overwrite/comment boundaries.");
+            Require(javascriptAstResult.Note?.Contains("JavaScript/TypeScript AST subset analysis completed", StringComparison.Ordinal) == true,
+                "JavaScript AST analysis did not report its frontend status.");
+            Console.WriteLine("PASS: JavaScript AST tracks aliased child_process imports, arrow helpers, branch joins, process.argv and SQL templates while ignoring clean overwrites/comments/strings.");
+
+            string typeScriptAstPath = Path.Combine(tempDirectory, "typescript-ast-flow.ts");
+            await File.WriteAllTextAsync(typeScriptAstPath, """
+                import * as childProcess from "child_process";
+
+                function handleRequest(req: Request): void {
+                    const command: string = req.query.command;
+                    childProcess.exec(command);
+                }
+                """);
+            var typeScriptAstResult = new SourceCodeAnalyzer().Analyze(typeScriptAstPath);
+            Require(typeScriptAstResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("child_process.exec", StringComparison.Ordinal) &&
+                    finding.Description.Contains("req.query.command", StringComparison.Ordinal)) &&
+                    typeScriptAstResult.Note?.Contains("JavaScript/TypeScript AST subset analysis completed", StringComparison.Ordinal) == true,
+                "TypeScript type annotations or namespace imports prevented source-to-sink tracking.");
+
+            string malformedJavaScriptPath = Path.Combine(tempDirectory, "malformed-javascript.js");
+            await File.WriteAllTextAsync(malformedJavaScriptPath, """
+                function handleRequest() {
+                    const command = req.query.command;
+                    child_process.exec(command);
+                """);
+            var malformedJavaScriptResult = new SourceCodeAnalyzer().Analyze(malformedJavaScriptPath);
+            Require(malformedJavaScriptResult.Note?.Contains("JavaScript/TypeScript AST analysis is partial", StringComparison.Ordinal) == true,
+                "Malformed JavaScript was not marked as a partial AST analysis.");
+            Console.WriteLine("PASS: TypeScript annotations and malformed JavaScript partial-analysis notes are handled.");
+
             string nestedArchiveBytes;
             using (var nestedMemory = new MemoryStream())
             {
