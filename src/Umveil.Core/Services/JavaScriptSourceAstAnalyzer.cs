@@ -1244,7 +1244,10 @@ internal static class JavaScriptSourceAstAnalyzer
                         if (returned is not null)
                             return returned;
                     }
-                    return argumentTaints.FirstOrDefault(item => item is not null) ?? receiverTaint;
+                    JavaScriptTaint? forwarded = argumentTaints.FirstOrDefault(item => item is not null) ?? receiverTaint;
+                    return forwarded is null
+                        ? null
+                        : forwarded with { Path = AppendPath(forwarded.Path, $"{call.Text} (line {call.Line})") };
                 }
 
                 case BinaryExpression binary:
