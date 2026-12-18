@@ -43,7 +43,7 @@ public sealed class SourceCodeAnalyzer
             @"\b(?:Process\s*\.\s*Start|Runtime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec|subprocess\s*\.\s*(?:run|Popen|call)|os\s*\.\s*system|child_process\s*\.\s*(?:exec|execSync)|system)\s*\(",
             "The source contains an API that can start a process or pass input to a command interpreter. Review whether untrusted input can reach the call.",
             "Avoid shell command construction. Use argument arrays, strict allow-lists, and explicit validation.",
-            "Medium", [".java", ".kt", ".py", ".js", ".mjs", ".cjs", ".ts", ".go", ".rs", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".ps1", ".php", ".rb", ".swift", ".sql", ".sh", ".bat", ".cmd"]),
+            "Medium", [".java", ".kt", ".js", ".mjs", ".cjs", ".ts", ".go", ".rs", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".ps1", ".php", ".rb", ".swift", ".sql", ".sh", ".bat", ".cmd"]),
         new("UMV-SRC-002", "Medium", "Dynamic code evaluation",
             @"\b(?:eval|exec)\s*\(|\bInvoke-Expression\b|\biex\b(?:\s|$)",
             "The source contains a dynamic evaluation primitive. Its risk depends on the origin and validation of the evaluated content.",
