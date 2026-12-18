@@ -2042,7 +2042,7 @@ internal static class Program
             Require(partialFieldFlow.Findings.Any(finding =>
                     finding.RuleId == "UMV-SRC-009" &&
                     finding.SourceFile == "FieldLaunch.cs" &&
-                    finding.LineNumber == 5 &&
+                    finding.LineNumber == 7 &&
                     finding.Description.Contains("FieldHandler.cs", StringComparison.Ordinal)),
                 "Taint stored in a this-qualified field was not transferred through a same-instance partial-class call.");
             Console.WriteLine("PASS: C# project flow tracks this-qualified field state across partial-class files.");
