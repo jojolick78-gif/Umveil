@@ -18,6 +18,8 @@ internal static class CSharpControlFlowGraphInspector
     private const int MaximumMembers = 512;
     private const int MaximumBlocks = 8192;
     private const int MaximumBranchText = 160;
+    private static readonly Lazy<IReadOnlyList<MetadataReference>> PlatformReferences =
+        new(CreatePlatformReferences, LazyThreadSafetyMode.ExecutionAndPublication);
 
     public static IReadOnlyList<CSharpControlFlowGraphInfo> Inspect(
         string source,
@@ -33,7 +35,7 @@ internal static class CSharpControlFlowGraphInspector
         CSharpCompilation compilation = CSharpCompilation.Create(
             "Umveil.SourceControlFlow",
             [tree],
-            CreatePlatformReferences(),
+            PlatformReferences.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         SemanticModel semanticModel = compilation.GetSemanticModel(tree, ignoreAccessibility: true);
 
@@ -46,13 +48,22 @@ internal static class CSharpControlFlowGraphInspector
         foreach (SyntaxNode member in members)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            IOperation? operation = semanticModel.GetOperation(member, cancellationToken);
-            ControlFlowGraph? graph = operation switch
+            ControlFlowGraph? graph;
+            try
             {
-                IMethodBodyOperation methodBody => ControlFlowGraph.Create(methodBody, cancellationToken),
-                IConstructorBodyOperation constructorBody => ControlFlowGraph.Create(constructorBody, cancellationToken),
-                _ => null
-            };
+                IOperation? operation = semanticModel.GetOperation(member, cancellationToken);
+                graph = operation switch
+                {
+                    IMethodBodyOperation methodBody => ControlFlowGraph.Create(methodBody, cancellationToken),
+                    IConstructorBodyOperation constructorBody => ControlFlowGraph.Create(constructorBody, cancellationToken),
+                    _ => null
+                };
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                // A malformed or unsupported member must not abort analysis of the rest of the source file.
+                continue;
+            }
             if (graph is null || graph.Blocks.Length == 0)
                 continue;
 
@@ -129,30 +140,26 @@ internal static class CSharpControlFlowGraphInspector
             : compact[..(MaximumBranchText - 1)] + "…";
     }
 
-    private static IEnumerable<MetadataReference> CreatePlatformReferences()
+    private static IReadOnlyList<MetadataReference> CreatePlatformReferences()
     {
         string? trustedAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
         if (string.IsNullOrWhiteSpace(trustedAssemblies))
-        {
-            yield return MetadataReference.CreateFromFile(typeof(object).Assembly.Location);
-            yield break;
-        }
+            return [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)];
 
+        var references = new List<MetadataReference>();
         foreach (string path in trustedAssemblies.Split(Path.PathSeparator)
                      .Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).Take(512))
         {
-            MetadataReference? reference = null;
             try
             {
-                reference = MetadataReference.CreateFromFile(path);
+                references.Add(MetadataReference.CreateFromFile(path));
             }
             catch (Exception exception) when (exception is BadImageFormatException or IOException or UnauthorizedAccessException)
             {
                 // Ignore a platform reference that cannot be loaded; syntax analysis remains available.
             }
-
-            if (reference is not null)
-                yield return reference;
         }
+
+        return references;
     }
 }

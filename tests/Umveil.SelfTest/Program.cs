@@ -1310,6 +1310,9 @@ internal static class Program
                         graph.BlockCount >= 3 &&
                         graph.Blocks.Any(block => block.ConditionalSuccessor is not null)),
                 "C# syntax analysis did not produce a Roslyn control-flow graph with conditional edges.");
+            Require(taintedCSharpResult.Note?.Contains("cross-file calls", StringComparison.Ordinal) == true &&
+                    taintedCSharpResult.Note.Contains("named-argument calls", StringComparison.Ordinal),
+                "C# analysis did not disclose its unresolved interprocedural cases.");
             Require(taintedCSharpResult.Findings.Any(finding =>
                     finding.RuleId == "UMV-SRC-009" &&
                     finding.LineNumber == 8 &&

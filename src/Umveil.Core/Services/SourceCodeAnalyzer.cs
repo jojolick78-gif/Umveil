@@ -221,8 +221,14 @@ public sealed class SourceCodeAnalyzer
                 ? $"Finding limit reached ({MaximumFindings}); additional matches were omitted."
                 : "Heuristic and bounded local data-flow scan completed. Findings require manual review and are not confirmed vulnerabilities.";
 
+        bool isCSharp = extension.Equals(".cs", StringComparison.OrdinalIgnoreCase);
+        if (isCSharp)
+        {
+            note += " C# CFG output is bounded to 512 method/accessor bodies and 8,192 blocks per file. Interprocedural flow is same-file only; ambiguous overloads and named-argument calls are skipped, while cross-file calls, dynamic dispatch and general sanitizers are unresolved.";
+        }
+
         IReadOnlyList<CSharpControlFlowGraphInfo> controlFlowGraphs =
-            extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+            isCSharp
                 ? CSharpControlFlowGraphInspector.Inspect(source, cancellationToken)
                 : Array.Empty<CSharpControlFlowGraphInfo>();
 
