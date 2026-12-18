@@ -312,9 +312,7 @@ internal static class PythonSourceAstAnalyzer
             text = string.Empty;
             int start = sourceIndex;
             int quoteIndex = sourceIndex;
-            if (IsIdentifierStart(_source[sourceIndex]) &&
-                sourceIndex + 1 < _source.Length &&
-                _source[sourceIndex + 1] is '\'' or '"')
+            if (IsIdentifierStart(_source[sourceIndex]))
             {
                 int prefixLength = 0;
                 while (prefixLength < 2 && start + prefixLength < _source.Length &&
@@ -836,10 +834,20 @@ internal static class PythonSourceAstAnalyzer
                 (tokens[0].Text == "{" && tokens[^1].Text == "}"))
             {
                 IReadOnlyList<Token> inner = tokens.Skip(1).Take(tokens.Count - 2).ToArray();
-                var children = SplitTopLevel(inner, ",")
-                    .Where(part => part.Count > 0)
-                    .Select(ParseExpression)
-                    .ToArray();
+                var children = new List<Expression>();
+                foreach (IReadOnlyList<Token> part in SplitTopLevel(inner, ","))
+                {
+                    if (part.Count == 0) continue;
+                    if (tokens[0].Text == "{" )
+                    {
+                        int colon = FindHeaderColon(part);
+                        children.Add(ParseExpression(colon >= 0 ? part.Skip(colon + 1).ToArray() : part));
+                    }
+                    else
+                    {
+                        children.Add(ParseExpression(part));
+                    }
+                }
                 return new CollectionExpression(line, text, children);
             }
 
@@ -848,6 +856,16 @@ internal static class PythonSourceAstAnalyzer
                 .Select(ParseExpression)
                 .ToArray();
             return new UnknownExpression(line, text, fallbackChildren);
+        }
+
+        public static Expression ParseExpressionFragment(string expression, int sourceLine)
+        {
+            var parser = new Parser(expression, CancellationToken.None);
+            parser.Tokenize();
+            Token[] tokens = parser._lines.SelectMany(item => item.Tokens)
+                .Select(token => token with { Line = sourceLine })
+                .ToArray();
+            return ParseExpression(tokens);
         }
 
         private static IReadOnlyList<Token> TrimOuterParentheses(IReadOnlyList<Token> tokens)
@@ -1209,6 +1227,18 @@ internal static class PythonSourceAstAnalyzer
             if (expression is NameExpression name)
                 return state.TryGetValue(name.Name, out PythonTaint? named) ? named : null;
 
+            if (expression is LiteralExpression { IsInterpolated: true } interpolated)
+            {
+                foreach (string fragment in ExtractInterpolatedExpressions(interpolated.Text))
+                {
+                    Expression embedded = Parser.ParseExpressionFragment(fragment, interpolated.Line);
+                    PythonTaint? taint = Evaluate(embedded, state, depth);
+                    if (taint is not null)
+                        return taint with { Path = AppendPath(taint.Path, $"f-string at line {interpolated.Line}") };
+                }
+                return null;
+            }
+
             if (expression is AttributeExpression attribute)
             {
                 string qualified = GetQualifiedName(attribute);
@@ -1357,6 +1387,59 @@ internal static class PythonSourceAstAnalyzer
             finally
             {
                 _activeFunctions.Remove(function.Name);
+            }
+        }
+
+        private static IEnumerable<string> ExtractInterpolatedExpressions(string literal)
+        {
+            int quoteIndex = literal.IndexOfAny(['\'', '"']);
+            if (quoteIndex < 0) yield break;
+            char quote = literal[quoteIndex];
+            bool triple = quoteIndex + 2 < literal.Length &&
+                literal[quoteIndex + 1] == quote && literal[quoteIndex + 2] == quote;
+            int start = quoteIndex + (triple ? 3 : 1);
+            int end = literal.Length - (triple ? 3 : 1);
+            for (int i = start; i < end; i++)
+            {
+                if (literal[i] != '{') continue;
+                if (i + 1 < end && literal[i + 1] == '{')
+                {
+                    i++;
+                    continue;
+                }
+
+                int depth = 1;
+                char innerQuote = '\0';
+                bool escaped = false;
+                int expressionStart = i + 1;
+                int cursor = expressionStart;
+                for (; cursor < end; cursor++)
+                {
+                    char current = literal[cursor];
+                    if (innerQuote != '\0')
+                    {
+                        if (escaped) escaped = false;
+                        else if (current == '\\') escaped = true;
+                        else if (current == innerQuote) innerQuote = '\0';
+                        continue;
+                    }
+                    if (current is '\'' or '"')
+                    {
+                        innerQuote = current;
+                        continue;
+                    }
+                    if (current == '{') depth++;
+                    else if (current == '}' && --depth == 0) break;
+                }
+
+                if (cursor >= end) yield break;
+                string expression = literal[expressionStart..cursor];
+                int format = expression.IndexOfAny(['!', ':']);
+                if (format >= 0) expression = expression[..format];
+                expression = expression.Trim();
+                if (expression.Length > 0)
+                    yield return expression;
+                i = cursor;
             }
         }
 
