@@ -1359,6 +1359,36 @@ internal static class Program
                 $"Observed findings: {string.Join(" | ", interproceduralSwitchResult.Findings.Select(finding =>
                     $"{finding.RuleId}@{finding.LineNumber}: {finding.Description}"))}");
 
+            string wrappedControlFlowPath = Path.Combine(tempDirectory, "wrapped-control-flow.cs");
+            await File.WriteAllTextAsync(wrappedControlFlowPath, """
+                public sealed class WrappedControlFlowHandler
+                {
+                    private readonly object gate = new object();
+
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Execute(command);
+                    }
+
+                    private void Execute(string suppliedCommand)
+                    {
+                        lock (gate)
+                        {
+                            checked
+                            {
+                                Process.Start(suppliedCommand);
+                            }
+                        }
+                    }
+                }
+                """);
+            var wrappedControlFlowResult = new SourceCodeAnalyzer().Analyze(wrappedControlFlowPath);
+            Require(wrappedControlFlowResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal)),
+                "C# interprocedural taint was lost inside lock/checked statement wrappers.");
+
             string ambiguousOverloadPath = Path.Combine(tempDirectory, "ambiguous-overload-flow.cs");
             await File.WriteAllTextAsync(ambiguousOverloadPath, """
                 public sealed class AmbiguousHandler
