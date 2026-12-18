@@ -1936,7 +1936,7 @@ internal static class Program
                     projectResolvedCall.Resolution == CSharpProjectCallResolution.Resolved &&
                     projectResolvedCall.TargetFile == "Helpers.cs" &&
                     projectResolvedCall.TargetMethod?.Contains("Run(string)", StringComparison.Ordinal) == true,
-                "The explicit multi-file C# compilation did not resolve the named-argument overload to its exact declaration in another file.");
+                $"The explicit multi-file C# compilation did not resolve the named-argument overload to its exact declaration in another file. Files=[{string.Join(", ", projectCallGraph.AnalyzedFiles)}]; Edges=[{string.Join(" || ", projectCallGraph.Edges.Select(edge => $"{edge.CallerFile}:{edge.LineNumber} {edge.Call} => {edge.Resolution} target={edge.TargetFile ?? "<none>"} symbol={edge.TargetMethod ?? "<none>"} ({edge.Detail})"))}]; Notes=[{string.Join(" | ", projectCallGraph.Notes)}]");
 
             Require(projectCallGraph.Edges.Any(edge =>
                         edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal) &&
