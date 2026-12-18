@@ -307,7 +307,7 @@ public sealed class ReportExporter
         foreach (SourceFinding item in result.SourceFindings)
             string location = string.IsNullOrWhiteSpace(item.SourceFile)
                 ? $"Line {item.LineNumber}"
-                : $"{E(item.SourceFile)} · line {item.LineNumber}";
+                : $"{E(item.SourceFile)} · Line {item.LineNumber}";
             html.AppendLine($"<tr><td>{E(item.RuleId)}</td><td>{E(item.Severity)}</td><td>{E(item.Confidence)}</td><td>{location}</td><td><strong>{E(item.Title)}</strong><br>{E(item.Description)}<br><code>{E(item.Evidence)}</code></td><td>{E(item.Recommendation)}</td></tr>");
         html.AppendLine("</tbody></table>");
 
