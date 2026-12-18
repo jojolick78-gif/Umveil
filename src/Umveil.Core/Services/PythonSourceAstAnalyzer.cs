@@ -38,6 +38,8 @@ internal static class PythonSourceAstAnalyzer
 
     private abstract record Statement(int Line);
     private sealed record AssignmentStatement(int Line, IReadOnlyList<string> Targets, Expression Value, bool IsCompound) : Statement(Line);
+    private sealed record ImportBinding(string LocalName, string QualifiedName);
+    private sealed record ImportStatement(int Line, IReadOnlyList<ImportBinding> Imports) : Statement(Line);
     private sealed record ExpressionStatement(int Line, Expression Value) : Statement(Line);
     private sealed record ReturnStatement(int Line, Expression? Value) : Statement(Line);
     private sealed record FunctionStatement(int Line, string Name, IReadOnlyList<string> Parameters, IReadOnlyList<Statement> Body) : Statement(Line);
@@ -665,7 +667,10 @@ internal static class PythonSourceAstAnalyzer
                 return null;
 
             string first = tokens[0].Text;
-            if (first is "pass" or "break" or "continue" or "global" or "nonlocal" or "import" or "from" or "del")
+            if (first is "import" or "from")
+                return ParseImport(tokens, line);
+
+            if (first is "pass" or "break" or "continue" or "global" or "nonlocal" or "del")
                 return null;
             if (first == "return" || first == "yield")
             {
@@ -696,6 +701,56 @@ internal static class PythonSourceAstAnalyzer
 
             return new ExpressionStatement(line, ParseExpression(tokens));
         }
+
+        private static Statement? ParseImport(IReadOnlyList<Token> tokens, int line)
+        {
+            var imports = new List<ImportBinding>();
+            if (tokens[0].Text == "import")
+            {
+                foreach (IReadOnlyList<Token> part in SplitTopLevel(tokens.Skip(1).ToArray(), ","))
+                {
+                    if (part.Count == 0) continue;
+                    int asIndex = part.ToList().FindIndex(token => token.Text == "as");
+                    string qualified = FormatTokens(asIndex >= 0 ? part.Take(asIndex).ToArray() : part.ToArray());
+                    string local = asIndex >= 0 && asIndex + 1 < part.Count
+                        ? part[asIndex + 1].Text
+                        : qualified.Split('.')[0];
+                    if (IsIdentifier(local) && IsDottedName(qualified))
+                        imports.Add(new ImportBinding(local, qualified));
+                }
+            }
+            else
+            {
+                int importIndex = FindTopLevelKeyword(tokens, "import", 1, tokens.Count);
+                if (importIndex < 0)
+                    return null;
+                string module = FormatTokens(tokens.Skip(1).Take(importIndex - 1).ToArray());
+                IReadOnlyList<Token> names = TrimOuterParentheses(tokens.Skip(importIndex + 1).ToArray());
+                if (!IsDottedName(module))
+                    return null;
+
+                foreach (IReadOnlyList<Token> part in SplitTopLevel(names, ","))
+                {
+                    if (part.Count == 0 || part[0].Text == "*") continue;
+                    int asIndex = part.ToList().FindIndex(token => token.Text == "as");
+                    string importedName = FormatTokens(asIndex >= 0 ? part.Take(asIndex).ToArray() : part.ToArray());
+                    string local = asIndex >= 0 && asIndex + 1 < part.Count
+                        ? part[asIndex + 1].Text
+                        : importedName.Split('.').LastOrDefault() ?? string.Empty;
+                    if (IsIdentifier(local) && IsDottedName(importedName))
+                        imports.Add(new ImportBinding(local, module + "." + importedName));
+                }
+            }
+
+            return imports.Count == 0 ? null : new ImportStatement(line, imports);
+        }
+
+        private static bool IsIdentifier(string value) =>
+            value.Length > 0 && (char.IsLetter(value[0]) || value[0] == '_') &&
+            value.Skip(1).All(character => char.IsLetterOrDigit(character) || character == '_');
+
+        private static bool IsDottedName(string value) =>
+            value.Length > 0 && value.Split('.').All(IsIdentifier);
 
         private static string ParseTarget(IReadOnlyList<Token> tokens)
         {
@@ -1036,6 +1091,7 @@ internal static class PythonSourceAstAnalyzer
         private readonly bool _parseLimitReached;
         private readonly List<SourceFinding> _findings = [];
         private readonly Dictionary<string, List<FunctionStatement>> _functions = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _imports = new(StringComparer.Ordinal);
         private readonly HashSet<string> _activeFunctions = new(StringComparer.Ordinal);
         private readonly HashSet<(string RuleId, int Line)> _findingKeys = [];
         private int _callBudget = MaximumCallExpansions;
@@ -1054,6 +1110,7 @@ internal static class PythonSourceAstAnalyzer
 
         public IReadOnlyList<SourceFinding> Run(IReadOnlyList<Statement> statements)
         {
+            CollectModuleImports(statements);
             CollectFunctions(statements);
             AnalyzeBlock(statements, new Dictionary<string, PythonTaint>(StringComparer.Ordinal), 0);
 
@@ -1066,6 +1123,15 @@ internal static class PythonSourceAstAnalyzer
                     break;
             }
             return _findings;
+        }
+
+        private void CollectModuleImports(IReadOnlyList<Statement> statements)
+        {
+            foreach (ImportStatement importStatement in statements.OfType<ImportStatement>())
+            {
+                foreach (ImportBinding binding in importStatement.Imports)
+                    _imports[binding.LocalName] = binding.QualifiedName;
+            }
         }
 
         private void CollectFunctions(IReadOnlyList<Statement> statements)
@@ -1251,7 +1317,8 @@ internal static class PythonSourceAstAnalyzer
 
             if (expression is SubscriptExpression subscript)
             {
-                if (IsSourceSubscript(subscript.Text))
+                string qualifiedSubscript = GetQualifiedName(subscript);
+                if (IsSourceSubscript(qualifiedSubscript))
                     return NewSource(subscript.Text, subscript.Line);
                 if (state.TryGetValue(subscript.Text, out PythonTaint? indexed))
                     return indexed;
@@ -1471,13 +1538,9 @@ internal static class PythonSourceAstAnalyzer
                 "request.path_params" or "request.headers" or "request.cookies" or "request.data" or
                 "request.json" or "sys.argv" or "os.environ";
 
-        private static bool IsSourceSubscript(string text) =>
-            text.StartsWith("request.args[", StringComparison.Ordinal) ||
-            text.StartsWith("request.form[", StringComparison.Ordinal) ||
-            text.StartsWith("request.query_params[", StringComparison.Ordinal) ||
-            text.StartsWith("request.path_params[", StringComparison.Ordinal) ||
-            text.StartsWith("os.environ[", StringComparison.Ordinal) ||
-            text.StartsWith("sys.argv[", StringComparison.Ordinal);
+        private static bool IsSourceSubscript(string qualified) =>
+            qualified is "request.args[]" or "request.form[]" or "request.query_params[]" or
+                "request.path_params[]" or "os.environ[]" or "sys.argv[]";
 
         private static bool IsProcessSink(string target) =>
             target is "subprocess.run" or "subprocess.Popen" or "subprocess.call" or
@@ -1563,13 +1626,21 @@ internal static class PythonSourceAstAnalyzer
         private static PythonTaint NewSource(string origin, int line) =>
             new(origin, line, $"{origin} (line {line})");
 
-        private static string GetQualifiedName(Expression expression) => expression switch
+        private string GetQualifiedName(Expression expression)
         {
-            NameExpression name => name.Name,
-            AttributeExpression attribute => $"{GetQualifiedName(attribute.Receiver)}.{attribute.Name}",
-            SubscriptExpression subscript => $"{GetQualifiedName(subscript.Receiver)}[]",
-            _ => expression.Text
-        };
+            string raw = expression switch
+            {
+                NameExpression name => name.Name,
+                AttributeExpression attribute => $"{GetQualifiedName(attribute.Receiver)}.{attribute.Name}",
+                SubscriptExpression subscript => $"{GetQualifiedName(subscript.Receiver)}[]",
+                _ => expression.Text
+            };
+            int separator = raw.IndexOf('.');
+            string root = separator >= 0 ? raw[..separator] : raw;
+            return _imports.TryGetValue(root, out string? imported)
+                ? imported + raw[root.Length..]
+                : raw;
+        }
 
         private static string AppendPath(string current, string next)
         {
