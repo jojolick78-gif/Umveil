@@ -297,7 +297,6 @@ internal static class CSharpAstFlowAnalyzer
         string target = invocation.Expression.ToString();
         string method = GetInvokedMemberName(invocation.Expression);
         bool processSink =
-            (method == "Start" && target.Contains("Process", StringComparison.OrdinalIgnoreCase)) ||
             (method.Equals("exec", StringComparison.OrdinalIgnoreCase) &&
              target.Contains("Runtime", StringComparison.OrdinalIgnoreCase)) ||
             method.Equals("eval", StringComparison.OrdinalIgnoreCase) ||
