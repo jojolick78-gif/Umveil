@@ -59,6 +59,43 @@ internal static class Program
                     "The Rust DLL is absent but the managed scanner fallback was not used.");
             }
 
+            const long managedBufferBoundary = 128L * 1024;
+            const string asciiBoundaryMarker = "UMVEIL_ASCII_BUFFER_BOUNDARY_MARKER";
+            string asciiBoundaryPath = Path.Combine(tempDirectory, "ascii-buffer-boundary.exe");
+            await using (var boundaryStream = new FileStream(
+                asciiBoundaryPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                await boundaryStream.WriteAsync(BuildNativePeSample());
+                boundaryStream.SetLength(managedBufferBoundary + asciiBoundaryMarker.Length + 16);
+                boundaryStream.Position = managedBufferBoundary - 9;
+                await boundaryStream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(asciiBoundaryMarker));
+            }
+
+            var asciiBoundaryResult = await analyzer.AnalyzeAsync(asciiBoundaryPath);
+            Require(asciiBoundaryResult.BinaryStrings?.Strings.Any(item =>
+                    item.Value == asciiBoundaryMarker && item.Offset == managedBufferBoundary - 9) == true,
+                "An ASCII string crossing the 128 KiB managed read-buffer boundary was not extracted.");
+
+            const string utf16BoundaryMarker = "UMVEIL_UTF16LE_BUFFER_BOUNDARY_MARKER";
+            string utf16BoundaryPath = Path.Combine(tempDirectory, "utf16-buffer-boundary.exe");
+            byte[] utf16BoundaryBytes = System.Text.Encoding.Unicode.GetBytes(utf16BoundaryMarker);
+            await using (var boundaryStream = new FileStream(
+                utf16BoundaryPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                await boundaryStream.WriteAsync(BuildNativePeSample());
+                boundaryStream.SetLength(managedBufferBoundary + utf16BoundaryBytes.Length + 16);
+                boundaryStream.Position = managedBufferBoundary - 8;
+                await boundaryStream.WriteAsync(utf16BoundaryBytes);
+            }
+
+            var utf16BoundaryResult = await analyzer.AnalyzeAsync(utf16BoundaryPath);
+            Require(utf16BoundaryResult.BinaryStrings?.Strings.Any(item =>
+                    item.Value == utf16BoundaryMarker &&
+                    item.Encoding == "UTF-16LE" &&
+                    item.Offset == managedBufferBoundary - 8) == true,
+                "A UTF-16LE string crossing the 128 KiB managed read-buffer boundary was not extracted.");
+            Console.WriteLine("PASS: ASCII and UTF-16LE strings spanning the managed scanner's 128 KiB read-buffer boundary.");
+
             // Verify that the scanner continues beyond the former 64 MiB ceiling.
             string largePath = Path.Combine(tempDirectory, "large-native-sample.exe");
             const long markerOffset = 64L * 1024 * 1024 + 4096;
