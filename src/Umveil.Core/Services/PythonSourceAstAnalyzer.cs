@@ -873,7 +873,7 @@ internal static class PythonSourceAstAnalyzer
                 if (precedence == 0 || i == 0 || i == tokens.Count - 1)
                     continue;
                 if ((value is "+" or "-" or "*" or "/" or "//" or "%") &&
-                    tokens[i - 1].Kind == TokenKind.Operator)
+                    tokens[i - 1].Text is "(" or "[" or "{" or "," or ":" or "=" or "+=" or "-=" or "*=" or "/=" or "%" or "and" or "or" or "not")
                     continue;
                 if (value == "not" && i + 1 < tokens.Count && tokens[i + 1].Text == "in")
                     continue;
