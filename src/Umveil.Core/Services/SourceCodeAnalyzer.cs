@@ -206,7 +206,9 @@ public sealed class SourceCodeAnalyzer
                                 "interprocedural AST flow trace", StringComparison.Ordinal))
                             .First())
                         .ToArray()
-                    : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
+                    : extension.Equals(".py", StringComparison.OrdinalIgnoreCase)
+                        ? PythonSourceAstAnalyzer.Analyze(source, cancellationToken).Findings
+                        : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
             foreach (SourceFinding finding in flowFindings)
             {
                 if (findings.Count >= MaximumFindings)
