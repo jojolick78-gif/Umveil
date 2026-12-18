@@ -3405,9 +3405,15 @@ internal static class Program
         return bytes;
     }
 
-    private sealed class GrowingMemoryStream(byte[] bytes) : MemoryStream(bytes, writable: true)
+    private sealed class GrowingMemoryStream : MemoryStream
     {
         private bool _grew;
+
+        public GrowingMemoryStream(byte[] bytes)
+        {
+            Write(bytes);
+            Position = 0;
+        }
 
         public override int Read(byte[] buffer, int offset, int count)
         {
