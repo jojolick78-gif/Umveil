@@ -422,10 +422,10 @@ internal static class CSharpInterproceduralFlowAnalyzer
         if (returned is null)
             return null;
 
-        int callLine = LineOf(invocation, sourceText);
+        int returnCallLine = LineOf(invocation, sourceText);
         return returned with
         {
-            Path = AppendPath(returned.Path, $"{name} returned at line {callLine}")
+            Path = AppendPath(returned.Path, $"{name} returned at line {returnCallLine}")
         };
     }
 
