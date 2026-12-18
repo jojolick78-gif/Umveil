@@ -386,7 +386,8 @@ internal static class Program
             var elfStaticSymbolResult = await analyzer.AnalyzeAsync(elfStaticSymbolPath);
             string elfStaticSymbolListing = await new PortableNativeDisassembler().DisassembleAsync(
                 elfStaticSymbolPath, elfStaticSymbolResult);
-            Require(elfStaticSymbolListing.Contains("Target: ELF function symbol local_helper", StringComparison.Ordinal) &&
+            Require(elfStaticSymbolResult.Elf?.DynamicSymbols.Count == 0 &&
+                    elfStaticSymbolListing.Contains("Target: ELF function symbol local_helper", StringComparison.Ordinal) &&
                     elfStaticSymbolListing.Contains("Entry point: 0x400060", StringComparison.OrdinalIgnoreCase) &&
                     elfStaticSymbolListing.Contains("edx,7h", StringComparison.OrdinalIgnoreCase),
                 "ELF SHT_SYMTAB local function discovery did not produce a bounded instruction preview. " +
@@ -1740,6 +1741,8 @@ internal static class Program
         byte[] source = BuildElf64Sample();
         byte[] bytes = new byte[0x600];
         source.CopyTo(bytes, 0);
+        // Keep the static-symbol test independent from .dynsym and PT_DYNAMIC.
+        WriteUInt32(bytes, 176, 0); // PT_NULL instead of PT_DYNAMIC.
 
         // Expand the .text range to include a second local function at 0x400060.
         WriteUInt64(bytes, 0x1E0, 0x30);
