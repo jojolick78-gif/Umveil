@@ -30,6 +30,8 @@ internal static class PeInspector
     private const int MaximumExports = 4096;
     private const int MaximumImportNameLength = 512;
     private const int MaximumLibraryNameLength = 260;
+    private const int CliHeaderMinimumSize = 0x48;
+    private const uint CliMetadataRootSignature = 0x424A5342;
 
     private sealed record SectionMap(uint VirtualAddress, uint VirtualSize, uint RawSize, uint RawPointer);
     private readonly record struct DataDirectory(uint Rva, uint Size)
@@ -144,7 +146,8 @@ internal static class PeInspector
                 sectionMaps.Add(new SectionMap(virtualAddress, virtualSize, rawSize, rawPointer));
             }
 
-            bool isManaged = cliDirectory.IsPresent;
+            bool isManaged = HasValidCliHeader(
+                reader, stream, cliDirectory, sectionMaps, sizeOfHeaders);
             IReadOnlyList<PeImportInfo> imports = ReadImports(
                 reader, stream, importDirectory, sectionMaps, sizeOfHeaders, is64Bit);
             IReadOnlyList<PeExportInfo> exports = ReadExports(
@@ -169,6 +172,69 @@ internal static class PeInspector
         {
             stream.Position = originalPosition;
         }
+    }
+
+    private static bool HasValidCliHeader(
+        BinaryReader reader,
+        Stream stream,
+        DataDirectory directory,
+        IReadOnlyList<SectionMap> sections,
+        uint sizeOfHeaders)
+    {
+        if (!directory.IsPresent ||
+            directory.Size < CliHeaderMinimumSize ||
+            !TryMapRva(stream, directory.Rva, CliHeaderMinimumSize,
+                sections, sizeOfHeaders, out long headerOffset))
+        {
+            return false;
+        }
+
+        stream.Position = headerOffset;
+        uint headerSize = reader.ReadUInt32();
+        if (headerSize < CliHeaderMinimumSize || headerSize > directory.Size)
+            return false;
+
+        stream.Position = headerOffset + 8;
+        uint metadataRva = reader.ReadUInt32();
+        uint metadataSize = reader.ReadUInt32();
+        if (metadataRva == 0 || metadataSize < 20 ||
+            !TryMapRva(stream, metadataRva, 16,
+                sections, sizeOfHeaders, out long metadataOffset))
+        {
+            return false;
+        }
+
+        stream.Position = metadataOffset;
+        if (reader.ReadUInt32() != CliMetadataRootSignature)
+            return false;
+
+        _ = reader.ReadUInt16();
+        _ = reader.ReadUInt16();
+        uint reserved = reader.ReadUInt32();
+        uint versionLength = reader.ReadUInt32();
+        if (reserved != 0 || versionLength == 0)
+            return false;
+
+        ulong paddedVersionLength = ((ulong)versionLength + 3) & ~3UL;
+        ulong versionRva64 = (ulong)metadataRva + 16;
+        ulong flagsRva64 = versionRva64 + paddedVersionLength;
+        ulong metadataEndRva64 = flagsRva64 + 4;
+        if (versionRva64 > uint.MaxValue ||
+            flagsRva64 > uint.MaxValue ||
+            paddedVersionLength > int.MaxValue ||
+            metadataEndRva64 - metadataRva > metadataSize ||
+            !TryMapRva(stream, (uint)versionRva64, (int)paddedVersionLength,
+                sections, sizeOfHeaders, out _) ||
+            !TryMapRva(stream, (uint)flagsRva64, 4,
+                sections, sizeOfHeaders, out long metadataFlagsOffset))
+        {
+            return false;
+        }
+
+        stream.Position = metadataFlagsOffset;
+        _ = reader.ReadUInt16();
+        ushort streamCount = reader.ReadUInt16();
+        return streamCount > 0;
     }
 
     private static DataDirectory ReadDirectory(

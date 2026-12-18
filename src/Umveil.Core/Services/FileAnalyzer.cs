@@ -191,8 +191,8 @@ public sealed class FileAnalyzer
         {
             notes.Add($"Architecture: {pe.Architecture}.");
             notes.Add(pe.IsManaged
-                ? "CLR directory detected: the file appears to be a managed .NET assembly. This does not prove that the original language is C#."
-                : "No CLR directory was found in the PE Optional Header. The native source language cannot be determined from this alone.");
+                ? "A file-backed CLR header and a bounded .NET metadata root (BSJB) were validated. The original source language cannot be determined from this alone."
+                : "No structurally valid, file-backed CLR header and .NET metadata root were confirmed. The native source language cannot be determined from this alone.");
             notes.Add($"PE sections read: {pe.Sections.Count}.");
             notes.Add($"PE imports read: {pe.Imports.Count}.");
             notes.Add($"PE exports read: {pe.Exports.Count}.");

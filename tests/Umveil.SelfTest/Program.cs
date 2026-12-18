@@ -73,6 +73,48 @@ internal static class Program
             var analyzer = new FileAnalyzer();
 
             string selfTestAssemblyPath = typeof(Program).Assembly.Location;
+            using (var actualManagedAssemblyStream = File.OpenRead(selfTestAssemblyPath))
+            {
+                PeInspection? actualManagedPe = PeInspector.TryInspect(actualManagedAssemblyStream);
+                Require(actualManagedPe?.IsManaged == true,
+                    "A real managed .NET assembly was not recognized from its CLR header and metadata root.");
+            }
+
+            using (var validCliStream = new MemoryStream(BuildManagedPeSample(), writable: false))
+            {
+                PeInspection? validCliPe = PeInspector.TryInspect(validCliStream);
+                Require(validCliPe?.IsManaged == true,
+                    "A PE with a valid file-backed CLR header and BSJB metadata root was not recognized as managed.");
+            }
+
+            byte[] unmappedCliHeader = BuildManagedPeSample();
+            WriteUInt32(unmappedCliHeader, 0x98 + 112 + 14 * 8, 0xFFFFFF00);
+            using (var unmappedCliStream = new MemoryStream(unmappedCliHeader, writable: false))
+            {
+                PeInspection? invalidCliPe = PeInspector.TryInspect(unmappedCliStream);
+                Require(invalidCliPe is not null && !invalidCliPe.IsManaged,
+                    "An unmappable CLR directory was incorrectly accepted as a managed assembly.");
+            }
+
+            byte[] truncatedCliHeader = BuildManagedPeSample();
+            WriteUInt32(truncatedCliHeader, 0x98 + 112 + 14 * 8 + 4, 0x10);
+            using (var truncatedCliStream = new MemoryStream(truncatedCliHeader, writable: false))
+            {
+                PeInspection? invalidCliPe = PeInspector.TryInspect(truncatedCliStream);
+                Require(invalidCliPe is not null && !invalidCliPe.IsManaged,
+                    "A CLR directory smaller than IMAGE_COR20_HEADER was incorrectly accepted.");
+            }
+
+            byte[] invalidMetadataRoot = BuildManagedPeSample();
+            WriteUInt32(invalidMetadataRoot, 0x4C0, 0xDEADBEEF);
+            using (var invalidMetadataStream = new MemoryStream(invalidMetadataRoot, writable: false))
+            {
+                PeInspection? invalidCliPe = PeInspector.TryInspect(invalidMetadataStream);
+                Require(invalidCliPe is not null && !invalidCliPe.IsManaged,
+                    "A CLR header with an invalid metadata-root signature was incorrectly accepted.");
+            }
+            Console.WriteLine("PASS: PE managed detection requires a file-backed CLR header and a bounded BSJB metadata root.");
+
             string selfTestAssemblySha256;
             await using (var selfTestAssemblyStream = File.OpenRead(selfTestAssemblyPath))
                 selfTestAssemblySha256 = Convert.ToHexString(
@@ -3021,6 +3063,37 @@ internal static class Program
         WriteAscii(bytes, 0x452, "CreateProcessW");
         WriteUInt16(bytes, 0x460, 0);
         WriteAscii(bytes, 0x462, "VirtualAllocEx");
+        return bytes;
+    }
+
+    private static byte[] BuildManagedPeSample()
+    {
+        byte[] bytes = BuildNativePeSample();
+        const int optional = 0x98;
+        const int cliDirectory = optional + 112 + (14 * 8);
+        WriteUInt32(bytes, cliDirectory, 0x1280);
+        WriteUInt32(bytes, cliDirectory + 4, 0x48);
+
+        // IMAGE_COR20_HEADER at RVA 0x1280 / file offset 0x480.
+        const int cliHeader = 0x480;
+        WriteUInt32(bytes, cliHeader, 0x48);
+        WriteUInt16(bytes, cliHeader + 4, 2);
+        WriteUInt16(bytes, cliHeader + 6, 5);
+        WriteUInt32(bytes, cliHeader + 8, 0x12C0);
+        WriteUInt32(bytes, cliHeader + 12, 0x40);
+        WriteUInt32(bytes, cliHeader + 16, 1);
+
+        // Minimal bounded metadata-root prefix: BSJB, version string and stream count.
+        const int metadata = 0x4C0;
+        WriteUInt32(bytes, metadata, 0x424A5342);
+        WriteUInt16(bytes, metadata + 4, 1);
+        WriteUInt16(bytes, metadata + 6, 1);
+        WriteUInt32(bytes, metadata + 8, 0);
+        WriteUInt32(bytes, metadata + 12, 12);
+        WriteAscii(bytes, metadata + 16, "v4.0.30319");
+        bytes[metadata + 26] = 0;
+        WriteUInt16(bytes, metadata + 28, 0);
+        WriteUInt16(bytes, metadata + 30, 5);
         return bytes;
     }
 
