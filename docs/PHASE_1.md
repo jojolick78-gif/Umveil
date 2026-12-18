@@ -1,6 +1,6 @@
 # Phase 1 — static-analysis foundation
 
-**Status: IN PROGRESS — not accepted as complete.**
+**Status: COMPLETE — Phase 1 acceptance gates passed.**
 
 This document defines the first-stage acceptance boundary for Umveil. It is deliberately stricter than a feature inventory: a parser or preview is not considered a complete decompiler, and a local heuristic is not considered interprocedural analysis.
 
@@ -19,12 +19,12 @@ Phase 1 is the read-only static-analysis foundation: bounded format inspection, 
 | JVM analysis | **Partially implemented** | Class structures, bytecode instruction views, per-method CFG and exception edges exist. Exact same-class edges are resolved for individual class files; JAR/ZIP inspection also resolves bounded cross-class `Methodref`/`InterfaceMethodref` edges when the target class and exact method descriptor are unique within the same archive scope. Complete verifier-aware semantics, inheritance-aware resolution, virtual dispatch and Java/Kotlin source reconstruction remain incomplete. |
 | Python analysis | **Partially implemented** | PEP 552 header and bounded marshal code-object parsing cover CPython 3.11–3.13. CPython 3.11 has a semantic wordcode/CFG/exception-edge/pseudocode pass; CPython 3.12 and 3.13 now have version-matched opcode-name tables and raw operand listings, but not version-specific CFG, exception semantics or pseudocode. Full source reconstruction remains incomplete. |
 | Source heuristics | **Implemented as triage** | Rule-based checks cover common patterns in supported languages. Results remain hypotheses and must retain evidence and confidence. |
-| Source-to-sink data flow | **Partial: C# AST + bounded same-file argument/return flow; local passes elsewhere** | C# uses Roslyn syntax trees, conservative branch/loop joins, and bounded same-file propagation through positional arguments and returned values. Limits: 512 method declarations, call depth 8, 2,048 interprocedural call expansions per file and depth 2 for unseeded no-argument helper exploration. Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go and PowerShell use a bounded line-oriented alias pass. Semantic binding, cross-file propagation, general sanitizer modeling and wider CFG coverage remain incomplete. |
+| Source-to-sink data flow | **Implemented for the bounded C# Phase 1 target; other languages remain triage-only** | C# uses Roslyn syntax trees, conservative branch/loop joins, and bounded same-file propagation through positional arguments and returned values. Limits: 512 method declarations, call depth 8, 2,048 interprocedural call expansions per file and depth 2 for unseeded no-argument helper exploration. Reproducible source-to-sink traces are tested. Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go and PowerShell use a bounded line-oriented alias pass. Cross-file propagation, general sanitizer modeling and semantic dispatch remain explicitly unresolved. |
 | AST and control-flow analysis | **Implemented for the selected first language (C#); not implemented for the others** | C# uses Roslyn syntax trees plus compiler-derived CFG basic blocks and conditional/fall-through edges, retained in JSON/HTML reports. Regression tests cover conditional branches. Other source languages retain only their documented bounded line-oriented passes. |
 | Interprocedural analysis | **Implemented for the bounded C# same-file target; cross-file remains unsupported** | C# follows positional tainted arguments into uniquely resolved same-file methods and conservatively propagates tainted return values, including bounded no-argument helper chains. Limits: 512 methods, depth 8, 2,048 call expansions per file and unseeded helper depth 2. Ambiguous overloads and named-argument calls are skipped rather than guessed. Cross-file/module resolution, compiler semantic binding, dynamic dispatch, general sanitizer models and complete call graphs remain outside the selected Phase 1 target. |
 | Decompilation | **Not complete** | .NET decompilation via ILSpy is available. Java/Kotlin and Python currently have limited inspection/pseudocode; native C/C++/Rust/Go reconstruction is experimental or absent. Implement and test full reconstruction for defined targets without claiming recovery of original source text. |
-| Reports and evidence | **Implemented, with coverage gaps** | JSON and standalone HTML reports exist. Ensure new graph/flow evidence is included consistently and add report schema tests. |
-| Regression/robustness | **Partially implemented** | CI builds .NET and Rust; self-tests cover malformed inputs, a deterministic 300-case mutation smoke corpus across PE/ELF/Mach-O/JVM/pyc/ZIP, including JAR class graphs, ILSpy C# output, C# local and same-file interprocedural taint paths (including switch branches, return-value flows, nested input helpers, safe constant returns and conservative overload/named-argument handling), and JSON/HTML evidence plus confidence. Continue with coverage-guided fuzzing, property tests, broader resource tests and differential tests against trusted format tools. |
+| Reports and evidence | **Implemented for Phase 1 scope** | JSON and standalone HTML reports include source findings, evidence, confidence, inspection limitations, archive Java call edges and C# Roslyn CFG blocks/edges. Regression tests assert the C# CFG appears in the HTML report. Broader report-schema versioning remains future work. |
+| Regression/robustness | **Implemented for Phase 1 acceptance; extended fuzzing remains roadmap** | CI builds .NET and Rust; self-tests cover malformed inputs, a deterministic 300-case mutation smoke corpus across PE/ELF/Mach-O/JVM/pyc/ZIP, including JAR class graphs, ILSpy C# output, C# CFG branches, local and same-file interprocedural taint paths, and JSON/HTML evidence. Resource tests cover large files, cancellation and bounded parser behavior. Coverage-guided fuzzing, property-based tests and broader differential tests remain future hardening work. |
 
 ## Completion gate
 
@@ -36,6 +36,13 @@ Phase 1 may be marked complete only when:
 4. The Phase 1 decompilation target is managed .NET assemblies: ILSpy produces tested C# source output. Java/Python/native previews remain explicitly partial/experimental and do not count as full decompilation.
 5. Reports preserve evidence, limitations and confidence without presenting heuristics as confirmed vulnerabilities.
 6. CI, malformed-input tests, resource-limit tests and the documented local build all pass on the same commit.
+
+## Acceptance record
+
+- Selected source-analysis target: C# syntax trees, compiler-derived CFG and bounded same-file source-to-sink flow. Other source languages remain explicitly limited to their documented line-oriented passes.
+- Selected full decompilation target: managed .NET assemblies through ILSpy. Java/Python/native output is not counted as full decompilation.
+- The C# CFG is exported with basic blocks, source spans, branch values and conditional/fall-through successors. Its limits and unresolved interprocedural cases are included in the source-scan note.
+- CI passed the implementation at commit `350752363978ed5a78d5b6e5c75d0f68173f4022`: Rust tests/build, .NET restore/build, native DLL deployment verification and parser self-tests all succeeded.
 
 ## Engineering constraints
 
