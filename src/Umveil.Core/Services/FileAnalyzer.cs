@@ -130,9 +130,9 @@ public sealed class FileAnalyzer
                 pythonCode = PythonMarshalInspector.TryInspect(stream, size, pythonBytecode.MagicNumber);
                 if (pythonCode is null)
                 {
-                    string detail = pythonBytecode.MagicNumber == 3495
+                    string detail = pythonBytecode.MagicNumber is 3495 or 3531 or 3571
                         ? "The marshal payload is truncated, malformed, too large or uses an unsupported marshal type; only the PEP 552 header was retained."
-                        : "Detailed marshal code-object inspection is currently available for CPython 3.11 only; this file was retained as a valid header-level result.";
+                        : "Detailed marshal code-object inspection is not implemented for this CPython version; this file was retained as a valid header-level result.";
                     pythonBytecode = pythonBytecode with { Notes = pythonBytecode.Notes.Append(detail).ToArray() };
                 }
                 else
