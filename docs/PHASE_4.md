@@ -99,6 +99,11 @@ The implementation still does not model ProcessStartInfo property/field state, t
 
 ### Slice 4.2.1 — bounded local aliases of the current C# instance (validated by CI run #503)
 
-The single-file C# interprocedural flow pass now carries explicit this-member state across a same-containing-type method call when the receiver is either this or a local variable initialized from this, including a simple earlier alias chain (self = this; alias = self). The alias must be declared before the call in a lexical block that contains the call and in the same callable. This lets a value stored in an explicit this-qualified field or property flow into a helper invoked through the local alias.
+The C# interprocedural flow pass carries explicit this-member state across a same-containing-type method call when the receiver is either this or a local alias chain initialized from this (self = this; alias = self). The implementation is shared by single-file analysis and explicitly selected project source sets. CI run #503 passed the single-file property-flow and unrelated-instance tests, the Release build, Rust-native tests and managed-fallback tests.
 
-This is not general alias analysis: arbitrary assignments, aliases supplied through parameters, references stored in fields/properties, newly constructed objects, captured outer aliases and dynamic receivers are not inferred. This is a single-file taint-flow feature; the separate project source-set analyzer remains separately bounded. CI run #503 passed the positive property-flow regression, the negative unrelated-instance regression, the Release build, Rust-native tests and managed-fallback tests.
+
+### Slice 4.2.2 — Roslyn-bound alias identity and cross-file partial-class propagation (validated by CI run #507)
+
+The receiver is now resolved by Roslyn to an ILocalSymbol. Alias tracking follows only local declarations whose initializer is this or an earlier supported local alias in the same callable. Before accepting the alias, the analysis checks for intervening local reassignment and ref/out/in passing; either causes the alias to be rejected. Non-local receivers (parameters, fields, properties and object-creation expressions) do not carry this-member state.
+
+Regression coverage includes a reassigned alias negative case and a project source-set case where a property is assigned in one partial-class file, the same instance is called through a two-local alias chain, and the process sink is in a second partial-class file. CI run #507 passed the Release build, Rust-native self-tests and managed-fallback self-tests.
