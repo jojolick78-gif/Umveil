@@ -3057,6 +3057,12 @@ internal static class Program
                     db.query(`SELECT * FROM records WHERE name = '${input}'`);
                 }
 
+                function handleWrapper() {
+                    const command = req.query.cmd;
+                    const normalized = command.trim();
+                    child.exec(normalized);
+                }
+
                 function safeOverwrite() {
                     let command = req.query.cmd;
                     command = "fixed";
@@ -3070,8 +3076,10 @@ internal static class Program
             SourceFinding[] javascriptAstFindings = javascriptAstResult.Findings
                 .Where(finding => finding.RuleId is "UMV-SRC-009" or "UMV-SRC-010")
                 .ToArray();
-            Require(javascriptAstFindings.Count(finding => finding.RuleId == "UMV-SRC-009") == 2 &&
+            Require(javascriptAstFindings.Count(finding => finding.RuleId == "UMV-SRC-009") == 3 &&
                     javascriptAstFindings.Count(finding => finding.RuleId == "UMV-SRC-010") == 1 &&
+                    javascriptAstFindings.Any(finding =>
+                        finding.Description.Contains("command.trim()", StringComparison.Ordinal)) &&
                     javascriptAstFindings.Any(finding =>
                         finding.Description.Contains("JavaScript/TypeScript AST data-flow", StringComparison.Ordinal) &&
                         finding.Description.Contains("launch(selected)", StringComparison.Ordinal) &&
