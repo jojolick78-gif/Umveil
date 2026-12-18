@@ -88,7 +88,7 @@ public sealed class PortableNativeDisassembler
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            byte[] image = File.ReadAllBytes(fullPath);
+            byte[] image = BoundedFileReader.ReadAllBytes(fullPath, MaximumInputBytes, cancellationToken);
             VerifyHash(image, analysis.Sha256);
 
             (int bitness, bool bigEndian, ulong entryPoint, ExecutableRange range, string format) =

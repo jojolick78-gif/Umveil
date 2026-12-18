@@ -16,6 +16,59 @@ internal static class Program
             string validPath = Path.Combine(tempDirectory, "native-sample.exe");
             await File.WriteAllBytesAsync(validPath, BuildNativePeSample());
 
+            byte[] boundedReadSample = Enumerable.Range(0, 4096).Select(index => (byte)(index * 31)).ToArray();
+            using (var boundedReadStream = new MemoryStream(boundedReadSample, writable: false))
+            {
+                byte[] boundedReadResult = BoundedFileReader.ReadAllBytes(
+                    boundedReadStream, boundedReadSample.Length, CancellationToken.None);
+                Require(boundedReadResult.AsSpan().SequenceEqual(boundedReadSample),
+                    "The bounded image reader changed bytes or offsets while reading a file.");
+            }
+
+            bool rejectedOversizedRead = false;
+            try
+            {
+                using var oversizedReadStream = new MemoryStream(boundedReadSample, writable: false);
+                _ = BoundedFileReader.ReadAllBytes(
+                    oversizedReadStream, boundedReadSample.Length - 1, CancellationToken.None);
+            }
+            catch (InvalidDataException)
+            {
+                rejectedOversizedRead = true;
+            }
+            Require(rejectedOversizedRead,
+                "The bounded image reader accepted a stream larger than its configured memory limit.");
+
+            bool cancelledBoundedRead = false;
+            try
+            {
+                using var cancelledReadStream = new MemoryStream(boundedReadSample, writable: false);
+                using var cancelledReadSource = new CancellationTokenSource();
+                cancelledReadSource.Cancel();
+                _ = BoundedFileReader.ReadAllBytes(
+                    cancelledReadStream, boundedReadSample.Length, cancelledReadSource.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                cancelledBoundedRead = true;
+            }
+            Require(cancelledBoundedRead, "The bounded image reader ignored cancellation before reading.");
+
+            bool rejectedChangingRead = false;
+            try
+            {
+                using var growingReadStream = new GrowingMemoryStream(boundedReadSample);
+                _ = BoundedFileReader.ReadAllBytes(
+                    growingReadStream, boundedReadSample.Length + 16, CancellationToken.None);
+            }
+            catch (InvalidDataException)
+            {
+                rejectedChangingRead = true;
+            }
+            Require(rejectedChangingRead,
+                "The bounded image reader did not reject a stream whose length changed during reading.");
+            Console.WriteLine("PASS: Bounded image reads enforce size limits, cancellation and stable-length checks.");
+
             var analyzer = new FileAnalyzer();
 
             string selfTestAssemblyPath = typeof(Program).Assembly.Location;
@@ -3304,6 +3357,22 @@ internal static class Program
         x64.CopyTo(bytes, firstSliceOffset);
         arm64.CopyTo(bytes, secondSliceOffset);
         return bytes;
+    }
+
+    private sealed class GrowingMemoryStream(byte[] bytes) : MemoryStream(bytes, writable: true)
+    {
+        private bool _grew;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int read = base.Read(buffer, offset, count);
+            if (!_grew)
+            {
+                _grew = true;
+                SetLength(Length + 1);
+            }
+            return read;
+        }
     }
 
     private static void Require(bool condition, string message)

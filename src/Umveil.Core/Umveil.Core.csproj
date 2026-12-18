@@ -6,6 +6,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Umveil.SelfTest" />
     <PackageReference Include="ICSharpCode.Decompiler" Version="11.3.0.10298" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageReference Include="Iced" Version="1.22.0" />

@@ -69,7 +69,7 @@ public sealed class NativeDisassembler
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            byte[] image = File.ReadAllBytes(fullPath);
+            byte[] image = BoundedFileReader.ReadAllBytes(fullPath, MaximumInputBytes, cancellationToken);
 
             byte[] expectedHash;
             try
