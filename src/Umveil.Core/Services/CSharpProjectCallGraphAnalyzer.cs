@@ -185,7 +185,7 @@ public static class CSharpProjectCallGraphAnalyzer
 
                 if (symbolInfo.Symbol is IMethodSymbol method)
                 {
-                    targetMethod = method.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    targetMethod = method.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
 
                     if (method.MethodKind == MethodKind.DelegateInvoke ||
                         semanticModel.GetTypeInfo(invocation.Expression, cancellationToken).Type?.TypeKind == TypeKind.Dynamic)
