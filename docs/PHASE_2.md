@@ -1,6 +1,6 @@
 # Phase 2 — reliability and trust-boundary hardening
 
-**Status: CI-gated. The status of Phase 2 follows the latest workflow run for the current main-branch commit.**
+**Status: COMPLETE — accepted on commit `0bb9e6d`; GitHub Actions run #432 passed.**
 
 Phase 2 hardens the already implemented static-analysis pipeline. It does not claim that every file format is fully decompiled, nor does it include dynamic execution or a VM sandbox. Those are separate roadmap capabilities.
 
