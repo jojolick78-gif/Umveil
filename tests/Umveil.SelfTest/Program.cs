@@ -1010,6 +1010,36 @@ internal static class Program
             Require(pythonCode.CodeObjects[0].PseudoCode?.Contains("return 42", StringComparison.Ordinal) == true,
                 "CPython 3.11 method did not produce a best-effort Python-like pseudocode preview.");
 
+            foreach (var versionFixture in new[]
+            {
+                (Magic: (ushort)3531, Version: "CPython 3.12", Code: new byte[] { 151, 0, 100, 0, 121, 0 },
+                    Expected: new[] { "RESUME", "LOAD_CONST", "RETURN_CONST" }),
+                (Magic: (ushort)3571, Version: "CPython 3.13", Code: new byte[] { 149, 0, 83, 0, 103, 0 },
+                    Expected: new[] { "RESUME", "LOAD_CONST", "RETURN_CONST" })
+            })
+            {
+                string versionPath = Path.Combine(tempDirectory, $"sample-{versionFixture.Magic}.pyc");
+                byte[] versionPyc = BuildPycMarshalSample(versionFixture.Magic, versionFixture.Code);
+                await File.WriteAllBytesAsync(versionPath, versionPyc);
+                var versionResult = await analyzer.AnalyzeAsync(versionPath);
+                PythonCodeInspection versionCode = versionResult.PythonCode ??
+                    throw new InvalidOperationException($"{versionFixture.Version} code-object/opcode listing was not decoded.");
+                Require(versionCode.Instructions.Count == 3 &&
+                        versionCode.Instructions.Select(item => item.Opcode)
+                            .SequenceEqual(versionFixture.Expected) &&
+                        versionCode.BasicBlocks.Count == 0 &&
+                        versionCode.ExceptionHandlers.Count == 0 &&
+                        versionCode.PseudoCode is null &&
+                        versionCode.Notes.Any(note =>
+                            note.Contains(versionFixture.Version, StringComparison.Ordinal) &&
+                            note.Contains("raw numeric arguments", StringComparison.Ordinal)),
+                    $"{versionFixture.Version} must use its own opcode map while keeping unimplemented CFG semantics disabled.");
+                string versionHtml = new ReportExporter().CreateHtml(versionResult);
+                Require(versionHtml.Contains("<h2>Python instructions</h2>", StringComparison.Ordinal) &&
+                        versionHtml.Contains("RETURN_CONST", StringComparison.Ordinal),
+                    $"{versionFixture.Version} versioned opcode names were not written to the HTML report.");
+            }
+
             string pythonPseudo = PythonPseudoDecompiler.Build([
                 new PythonInstructionInfo("module", 0, "RESUME", 0, string.Empty),
                 new PythonInstructionInfo("module", 2, "LOAD_CONST", 0, "42"),
@@ -1127,7 +1157,7 @@ internal static class Program
             Console.WriteLine("PASS: Truncated Java class files and invalid constant-pool references are rejected.");
             Console.WriteLine("PASS: PEP 552 Python .pyc magic, flags, timestamp/hash metadata and root marshal tag.");
             Console.WriteLine("PASS: Invalid and truncated Python bytecode headers are rejected without unmarshalling.");
-            Console.WriteLine("PASS: CPython 3.11 marshal code-object metadata and base bytecode disassembly.");
+            Console.WriteLine("PASS: CPython 3.11 semantic wordcode/CFG plus version-matched raw opcode-name views for CPython 3.12 and 3.13.");
             Console.WriteLine("PASS: CPython 3.11 basic blocks, branch successors, exception-aware reachability and low-confidence call-site hints.");
             Console.WriteLine("PASS: Bounded Python-like pseudocode for supported CPython 3.11 wordcode patterns.");
             Console.WriteLine("PASS: Malformed marshal payloads are rejected without losing valid PEP 552 header data.");
@@ -2575,7 +2605,7 @@ internal static class Program
         }
 
         Span<byte> header = stackalloc byte[16];
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(header[..2], 3495);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(header[..2], magicNumber);
         header[2] = 0x0D; header[3] = 0x0A;
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[4..8], 0);
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[8..12], 1_700_000_000);
@@ -2607,7 +2637,7 @@ internal static class Program
         return bytes.ToArray();
     }
 
-    private static byte[] BuildPycMarshalSample()
+    private static byte[] BuildPycMarshalSample(ushort magicNumber = 3495, byte[]? codeBytes = null)
     {
         var bytes = new List<byte>();
         void U1(byte value) => bytes.Add(value);
@@ -2640,7 +2670,7 @@ internal static class Program
         // TYPE_CODE | FLAG_REF ('c' | 0x80), CPython 3.11 marshal code-object layout.
         U1(0xE3);
         I4(0); I4(0); I4(0); I4(1); I4(0); // argcount, posonly, kwonly, stacksize, flags
-        MarshalBytes([151, 0, 100, 0, 83, 0]); // RESUME 0; LOAD_CONST 0; RETURN_VALUE
+        MarshalBytes(codeBytes ?? [151, 0, 100, 0, 83, 0]); // Default CPython 3.11: RESUME; LOAD_CONST; RETURN_VALUE
         U1((byte)'('); I4(2);             // co_consts tuple
         U1((byte)'i'); I4(42);
         U1((byte)'N');

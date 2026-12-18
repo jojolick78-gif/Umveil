@@ -26,6 +26,248 @@ public static class PythonMarshalInspector
     private const int MaximumExceptionHandlers = 8192;
     private const int MaximumPseudoCodeCharacters = 64 * 1024;
 
+    // Base opcode maps generated from the CPython 3.12 and 3.13 release sources.
+    // Specialized, instrumented and compiler-only pseudo-opcodes are intentionally excluded.
+    private static readonly IReadOnlyDictionary<byte, string> Cpython312OpcodeNames =
+        new Dictionary<byte, string>
+    {
+        [0] = "CACHE",
+        [1] = "POP_TOP",
+        [2] = "PUSH_NULL",
+        [3] = "INTERPRETER_EXIT",
+        [4] = "END_FOR",
+        [5] = "END_SEND",
+        [9] = "NOP",
+        [11] = "UNARY_NEGATIVE",
+        [12] = "UNARY_NOT",
+        [15] = "UNARY_INVERT",
+        [17] = "RESERVED",
+        [25] = "BINARY_SUBSCR",
+        [26] = "BINARY_SLICE",
+        [27] = "STORE_SLICE",
+        [30] = "GET_LEN",
+        [31] = "MATCH_MAPPING",
+        [32] = "MATCH_SEQUENCE",
+        [33] = "MATCH_KEYS",
+        [35] = "PUSH_EXC_INFO",
+        [36] = "CHECK_EXC_MATCH",
+        [37] = "CHECK_EG_MATCH",
+        [49] = "WITH_EXCEPT_START",
+        [50] = "GET_AITER",
+        [51] = "GET_ANEXT",
+        [52] = "BEFORE_ASYNC_WITH",
+        [53] = "BEFORE_WITH",
+        [54] = "END_ASYNC_FOR",
+        [55] = "CLEANUP_THROW",
+        [60] = "STORE_SUBSCR",
+        [61] = "DELETE_SUBSCR",
+        [68] = "GET_ITER",
+        [69] = "GET_YIELD_FROM_ITER",
+        [71] = "LOAD_BUILD_CLASS",
+        [74] = "LOAD_ASSERTION_ERROR",
+        [75] = "RETURN_GENERATOR",
+        [83] = "RETURN_VALUE",
+        [85] = "SETUP_ANNOTATIONS",
+        [87] = "LOAD_LOCALS",
+        [89] = "POP_EXCEPT",
+        [90] = "STORE_NAME",
+        [91] = "DELETE_NAME",
+        [92] = "UNPACK_SEQUENCE",
+        [93] = "FOR_ITER",
+        [94] = "UNPACK_EX",
+        [95] = "STORE_ATTR",
+        [96] = "DELETE_ATTR",
+        [97] = "STORE_GLOBAL",
+        [98] = "DELETE_GLOBAL",
+        [99] = "SWAP",
+        [100] = "LOAD_CONST",
+        [101] = "LOAD_NAME",
+        [102] = "BUILD_TUPLE",
+        [103] = "BUILD_LIST",
+        [104] = "BUILD_SET",
+        [105] = "BUILD_MAP",
+        [106] = "LOAD_ATTR",
+        [107] = "COMPARE_OP",
+        [108] = "IMPORT_NAME",
+        [109] = "IMPORT_FROM",
+        [110] = "JUMP_FORWARD",
+        [114] = "POP_JUMP_IF_FALSE",
+        [115] = "POP_JUMP_IF_TRUE",
+        [116] = "LOAD_GLOBAL",
+        [117] = "IS_OP",
+        [118] = "CONTAINS_OP",
+        [119] = "RERAISE",
+        [120] = "COPY",
+        [121] = "RETURN_CONST",
+        [122] = "BINARY_OP",
+        [123] = "SEND",
+        [124] = "LOAD_FAST",
+        [125] = "STORE_FAST",
+        [126] = "DELETE_FAST",
+        [127] = "LOAD_FAST_CHECK",
+        [128] = "POP_JUMP_IF_NOT_NONE",
+        [129] = "POP_JUMP_IF_NONE",
+        [130] = "RAISE_VARARGS",
+        [131] = "GET_AWAITABLE",
+        [132] = "MAKE_FUNCTION",
+        [133] = "BUILD_SLICE",
+        [134] = "JUMP_BACKWARD_NO_INTERRUPT",
+        [135] = "MAKE_CELL",
+        [136] = "LOAD_CLOSURE",
+        [137] = "LOAD_DEREF",
+        [138] = "STORE_DEREF",
+        [139] = "DELETE_DEREF",
+        [140] = "JUMP_BACKWARD",
+        [141] = "LOAD_SUPER_ATTR",
+        [142] = "CALL_FUNCTION_EX",
+        [143] = "LOAD_FAST_AND_CLEAR",
+        [144] = "EXTENDED_ARG",
+        [145] = "LIST_APPEND",
+        [146] = "SET_ADD",
+        [147] = "MAP_ADD",
+        [149] = "COPY_FREE_VARS",
+        [150] = "YIELD_VALUE",
+        [151] = "RESUME",
+        [152] = "MATCH_CLASS",
+        [155] = "FORMAT_VALUE",
+        [156] = "BUILD_CONST_KEY_MAP",
+        [157] = "BUILD_STRING",
+        [162] = "LIST_EXTEND",
+        [163] = "SET_UPDATE",
+        [164] = "DICT_MERGE",
+        [165] = "DICT_UPDATE",
+        [171] = "CALL",
+        [172] = "KW_NAMES",
+        [173] = "CALL_INTRINSIC_1",
+        [174] = "CALL_INTRINSIC_2",
+        [175] = "LOAD_FROM_DICT_OR_GLOBALS",
+        [176] = "LOAD_FROM_DICT_OR_DEREF"
+    };
+
+    private static readonly IReadOnlyDictionary<byte, string> Cpython313OpcodeNames =
+        new Dictionary<byte, string>
+    {
+        [0] = "CACHE",
+        [1] = "BEFORE_ASYNC_WITH",
+        [2] = "BEFORE_WITH",
+        [4] = "BINARY_SLICE",
+        [5] = "BINARY_SUBSCR",
+        [6] = "CHECK_EG_MATCH",
+        [7] = "CHECK_EXC_MATCH",
+        [8] = "CLEANUP_THROW",
+        [9] = "DELETE_SUBSCR",
+        [10] = "END_ASYNC_FOR",
+        [11] = "END_FOR",
+        [12] = "END_SEND",
+        [13] = "EXIT_INIT_CHECK",
+        [14] = "FORMAT_SIMPLE",
+        [15] = "FORMAT_WITH_SPEC",
+        [16] = "GET_AITER",
+        [17] = "RESERVED",
+        [18] = "GET_ANEXT",
+        [19] = "GET_ITER",
+        [20] = "GET_LEN",
+        [21] = "GET_YIELD_FROM_ITER",
+        [22] = "INTERPRETER_EXIT",
+        [23] = "LOAD_ASSERTION_ERROR",
+        [24] = "LOAD_BUILD_CLASS",
+        [25] = "LOAD_LOCALS",
+        [26] = "MAKE_FUNCTION",
+        [27] = "MATCH_KEYS",
+        [28] = "MATCH_MAPPING",
+        [29] = "MATCH_SEQUENCE",
+        [30] = "NOP",
+        [31] = "POP_EXCEPT",
+        [32] = "POP_TOP",
+        [33] = "PUSH_EXC_INFO",
+        [34] = "PUSH_NULL",
+        [35] = "RETURN_GENERATOR",
+        [36] = "RETURN_VALUE",
+        [37] = "SETUP_ANNOTATIONS",
+        [38] = "STORE_SLICE",
+        [39] = "STORE_SUBSCR",
+        [40] = "TO_BOOL",
+        [41] = "UNARY_INVERT",
+        [42] = "UNARY_NEGATIVE",
+        [43] = "UNARY_NOT",
+        [44] = "WITH_EXCEPT_START",
+        [45] = "BINARY_OP",
+        [46] = "BUILD_CONST_KEY_MAP",
+        [47] = "BUILD_LIST",
+        [48] = "BUILD_MAP",
+        [49] = "BUILD_SET",
+        [50] = "BUILD_SLICE",
+        [51] = "BUILD_STRING",
+        [52] = "BUILD_TUPLE",
+        [53] = "CALL",
+        [54] = "CALL_FUNCTION_EX",
+        [55] = "CALL_INTRINSIC_1",
+        [56] = "CALL_INTRINSIC_2",
+        [57] = "CALL_KW",
+        [58] = "COMPARE_OP",
+        [59] = "CONTAINS_OP",
+        [60] = "CONVERT_VALUE",
+        [61] = "COPY",
+        [62] = "COPY_FREE_VARS",
+        [63] = "DELETE_ATTR",
+        [64] = "DELETE_DEREF",
+        [65] = "DELETE_FAST",
+        [66] = "DELETE_GLOBAL",
+        [67] = "DELETE_NAME",
+        [68] = "DICT_MERGE",
+        [69] = "DICT_UPDATE",
+        [70] = "ENTER_EXECUTOR",
+        [71] = "EXTENDED_ARG",
+        [72] = "FOR_ITER",
+        [73] = "GET_AWAITABLE",
+        [74] = "IMPORT_FROM",
+        [75] = "IMPORT_NAME",
+        [76] = "IS_OP",
+        [77] = "JUMP_BACKWARD",
+        [78] = "JUMP_BACKWARD_NO_INTERRUPT",
+        [79] = "JUMP_FORWARD",
+        [80] = "LIST_APPEND",
+        [81] = "LIST_EXTEND",
+        [82] = "LOAD_ATTR",
+        [83] = "LOAD_CONST",
+        [84] = "LOAD_DEREF",
+        [85] = "LOAD_FAST",
+        [86] = "LOAD_FAST_AND_CLEAR",
+        [87] = "LOAD_FAST_CHECK",
+        [88] = "LOAD_FAST_LOAD_FAST",
+        [89] = "LOAD_FROM_DICT_OR_DEREF",
+        [90] = "LOAD_FROM_DICT_OR_GLOBALS",
+        [91] = "LOAD_GLOBAL",
+        [92] = "LOAD_NAME",
+        [93] = "LOAD_SUPER_ATTR",
+        [94] = "MAKE_CELL",
+        [95] = "MAP_ADD",
+        [96] = "MATCH_CLASS",
+        [97] = "POP_JUMP_IF_FALSE",
+        [98] = "POP_JUMP_IF_NONE",
+        [99] = "POP_JUMP_IF_NOT_NONE",
+        [100] = "POP_JUMP_IF_TRUE",
+        [101] = "RAISE_VARARGS",
+        [102] = "RERAISE",
+        [103] = "RETURN_CONST",
+        [104] = "SEND",
+        [105] = "SET_ADD",
+        [106] = "SET_FUNCTION_ATTRIBUTE",
+        [107] = "SET_UPDATE",
+        [108] = "STORE_ATTR",
+        [109] = "STORE_DEREF",
+        [110] = "STORE_FAST",
+        [111] = "STORE_FAST_LOAD_FAST",
+        [112] = "STORE_FAST_STORE_FAST",
+        [113] = "STORE_GLOBAL",
+        [114] = "STORE_NAME",
+        [115] = "SWAP",
+        [116] = "UNPACK_EX",
+        [117] = "UNPACK_SEQUENCE",
+        [118] = "YIELD_VALUE",
+        [149] = "RESUME"
+    };
+
     public static PythonCodeInspection? TryInspect(Stream stream, long fileLength, ushort magicNumber)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -57,10 +299,9 @@ public static class PythonMarshalInspector
             int remainingExceptionHandlers = MaximumExceptionHandlers;
             int remainingPseudoCodeCharacters = MaximumPseudoCodeCharacters;
 
-            bool decodeKnownOpcodes = magicNumber == 3495;
             VisitCodeObject(root.Code, string.Empty, codeObjects, allInstructions, allBasicBlocks, allCallSites,
                 allExceptionHandlers, visited, ref remainingInstructions, ref remainingExceptionHandlers,
-                ref remainingPseudoCodeCharacters, notes, decodeKnownOpcodes);
+                ref remainingPseudoCodeCharacters, notes, magicNumber);
             if (remainingPseudoCodeCharacters == 0)
                 notes.Add($"Python-like pseudocode output reached the {MaximumPseudoCodeCharacters:N0}-character per-file limit.");
 
@@ -71,10 +312,12 @@ public static class PythonMarshalInspector
                 throw new InvalidDataException("The marshal reader crossed the declared file boundary.");
 
             notes.Add("Marshal code-object fields were decoded by the bounded Umveil reader; Python code was never loaded or executed.");
-            if (decodeKnownOpcodes)
-                notes.Add("Instruction names and operands use the CPython 3.11 base opcode table. Inline CACHE entries are retained as raw code units.");
+            if (magicNumber == 3495)
+                notes.Add("Instruction names and operands use the CPython 3.11 base opcode table. Inline CACHE entries are retained as raw code units; 3.11 basic blocks, exception edges and pseudocode use the 3.11 instruction semantics.");
+            else if (magicNumber == 3531)
+                notes.Add("Instruction names use the CPython 3.12 base opcode table. Operands are preserved as raw numeric arguments only; no 3.12 CFG, exception-edge or pseudocode semantics are claimed.");
             else
-                notes.Add("Code-object metadata was decoded, but instruction names are omitted because matching CPython 3.12/3.13 opcode tables are not yet implemented.");
+                notes.Add("Instruction names use the CPython 3.13 base opcode table. Operands are preserved as raw numeric arguments only; no 3.13 CFG, exception-edge or pseudocode semantics are claimed.");
             notes.Add("This output is bytecode inspection, not source reconstruction, bytecode verification or proof of runtime behavior.");
 
             return new PythonCodeInspection(
@@ -110,8 +353,10 @@ public static class PythonMarshalInspector
         ref int remainingExceptionHandlers,
         ref int remainingPseudoCodeCharacters,
         List<string> notes,
-        bool decodeKnownOpcodes)
+        ushort magicNumber)
     {
+        bool decodeKnownOpcodes = magicNumber == 3495;
+        bool decodeVersionedNames = magicNumber is 3531 or 3571;
         if (!visited.Add(code))
             return;
         if (codeObjects.Count >= MaximumCodeObjects)
@@ -123,7 +368,9 @@ public static class PythonMarshalInspector
 
         IReadOnlyList<PythonInstructionInfo> instructions = decodeKnownOpcodes
             ? DecodeInstructions(code, code.QualifiedName, remainingInstructions, notes)
-            : Array.Empty<PythonInstructionInfo>();
+            : decodeVersionedNames
+                ? DecodeVersionedInstructionNames(code, code.QualifiedName, remainingInstructions, magicNumber, notes)
+                : Array.Empty<PythonInstructionInfo>();
         remainingInstructions -= instructions.Count;
         allInstructions.AddRange(instructions);
         IReadOnlyList<PythonExceptionHandlerInfo> exceptionHandlers = decodeKnownOpcodes
@@ -183,9 +430,88 @@ public static class PythonMarshalInspector
             if (value.Code is { } nested)
                 VisitCodeObject(nested, code.QualifiedName, codeObjects, allInstructions,
                     allBasicBlocks, allCallSites, allExceptionHandlers, visited, ref remainingInstructions,
-                    ref remainingExceptionHandlers, ref remainingPseudoCodeCharacters, notes, decodeKnownOpcodes);
+                    ref remainingExceptionHandlers, ref remainingPseudoCodeCharacters, notes, magicNumber);
         }
     }
+
+    private static IReadOnlyList<PythonInstructionInfo> DecodeVersionedInstructionNames(
+        CodeData code,
+        string parentName,
+        int remainingBudget,
+        ushort magicNumber,
+        List<string> notes)
+    {
+        byte[] bytes = code.CodeBytes;
+        if ((bytes.Length & 1) != 0)
+            throw new InvalidDataException($"Odd-sized CPython {VersionLabel(magicNumber)} bytecode array in {code.QualifiedName}.");
+
+        int maximum = Math.Min(MaximumInstructionsPerCodeObject, Math.Max(0, remainingBudget));
+        if (maximum == 0)
+        {
+            if (bytes.Length > 0)
+                notes.Add($"Instruction display for {code.QualifiedName} was omitted because the global instruction budget was reached.");
+            return Array.Empty<PythonInstructionInfo>();
+        }
+
+        IReadOnlyDictionary<byte, string> names =
+            magicNumber == 3531 ? Cpython312OpcodeNames : Cpython313OpcodeNames;
+        byte haveArgument = magicNumber == 3531 ? (byte)90 : (byte)44;
+        byte extendedArgOpcode = magicNumber == 3531 ? (byte)144 : (byte)71;
+        var result = new List<PythonInstructionInfo>(Math.Min(bytes.Length / 2, maximum));
+        uint extended = 0;
+        int unknownOpcodes = 0;
+
+        for (int offset = 0; offset < bytes.Length; offset += 2)
+        {
+            byte opcode = bytes[offset];
+            byte rawArgument = bytes[offset + 1];
+            uint argument = (extended << 8) | rawArgument;
+            bool hasArgument = opcode >= haveArgument;
+            string opcodeName = names.TryGetValue(opcode, out string? resolvedName)
+                ? resolvedName
+                : $"UNKNOWN_{opcode:D3}";
+
+            if (opcodeName.StartsWith("UNKNOWN_", StringComparison.Ordinal))
+                unknownOpcodes++;
+
+            if (opcode == extendedArgOpcode)
+            {
+                if (extended > 0x00FF_FFFF)
+                    throw new InvalidDataException($"CPython {VersionLabel(magicNumber)} EXTENDED_ARG chain exceeds 32 bits.");
+                result.Add(new PythonInstructionInfo(parentName, offset, opcodeName,
+                    rawArgument, $"raw-arg={rawArgument}"));
+                extended = argument;
+                continue;
+            }
+
+            string operand = hasArgument
+                ? $"raw-arg={argument.ToString(CultureInfo.InvariantCulture)}"
+                : string.Empty;
+            if (opcode == 0 && rawArgument != 0)
+                operand = $"cache-data=0x{rawArgument:X2}";
+
+            result.Add(new PythonInstructionInfo(parentName, offset, opcodeName,
+                hasArgument ? (int)Math.Min(argument, int.MaxValue) : null, operand));
+            extended = 0;
+
+            if (result.Count >= maximum && offset + 2 < bytes.Length)
+            {
+                notes.Add($"Instruction display for {code.QualifiedName} was capped at {maximum} entries.");
+                break;
+            }
+        }
+
+        if (unknownOpcodes > 0)
+            notes.Add($"Code object {code.QualifiedName}: retained {unknownOpcodes} unmapped CPython {VersionLabel(magicNumber)} opcode(s) as UNKNOWN entries with raw arguments.");
+        return result;
+    }
+
+    private static string VersionLabel(ushort magicNumber) => magicNumber switch
+    {
+        3531 => "3.12",
+        3571 => "3.13",
+        _ => "unknown"
+    };
 
     private static IReadOnlyList<PythonInstructionInfo> DecodeInstructions(
         CodeData code, string parentName, int remainingBudget, List<string> notes)
