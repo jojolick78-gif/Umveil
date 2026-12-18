@@ -744,7 +744,6 @@ internal static class CSharpInterproceduralFlowAnalyzer
             !methodSymbol.IsStatic ||
             methodSymbol.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) !=
                 "global::System.Diagnostics.Process" ||
-            methodSymbol.ContainingAssembly.Identity.Name != "System.Diagnostics.Process" ||
             methodSymbol.Parameters.Length == 0 ||
             methodSymbol.Parameters[0].Type.SpecialType != SpecialType.System_String ||
             semanticModel.GetOperation(invocation, cancellationToken) is not IInvocationOperation operation)
