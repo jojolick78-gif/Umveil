@@ -46,3 +46,8 @@ Supported file extensions currently include: C#, Java, Kotlin, Python, JavaScrip
 ## C# explicit multi-file flow
 
 The source analyzer exposes `CSharpProjectSourceAnalyzer.Analyze` for caller-supplied path-to-source maps and `AnalyzeFilesAsync` for explicitly selected file paths. The WPF Source Review page supports multi-select `.cs` files. It builds a bounded Roslyn call-reference graph and transfers taint through compiler-resolved direct non-virtual calls, named/by-value parameters and returned values across files. Findings carry the sink's `SourceFile` and line. The single-file `SourceCodeAnalyzer.Analyze(path)` path remains file-scoped; the project API does not crawl directories or evaluate `.csproj`/NuGet references. Only explicit `this.Member` state through same-type `this.Method()` calls is modeled; general field/property semantics, object aliases, virtual runtime dispatch and general sanitizer models remain unsupported.
+
+
+## C# process-launch sink semantics
+
+The bounded C# semantic flow pass recognizes System.Diagnostics.Process.Start only when Roslyn binds the invocation to the .NET framework type from the System.Diagnostics.Process assembly and a tainted value is bound to the first string fileName parameter. A same-named user-defined type is not treated as this framework API. This does not yet cover ProcessStartInfo field/property flows, taint confined to the separate arguments parameter, or every other process-launch API. The rule is an evidence-backed, bounded sink model, not a complete process-execution model.
