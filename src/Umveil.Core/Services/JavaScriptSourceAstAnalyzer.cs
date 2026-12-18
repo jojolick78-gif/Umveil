@@ -449,14 +449,12 @@ internal static class JavaScriptSourceAstAnalyzer
                     string alias = Advance().Text;
                     Match("from");
                     if (Current.Kind == TokenKind.String)
-                    {
-                        string module = Unquote(Advance().Text);
-                        bindings.Add(new ImportBinding(alias, module));
-                    }
+                        bindings.Add(new ImportBinding(alias, Unquote(Advance().Text)));
                 }
             }
             else if (Match("{"))
             {
+                var named = new List<(string Imported, string Local)>();
                 while (!AtEnd && !Is("}"))
                 {
                     if (Current.Kind != TokenKind.Identifier)
@@ -468,7 +466,7 @@ internal static class JavaScriptSourceAstAnalyzer
                     string local = imported;
                     if (Match("as") && Current.Kind == TokenKind.Identifier)
                         local = Advance().Text;
-                    bindings.Add(new ImportBinding(local, string.Empty));
+                    named.Add((imported, local));
                     if (!Match(",")) break;
                 }
                 Match("}");
@@ -476,36 +474,19 @@ internal static class JavaScriptSourceAstAnalyzer
                 if (Current.Kind == TokenKind.String)
                 {
                     string module = Unquote(Advance().Text);
-                    for (int i = 0; i < bindings.Count; i++)
-                        bindings[i] = bindings[i] with { QualifiedName = module + "." + bindings[i].LocalName };
-                    // When imported and local names differ, recover the imported member from the binding span.
-                    int cursor = start.Start;
-                    foreach (ImportBinding binding in bindings)
-                    {
-                        string candidate = binding.LocalName;
-                        string snippet = _source[start.Start..Math.Min(_source.Length, Current.Start)];
-                        int aliasIndex = snippet.LastIndexOf(" as " + candidate, StringComparison.Ordinal);
-                        if (aliasIndex >= 0)
-                        {
-                            int memberEnd = aliasIndex;
-                            int memberStart = memberEnd - 1;
-                            while (memberStart >= 0 && (char.IsLetterOrDigit(snippet[memberStart]) || snippet[memberStart] == '_'))
-                                memberStart--;
-                            string original = snippet[(memberStart + 1)..memberEnd].Trim();
-                            if (IsIdentifier(original))
-                                _ = original;
-                        }
-                    }
+                    bindings.AddRange(named.Select(item =>
+                        new ImportBinding(item.Local, module + "." + item.Imported)));
+                }
+                else
+                {
+                    AddDiagnostic($"Line {start.Line}: named import is missing a module string.");
                 }
             }
             else if (Current.Kind == TokenKind.Identifier)
             {
                 string local = Advance().Text;
                 if (Match("from") && Current.Kind == TokenKind.String)
-                {
-                    string module = Unquote(Advance().Text);
-                    bindings.Add(new ImportBinding(local, module));
-                }
+                    bindings.Add(new ImportBinding(local, Unquote(Advance().Text)));
             }
 
             while (!AtEnd && !Match(";") && Current.Line == start.Line)
@@ -721,7 +702,7 @@ internal static class JavaScriptSourceAstAnalyzer
                     if (Current.Kind == TokenKind.Identifier)
                     {
                         Token member = Advance();
-                        left = new MemberExpression(left.Line, Slice(left.Text, member), left, member.Text);
+                        left = new MemberExpression(left.Line, left.Text + "." + member.Text, left, member.Text);
                     }
                     else
                         AddDiagnostic($"Line {Current.Line}: member access is missing a property name.");
@@ -732,7 +713,7 @@ internal static class JavaScriptSourceAstAnalyzer
                     Expression index = ParseExpression(startLine, allowLineBreak: true);
                     Token close = Current;
                     Match("]");
-                    left = new IndexExpression(left.Line, Slice(left.Text, close), left, index);
+                    left = new IndexExpression(left.Line, left.Text + "[" + index.Text + "]", left, index);
                     continue;
                 }
                 if (Match("("))
@@ -745,7 +726,7 @@ internal static class JavaScriptSourceAstAnalyzer
                     }
                     Token close = Current;
                     Match(")");
-                    left = new CallExpression(left.Line, Slice(left.Text, close), left, arguments);
+                    left = new CallExpression(left.Line, left.Text + "(" + string.Join(", ", arguments.Select(item => item.Value.Text)) + ")", left, arguments);
                     continue;
                 }
 
@@ -754,7 +735,7 @@ internal static class JavaScriptSourceAstAnalyzer
                     break;
                 Token op = Advance();
                 Expression right = ParseExpression(op.Line, allowLineBreak);
-                left = new BinaryExpression(left.Line, Slice(left.Text, right), left, right);
+                left = new BinaryExpression(left.Line, left.Text + " " + op.Text + " " + right.Text, left, right);
             }
             return left;
         }
