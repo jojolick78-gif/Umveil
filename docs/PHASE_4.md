@@ -1,6 +1,6 @@
 # Phase 4 — advanced analysis and isolated dynamic inspection
 
-**Status: PLANNED.** This document is a roadmap, not a claim that these capabilities are already implemented.
+**Status: IN PROGRESS.** This document is a roadmap, not a claim that these capabilities are already implemented.
 
 Phase 4 takes the accepted bounded C# static-analysis baseline from [Phase 3](PHASE_3.md) and expands it in separately testable modules. Every new analysis must retain explicit uncertainty, resource limits and evidence. No analyzer may infer a safe sanitizer, object identity or runtime call target from a method name alone.
 
@@ -83,3 +83,11 @@ Java/Kotlin class-file parsing and pseudocode inspection remain separate from Ja
 5. Design and validate the isolated dynamic lab as a separate opt-in subsystem.
 
 This ordering is a planning baseline. Each workstream may be split into smaller accepted slices; no estimated completion date or unsupported capability claim is implied.
+
+## Implementation log
+
+### Slice 4.1 — compiler-bound C# process-launch sink (implementation committed; CI validation pending)
+
+The C# semantic flow pass now recognizes System.Diagnostics.Process.Start only when Roslyn resolves the call to the framework type from the System.Diagnostics.Process assembly and the tainted expression is bound to the first string fileName parameter (parameter ordinal 0). This prevents a user-defined Process.Start method from being treated as the framework process API based only on its name. The syntax-only C# pass and the generic UMV-SRC-001 regular-expression rule no longer provide a C# Process.Start finding; non-C# source extensions retain their existing heuristic rule.
+
+The regression suite includes the existing real-framework positive flows and a new negative case with a user-defined Process class. The slice does not model ProcessStartInfo object/property/field state, values tainted only in the separate arguments parameter, all process-launch APIs, or general sanitizer behavior. The CI run for the implementation commit must succeed before this slice is accepted.
