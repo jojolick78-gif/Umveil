@@ -1350,7 +1350,8 @@ internal static class JavaScriptSourceAstAnalyzer
         private static bool IsProcessSink(string target) =>
             // exec/execSync always route the command string through a shell. Other
             // child_process APIs need argument-shape and shell-option analysis first.
-            target is "child_process.exec" or "child_process.execSync" or "exec" or "execSync";
+            target is "child_process.exec" or "child_process.execSync" or
+                "node:child_process.exec" or "node:child_process.execSync";
 
         private static bool IsDynamicSink(string target) =>
             target is "eval" or "globalThis.eval" or "Function" or "vm.runInNewContext" or "vm.runInThisContext";
