@@ -39,8 +39,8 @@ Implemented capabilities:
 - [x] Decompilation of managed .NET assemblies to C# using the ILSpy engine.
 - [ ] Full Java/Kotlin and Python source reconstruction, bytecode verification and complete native decompilation; experimental pseudocode previews are not full decompilers.
 - [x] Heuristic source review with rule IDs, line numbers, evidence excerpts and recommendations.
-- [x] Source-to-sink data-flow checks: C# uses Roslyn syntax trees for local assignments and conservative branch/loop joins, plus bounded same-file propagation through positional tainted arguments and tainted return values (512 methods, call depth 8, 2,048 call expansions per file and unseeded helper depth 2). Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go and PowerShell use a bounded line-oriented assignment/alias pass. C# cross-file calls, compiler semantic binding, dynamic dispatch and general sanitizer modeling remain unsupported.
-- [ ] Full AST/CFG and data-flow for the remaining selected languages, cross-file interprocedural analysis, compiler semantic binding and complete call graphs with broader sanitizer modeling.
+- [x] C# syntax-aware analysis uses Roslyn ASTs and compiler-derived control-flow graphs (basic blocks, conditional/fall-through edges and source-line evidence) in the HTML/JSON result. Its bounded source-to-sink engine tracks local assignments, branches/loops, same-file positional arguments and tainted return values (512 methods, call depth 8, 2,048 call expansions per file and unseeded helper depth 2). Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go and PowerShell use a bounded line-oriented pass. C# cross-file calls, full semantic binding, dynamic dispatch and general sanitizer modeling remain unsupported.
+- [ ] AST/CFG for additional source languages, cross-file interprocedural analysis, full compiler semantic binding, project-wide call graphs and broader sanitizer modeling.
 - [ ] Isolated disposable-VM dynamic-analysis lab.
 - [ ] Network and system-activity monitoring inside the VM.
 - [x] JSON and standalone HTML report export.
