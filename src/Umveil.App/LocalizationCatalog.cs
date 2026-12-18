@@ -30,7 +30,7 @@ internal static class LocalizationCatalog
         ["ColArchiveJavaCallTarget"] = "TARGET METHOD",
         ["ColArchiveJavaCallOffset"] = "OFFSET",
         ["ColArchiveJavaCallOpcode"] = "OPCODE",
-        ["ColArchiveJavaCallResolution"] = "RESOLUTION / LIMITATION"
+        ["ColArchiveJavaCallResolution"] = "RESOLUTION / LIMITATION",
         ["ColArchiveJavaPath"] = "ARCHIVE ENTRY",
         ["ColArchiveJavaClass"] = "CLASS",
         ["ColArchiveJavaSuper"] = "SUPERCLASS",
@@ -420,7 +420,7 @@ internal static class LocalizationCatalog
         ["ColArchiveJavaCallTarget"] = "ЦЕЛЕВОЙ МЕТОД",
         ["ColArchiveJavaCallOffset"] = "СМЕЩЕНИЕ",
         ["ColArchiveJavaCallOpcode"] = "ОПКОД",
-        ["ColArchiveJavaCallResolution"] = "РАЗРЕШЕНИЕ / ОГРАНИЧЕНИЕ"
+        ["ColArchiveJavaCallResolution"] = "РАЗРЕШЕНИЕ / ОГРАНИЧЕНИЕ",
         ["ColArchiveJavaPath"] = "ЗАПИСЬ АРХИВА",
         ["ColArchiveJavaClass"] = "КЛАСС",
         ["ColArchiveJavaSuper"] = "РОДИТЕЛЬ",
@@ -804,7 +804,7 @@ internal static class LocalizationCatalog
         ["ColArchiveJavaCallTarget"] = "METODO DESTINAZIONE",
         ["ColArchiveJavaCallOffset"] = "OFFSET",
         ["ColArchiveJavaCallOpcode"] = "OPCODE",
-        ["ColArchiveJavaCallResolution"] = "RISOLUZIONE / LIMITE"
+        ["ColArchiveJavaCallResolution"] = "RISOLUZIONE / LIMITE",
         ["ColArchiveJavaPath"] = "VOCE ARCHIVIO",
         ["ColArchiveJavaClass"] = "CLASSE",
         ["ColArchiveJavaSuper"] = "SUPERCLASSE",
@@ -1188,7 +1188,7 @@ internal static class LocalizationCatalog
         ["ColArchiveJavaCallTarget"] = "MÉTHODE CIBLE",
         ["ColArchiveJavaCallOffset"] = "DÉCALAGE",
         ["ColArchiveJavaCallOpcode"] = "OPCODE",
-        ["ColArchiveJavaCallResolution"] = "RÉSOLUTION / LIMITE"
+        ["ColArchiveJavaCallResolution"] = "RÉSOLUTION / LIMITE",
         ["ColArchiveJavaPath"] = "ENTRÉE D'ARCHIVE",
         ["ColArchiveJavaClass"] = "CLASSE",
         ["ColArchiveJavaSuper"] = "SUPERCLASSE",
@@ -1590,7 +1590,7 @@ internal static class LocalizationCatalog
         ["ColArchiveJavaCallTarget"] = "MÉTODO DESTINO",
         ["ColArchiveJavaCallOffset"] = "DESPLAZAMIENTO",
         ["ColArchiveJavaCallOpcode"] = "OPCODE",
-        ["ColArchiveJavaCallResolution"] = "RESOLUCIÓN / LÍMITE"
+        ["ColArchiveJavaCallResolution"] = "RESOLUCIÓN / LÍMITE",
         ["ColArchiveJavaPath"] = "ENTRADA DEL ARCHIVO",
         ["ColArchiveJavaClass"] = "CLASE",
         ["ColArchiveJavaSuper"] = "SUPERCLASE",
