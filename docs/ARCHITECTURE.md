@@ -183,7 +183,7 @@ The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with k
 
 ## User-preference loading
 
-The local settings JSON is read through a read-only stream and is limited to 1 MiB with a maximum JSON depth of 16. Missing, oversized, malformed or inaccessible settings fall back to safe defaults without preventing the WPF application from starting.
+The local settings JSON is read through a read-only stream into a buffer capped at 1 MiB; the stream length is rechecked before JSON parsing, which is limited to a maximum depth of 16. Missing, oversized, malformed or inaccessible settings fall back to safe defaults without preventing the WPF application from starting.
 
 ## Source-code heuristic review
 

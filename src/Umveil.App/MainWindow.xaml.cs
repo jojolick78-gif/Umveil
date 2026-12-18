@@ -249,11 +249,17 @@ public partial class MainWindow : Window
 
             using var settingsStream = new FileStream(
                 SettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (settingsStream.Length == 0 || settingsStream.Length > MaximumSettingsFileBytes)
+            long settingsLength = settingsStream.Length;
+            if (settingsLength == 0 || settingsLength > MaximumSettingsFileBytes)
+                return new UserPreferences();
+
+            byte[] settingsBytes = GC.AllocateUninitializedArray<byte>((int)settingsLength);
+            settingsStream.ReadExactly(settingsBytes);
+            if (settingsStream.Length != settingsLength)
                 return new UserPreferences();
 
             using JsonDocument document = JsonDocument.Parse(
-                settingsStream, new JsonDocumentOptions { MaxDepth = 16 });
+                settingsBytes, new JsonDocumentOptions { MaxDepth = 16 });
             JsonElement root = document.RootElement;
 
             string ReadString(string name, string fallback)
