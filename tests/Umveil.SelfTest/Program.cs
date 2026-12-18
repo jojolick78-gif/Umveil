@@ -98,7 +98,24 @@ internal static class Program
             }
             Require(rejectedMismatchedSnapshot,
                 "The .NET decompiler passed a snapshot to ILSpy when its SHA-256 differed from the initial analysis.");
-            Console.WriteLine("PASS: Managed .NET decompilation verifies the bounded snapshot against the analyzed SHA-256.");
+
+            bool cancelledDecompilation = false;
+            using (var cancelledDecompilationSource = new CancellationTokenSource())
+            {
+                cancelledDecompilationSource.Cancel();
+                try
+                {
+                    _ = await new DotNetDecompiler().DecompileAsync(
+                        selfTestAssemblyPath, selfTestAssemblySha256, cancelledDecompilationSource.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelledDecompilation = true;
+                }
+            }
+            Require(cancelledDecompilation,
+                "The .NET decompiler ignored cancellation requested before starting.");
+            Console.WriteLine("PASS: Managed .NET decompilation verifies the bounded snapshot hash and honors cancellation.");
             string oversizedAssemblyPath = Path.Combine(tempDirectory, "oversized-managed-assembly.dll");
             await using (var oversizedAssemblyStream = new FileStream(
                 oversizedAssemblyPath, FileMode.Create, FileAccess.Write, FileShare.None))

@@ -32,6 +32,9 @@ public partial class MainWindow : Window
     private bool _isInitializing = true;
     private int _fileSelectionVersion;
     private CancellationTokenSource? _analysisCancellation;
+    private CancellationTokenSource? _decompilationCancellation;
+    private CancellationTokenSource? _nativeDisassemblyCancellation;
+    private bool _isClosing;
     private string _themeCode = "aero";
     private string _accentCode = "blue";
     private double _uiScale = 1.0;
@@ -127,7 +130,13 @@ public partial class MainWindow : Window
         UpdateNavigationState(0);
         AppendTerminal(T("TerminalWelcome"));
         SetStatus("StatusReady");
-        Closed += (_, _) => _analysisCancellation?.Cancel();
+        Closed += (_, _) =>
+        {
+            _isClosing = true;
+            _analysisCancellation?.Cancel();
+            _decompilationCancellation?.Cancel();
+            _nativeDisassemblyCancellation?.Cancel();
+        };
     }
 
     private string T(string key) =>
@@ -567,6 +576,8 @@ public partial class MainWindow : Window
     private async Task AnalyzeFileAsync(string path)
     {
         int selectionVersion = ++_fileSelectionVersion;
+        _decompilationCancellation?.Cancel();
+        _nativeDisassemblyCancellation?.Cancel();
         var analysisCancellation = new CancellationTokenSource();
         _analysisCancellation?.Cancel();
         _analysisCancellation = analysisCancellation;
@@ -861,6 +872,9 @@ public partial class MainWindow : Window
         int selectionVersion = _fileSelectionVersion;
         string targetPath = _currentFilePath;
         string sourceSha256 = _currentSha256;
+        _decompilationCancellation?.Cancel();
+        var operationCancellation = new CancellationTokenSource();
+        _decompilationCancellation = operationCancellation;
 
         // A decompilation result belongs to one immutable file-selection snapshot.
         _decompiledArtifact = null;
@@ -875,12 +889,12 @@ public partial class MainWindow : Window
 
         try
         {
-            string source = await _dotNetDecompiler.DecompileAsync(targetPath, sourceSha256);
+            string source = await _dotNetDecompiler.DecompileAsync(targetPath, sourceSha256, operationCancellation.Token);
             if (!IsCurrentFileSelection(selectionVersion, targetPath, sourceSha256))
                 return;
 
             // The input may have been replaced on disk while the decompiler was running.
-            string verifiedSha256 = await ComputeFileSha256Async(targetPath);
+            string verifiedSha256 = await ComputeFileSha256Async(targetPath, operationCancellation.Token);
             if (!IsCurrentFileSelection(selectionVersion, targetPath, sourceSha256))
                 return;
 
@@ -900,6 +914,15 @@ public partial class MainWindow : Window
             SetStatus("StatusDecompileComplete");
             AppendTerminal($"[{DateTime.Now:HH:mm:ss}] C# output generated for {artifact.SourcePath} ({source.Length:N0} characters).");
         }
+        catch (OperationCanceledException) when (operationCancellation.IsCancellationRequested)
+        {
+            if (!_isClosing && IsCurrentFileSelection(selectionVersion, targetPath, sourceSha256))
+            {
+                DecompileStatusText.Text = T("DecompileReady");
+                SetStatus("StatusAnalysisCancelled");
+                AppendTerminal($"[{DateTime.Now:HH:mm:ss}] .NET decompilation cancelled.");
+            }
+        }
         catch (Exception exception)
         {
             if (!IsCurrentFileSelection(selectionVersion, targetPath, sourceSha256))
@@ -917,11 +940,17 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (selectionVersion == _fileSelectionVersion)
+            bool ownsOperation = ReferenceEquals(_decompilationCancellation, operationCancellation);
+            if (ownsOperation)
+                _decompilationCancellation = null;
+
+            if (ownsOperation && !_isClosing && selectionVersion == _fileSelectionVersion)
             {
                 DecompileButton.IsEnabled = _currentFileIsManaged;
                 SetBusy(false);
             }
+
+            operationCancellation.Dispose();
         }
     }
 
@@ -934,14 +963,15 @@ public partial class MainWindow : Window
         ReferenceEquals(_decompiledArtifact, artifact) &&
         IsCurrentFileSelection(artifact.SelectionVersion, artifact.SourcePath, artifact.SourceSha256);
 
-    private static async Task<string> ComputeFileSha256Async(string path)
+    private static async Task<string> ComputeFileSha256Async(
+        string path, CancellationToken cancellationToken = default)
     {
         await using var stream = new FileStream(
             path, FileMode.Open, FileAccess.Read, FileShare.Read,
             bufferSize: 128 * 1024,
             options: FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-        byte[] hash = await SHA256.HashDataAsync(stream);
+        byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken);
         return Convert.ToHexString(hash);
     }
 
@@ -1027,6 +1057,9 @@ public partial class MainWindow : Window
         int selectionVersion = _fileSelectionVersion;
         string targetPath = _currentFilePath;
         AnalysisResult analysis = _currentAnalysisResult;
+        _nativeDisassemblyCancellation?.Cancel();
+        var operationCancellation = new CancellationTokenSource();
+        _nativeDisassemblyCancellation = operationCancellation;
 
         SetBusy(true);
         NativeDisassembleButton.IsEnabled = false;
@@ -1039,8 +1072,8 @@ public partial class MainWindow : Window
         try
         {
             string listing = analysis.DetectedFormat == "Windows Portable Executable (PE)"
-                ? await _nativeDisassembler.DisassembleAsync(targetPath, analysis)
-                : await _portableNativeDisassembler.DisassembleAsync(targetPath, analysis);
+                ? await _nativeDisassembler.DisassembleAsync(targetPath, analysis, operationCancellation.Token)
+                : await _portableNativeDisassembler.DisassembleAsync(targetPath, analysis, operationCancellation.Token);
             if (selectionVersion != _fileSelectionVersion ||
                 !string.Equals(_currentFilePath, targetPath, StringComparison.OrdinalIgnoreCase))
             {
@@ -1053,6 +1086,15 @@ public partial class MainWindow : Window
             NativeDisassemblyStatusText.Text = $"{T("StatusDisassemblyComplete")} · {listing.Length:N0} characters";
             SetStatus("StatusDisassemblyComplete");
             AppendTerminal($"[{DateTime.Now:HH:mm:ss}] ASM listing generated ({listing.Length:N0} characters).");
+        }
+        catch (OperationCanceledException) when (operationCancellation.IsCancellationRequested)
+        {
+            if (!_isClosing && selectionVersion == _fileSelectionVersion)
+            {
+                NativeDisassemblyStatusText.Text = T("NativeReady");
+                SetStatus("StatusAnalysisCancelled");
+                AppendTerminal($"[{DateTime.Now:HH:mm:ss}] Native disassembly cancelled.");
+            }
         }
         catch (Exception exception)
         {
@@ -1070,11 +1112,17 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (selectionVersion == _fileSelectionVersion)
+            bool ownsOperation = ReferenceEquals(_nativeDisassemblyCancellation, operationCancellation);
+            if (ownsOperation)
+                _nativeDisassemblyCancellation = null;
+
+            if (ownsOperation && !_isClosing && selectionVersion == _fileSelectionVersion)
             {
                 NativeDisassembleButton.IsEnabled = _currentFileIsNativeDisassemblable;
                 SetBusy(false);
             }
+
+            operationCancellation.Dispose();
         }
     }
 
