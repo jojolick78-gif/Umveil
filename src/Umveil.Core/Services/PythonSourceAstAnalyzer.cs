@@ -1588,7 +1588,7 @@ internal static class PythonSourceAstAnalyzer
             if (_findings.Count >= MaximumFindings || !_findingKeys.Add((ruleId, call.Line)))
                 return;
             string description =
-                $"Python AST data-flow: {taint.Path} -> {target}(...) at line {call.Line}. " +
+                $"Python AST data-flow: {taint.Path} -> {TrimEvidence(call.Text)} (resolved as {target}) at line {call.Line}. " +
                 $"Tracked source: {taint.Origin} at line {taint.SourceLine}.";
             _findings.Add(new SourceFinding(ruleId, "High", title, call.Line,
                 TrimEvidence(call.Text), description, recommendation, "Medium"));

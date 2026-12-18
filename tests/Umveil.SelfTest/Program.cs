@@ -1857,6 +1857,77 @@ internal static class Program
                 "A tainted named fileName argument was not bound to the Process.Start sink.");
             Console.WriteLine("PASS: C# Process.Start analysis recognizes a named fileName argument.");
 
+            string processStartInfoFlowPath = Path.Combine(tempDirectory, "process-start-info-file-name-flow.cs");
+            await File.WriteAllTextAsync(processStartInfoFlowPath, """
+                public sealed class ProcessStartInfoFlowHandler
+                {
+                    public void TaintedFileName()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        var startInfo = new System.Diagnostics.ProcessStartInfo();
+                        startInfo.FileName = command;
+                        System.Diagnostics.Process.Start(startInfo);
+                    }
+
+                    public void SafeConstantFileName()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        var startInfo = new System.Diagnostics.ProcessStartInfo();
+                        startInfo.FileName = command;
+                        startInfo.FileName = "trusted-tool.exe";
+                        System.Diagnostics.Process.Start(startInfo);
+                    }
+
+                    public void DifferentInstancesDoNotShareState()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        var untrustedInfo = new System.Diagnostics.ProcessStartInfo();
+                        untrustedInfo.FileName = command;
+                        var trustedInfo = new System.Diagnostics.ProcessStartInfo();
+                        trustedInfo.FileName = "trusted-tool.exe";
+                        System.Diagnostics.Process.Start(trustedInfo);
+                    }
+
+                    public void ArgumentsAreNotTheExecutablePath()
+                    {
+                        string arguments = HttpContext.Request.Query["args"];
+                        var startInfo = new System.Diagnostics.ProcessStartInfo();
+                        startInfo.FileName = "trusted-tool.exe";
+                        startInfo.Arguments = arguments;
+                        System.Diagnostics.Process.Start(startInfo);
+                    }
+
+                    public void ReassignedInstanceDropsOldState()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        var startInfo = new System.Diagnostics.ProcessStartInfo();
+                        startInfo.FileName = command;
+                        startInfo = new System.Diagnostics.ProcessStartInfo();
+                        System.Diagnostics.Process.Start(startInfo);
+                    }
+
+                    public void UnknownMutationInvalidatesState()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        var startInfo = new System.Diagnostics.ProcessStartInfo();
+                        startInfo.FileName = command;
+                        Mutate(startInfo);
+                        System.Diagnostics.Process.Start(startInfo);
+                    }
+
+                    private static void Mutate(System.Diagnostics.ProcessStartInfo value) { }
+                }
+                """);
+            var processStartInfoFlowResult = new SourceCodeAnalyzer().Analyze(processStartInfoFlowPath);
+            SourceFinding[] processStartInfoFindings = processStartInfoFlowResult.Findings
+                .Where(finding => finding.RuleId == "UMV-SRC-009")
+                .ToArray();
+            Require(processStartInfoFindings.Length == 1 &&
+                    processStartInfoFindings[0].Description.Contains("startInfo.FileName", StringComparison.Ordinal) &&
+                    processStartInfoFindings[0].Description.Contains("ProcessStartInfo overload", StringComparison.Ordinal),
+                "C# ProcessStartInfo.FileName flow was not detected or a safe overwrite, unrelated instance, arguments-only taint, reassignment, or unknown mutation produced a false positive.");
+            Console.WriteLine("PASS: C# ProcessStartInfo.FileName flow detects a direct local and rejects safe/unrelated/reassigned/unknown-mutated state.");
+
 
             var csharpAnalysisResult = await analyzer.AnalyzeAsync(taintedCSharpPath);
             Require(csharpAnalysisResult.CSharpControlFlowGraphs is { Count: > 0 } &&
