@@ -224,7 +224,7 @@ public sealed class SourceCodeAnalyzer
         bool isCSharp = extension.Equals(".cs", StringComparison.OrdinalIgnoreCase);
         if (isCSharp)
         {
-            note += " C# CFG output is bounded to 512 method/accessor bodies and 8,192 blocks per file. Interprocedural flow follows only unique name/arity matches for unqualified or explicit this.Method(...) calls in the same containing type when no explicit base-class/interface list is declared. Arbitrary receivers, inherited dispatch, ambiguous overloads, named arguments, and calls shadowed by parameters or preceding local values are skipped. Console.ReadLine and Environment.GetCommandLineArgs are input sources only when those identifiers are not shadowed by a parameter, local, member or using alias. Cross-file resolution, semantic binding, dynamic dispatch and general sanitizers are not modeled.";
+            note += " C# CFG output is bounded to 512 method/accessor bodies and 8,192 blocks per file. Interprocedural flow uses Roslyn semantic binding to resolve calls to uniquely declared methods in the analyzed source file, including overload selection, named arguments, typed receivers and using-static imports. Calls with ambiguous/unresolved symbols, dynamic binding, virtual/abstract/override dispatch, extension-method reduction or ref/out/in arguments are skipped. Only methods declared in this source file are followed; project-wide cross-file resolution, general sanitizer modeling and complete runtime dispatch are not implemented. Console.ReadLine and Environment.GetCommandLineArgs are input sources only when those identifiers are not shadowed by a parameter, local, member or using alias.";
         }
 
         IReadOnlyList<CSharpControlFlowGraphInfo> controlFlowGraphs =

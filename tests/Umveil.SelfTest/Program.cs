@@ -1732,7 +1732,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Launch(command);
                     }
 
@@ -1748,8 +1748,10 @@ internal static class Program
                 }
                 """);
             var ambiguousOverloadResult = new SourceCodeAnalyzer().Analyze(ambiguousOverloadPath);
-            Require(!ambiguousOverloadResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
-                "C# interprocedural flow guessed between ambiguous same-name/same-arity overloads.");
+            Require(ambiguousOverloadResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("Launch(argument)", StringComparison.Ordinal)),
+                "Roslyn semantic binding did not select the string overload for a tainted string argument.");
 
             string namedArgumentFlowPath = Path.Combine(tempDirectory, "named-argument-flow.cs");
             await File.WriteAllTextAsync(namedArgumentFlowPath, """
@@ -1757,7 +1759,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Execute(suppliedCommand: command);
                     }
 
@@ -1768,8 +1770,10 @@ internal static class Program
                 }
                 """);
             var namedArgumentFlowResult = new SourceCodeAnalyzer().Analyze(namedArgumentFlowPath);
-            Require(!namedArgumentFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
-                "C# interprocedural flow treated an unsupported named argument as a positional argument.");
+            Require(namedArgumentFlowResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("Execute(suppliedCommand)", StringComparison.Ordinal)),
+                "Roslyn semantic binding did not propagate taint through a named argument.");
 
             string unrelatedReceiverFlowPath = Path.Combine(tempDirectory, "unrelated-receiver-flow.cs");
             await File.WriteAllTextAsync(unrelatedReceiverFlowPath, """
@@ -1802,7 +1806,7 @@ internal static class Program
                 {
                     public void Handle()
                     {
-                        var command = HttpContext.Request.Query["cmd"];
+                        string command = HttpContext.Request.Query["cmd"];
                         Execute(command);
                     }
                 }
@@ -1816,8 +1820,60 @@ internal static class Program
                 }
                 """);
             var staticImportFlowResult = new SourceCodeAnalyzer().Analyze(staticImportFlowPath);
-            Require(!staticImportFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
-                "An unqualified using-static call was incorrectly linked to a same-name method in another containing type.");
+            Require(staticImportFlowResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("Execute(supplied)", StringComparison.Ordinal)),
+                "Roslyn semantic binding did not resolve a using-static call to its declared helper.");
+
+            string typedReceiverFlowPath = Path.Combine(tempDirectory, "typed-receiver-cross-type-flow.cs");
+            await File.WriteAllTextAsync(typedReceiverFlowPath, """
+                public sealed class TypedReceiverFlowHandler
+                {
+                    public void Handle()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        var executor = new LocalCommandExecutor();
+                        executor.Execute(command);
+                    }
+                }
+
+                public sealed class LocalCommandExecutor
+                {
+                    public void Execute(string supplied)
+                    {
+                        Process.Start(supplied);
+                    }
+                }
+                """);
+            var typedReceiverFlowResult = new SourceCodeAnalyzer().Analyze(typedReceiverFlowPath);
+            Require(typedReceiverFlowResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("executor.Execute(supplied)", StringComparison.Ordinal)),
+                "Roslyn semantic binding did not follow a typed receiver into another class in the same source file.");
+
+            string virtualDispatchFlowPath = Path.Combine(tempDirectory, "virtual-dispatch-flow.cs");
+            await File.WriteAllTextAsync(virtualDispatchFlowPath, """
+                public class VirtualCommandExecutor
+                {
+                    public virtual void Execute(string supplied)
+                    {
+                        Process.Start(supplied);
+                    }
+                }
+
+                public sealed class VirtualDispatchHandler
+                {
+                    public void Handle(VirtualCommandExecutor executor)
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        executor.Execute(command);
+                    }
+                }
+                """);
+            var virtualDispatchFlowResult = new SourceCodeAnalyzer().Analyze(virtualDispatchFlowPath);
+            Require(!virtualDispatchFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "Semantic source flow assumed a concrete target for a virtual call.");
+            Console.WriteLine("PASS: Semantic C# flow follows typed cross-type receivers and conservatively skips virtual dispatch.");
 
             string explicitThisFlowPath = Path.Combine(tempDirectory, "explicit-this-command-flow.cs");
             await File.WriteAllTextAsync(explicitThisFlowPath, """
