@@ -1762,6 +1762,24 @@ internal static class Program
                 "ZIP64 entry-count preflight did not stop an over-limit nested archive before opening its central directory.");
 
             var reportExporter = new ReportExporter();
+            var hostileReportResult = result with
+            {
+                FileName = "<script>alert('xss')</script>.exe",
+                Notes = ["<img src=x onerror=alert(1)>"],
+                BinaryStrings = new BinaryStringScanInfo(
+                    "C# managed fallback", 32, false,
+                    [new BinaryStringInfo(0, "ASCII", "<svg/onload=alert(1)>")])
+            };
+            string hostileHtmlReport = reportExporter.CreateHtml(hostileReportResult);
+            Require(!hostileHtmlReport.Contains("<script>", StringComparison.OrdinalIgnoreCase) &&
+                    !hostileHtmlReport.Contains("<img src=x", StringComparison.OrdinalIgnoreCase) &&
+                    !hostileHtmlReport.Contains("<svg/onload", StringComparison.OrdinalIgnoreCase) &&
+                    hostileHtmlReport.Contains("&lt;script&gt;", StringComparison.Ordinal) &&
+                    hostileHtmlReport.Contains("&lt;img", StringComparison.Ordinal) &&
+                    hostileHtmlReport.Contains("&lt;svg", StringComparison.Ordinal),
+                "Untrusted file names, notes or embedded strings were not safely HTML-encoded in the report.");
+            Console.WriteLine("PASS: Untrusted report metadata, notes and embedded strings are HTML-encoded.");
+
             byte[] nestedJarBytes;
             byte[] archivedClassBytes = BuildJavaClassSample();
             byte[] crossClassCallerBytes = BuildJavaCrossClassCallerSample();
