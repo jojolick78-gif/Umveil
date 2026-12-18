@@ -47,9 +47,17 @@ internal static class Program
             Require(utf16Result.BinaryStrings?.Strings.Any(item =>
                     item.Value == "UMVEIL_UTF16LE_STRING_MARKER" && item.Encoding == "UTF-16LE") == true,
                 "UTF-16LE printable strings were not extracted with the correct encoding.");
-            if (File.Exists(Path.Combine(AppContext.BaseDirectory, "umveil_native.dll")))
+            string nativeLibraryPath = Path.Combine(AppContext.BaseDirectory, "umveil_native.dll");
+            if (File.Exists(nativeLibraryPath))
+            {
                 Require(result.BinaryStrings.Engine == "Rust native engine",
                     "The native DLL was deployed but the Rust scanner was not used.");
+            }
+            else
+            {
+                Require(result.BinaryStrings.Engine == "C# managed fallback",
+                    "The Rust DLL is absent but the managed scanner fallback was not used.");
+            }
 
             // Verify that the scanner continues beyond the former 64 MiB ceiling.
             string largePath = Path.Combine(tempDirectory, "large-native-sample.exe");

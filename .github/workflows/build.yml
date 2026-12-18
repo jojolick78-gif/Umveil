@@ -50,5 +50,24 @@ jobs:
             throw "Rust native engine DLL was not copied to the self-test output directory."
           }
 
-      - name: Run parser self-tests
+      - name: Run parser self-tests with Rust native engine
         run: dotnet run --project .\tests\Umveil.SelfTest\Umveil.SelfTest.csproj --configuration Release --no-build
+
+      - name: Run managed-fallback self-tests without native DLL
+        shell: pwsh
+        run: |
+          $source = (Resolve-Path .\tests\Umveil.SelfTest\bin\Release\net10.0).Path
+          $fallback = Join-Path $env:RUNNER_TEMP 'Umveil.SelfTest.ManagedFallback'
+          New-Item -ItemType Directory -Path $fallback -Force | Out-Null
+          Copy-Item -Path (Join-Path $source '*') -Destination $fallback -Recurse -Force
+          $nativeDll = Join-Path $fallback 'umveil_native.dll'
+          if (Test-Path $nativeDll) {
+            Remove-Item -LiteralPath $nativeDll -Force
+          }
+          if (Test-Path $nativeDll) {
+            throw "The fallback test directory still contains umveil_native.dll."
+          }
+          dotnet (Join-Path $fallback 'Umveil.SelfTest.dll')
+          if ($LASTEXITCODE -ne 0) {
+            throw "Managed-fallback self-tests failed with exit code $LASTEXITCODE."
+          }
