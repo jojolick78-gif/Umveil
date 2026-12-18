@@ -297,7 +297,8 @@ public sealed class FileAnalyzer
             pythonBytecode,
             pythonCode,
             archiveClasses,
-            archiveJavaCallGraph);
+            archiveJavaCallGraph,
+            sourceScan.ControlFlowGraphs);
     }
 
     private static async Task<string> ComputeSha256WithProgressAsync(

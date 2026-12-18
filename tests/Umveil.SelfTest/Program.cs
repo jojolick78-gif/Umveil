@@ -1302,11 +1302,22 @@ internal static class Program
                 }
                 """);
             var taintedCSharpResult = new SourceCodeAnalyzer().Analyze(taintedCSharpPath);
+            Require(taintedCSharpResult.ControlFlowGraphs is { Count: > 0 } &&
+                    taintedCSharpResult.ControlFlowGraphs.Any(graph =>
+                        graph.BlockCount >= 3 &&
+                        graph.Blocks.Any(block => block.ConditionalSuccessor is not null)),
+                "C# syntax analysis did not produce a Roslyn control-flow graph with conditional edges.");
             Require(taintedCSharpResult.Findings.Any(finding =>
                     finding.RuleId == "UMV-SRC-009" &&
                     finding.LineNumber == 6 &&
                     finding.Description.Contains("Request.Query", StringComparison.OrdinalIgnoreCase)),
                 "C# request-to-Process.Start data-flow was not detected.");
+
+            var csharpAnalysisResult = await analyzer.AnalyzeAsync(taintedCSharpPath);
+            Require(csharpAnalysisResult.CSharpControlFlowGraphs is { Count: > 0 } &&
+                    new ReportExporter().CreateHtml(csharpAnalysisResult)
+                        .Contains("C# control-flow graphs (Roslyn)", StringComparison.Ordinal),
+                "C# CFG evidence was not retained in the analysis result and HTML report.");
 
             string interproceduralCSharpPath = Path.Combine(tempDirectory, "interprocedural-command-flow.cs");
             await File.WriteAllTextAsync(interproceduralCSharpPath, """

@@ -221,7 +221,12 @@ public sealed class SourceCodeAnalyzer
                 ? $"Finding limit reached ({MaximumFindings}); additional matches were omitted."
                 : "Heuristic and bounded local data-flow scan completed. Findings require manual review and are not confirmed vulnerabilities.";
 
-        return new SourceScanResult(DescribeLanguage(extension), findings, note);
+        IReadOnlyList<CSharpControlFlowGraphInfo> controlFlowGraphs =
+            extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                ? CSharpControlFlowGraphInspector.Inspect(source, cancellationToken)
+                : Array.Empty<CSharpControlFlowGraphInfo>();
+
+        return new SourceScanResult(DescribeLanguage(extension), findings, note, controlFlowGraphs);
     }
 
     private static bool IsSecretPlaceholder(string line)
@@ -294,4 +299,5 @@ public sealed class SourceCodeAnalyzer
 public sealed record SourceScanResult(
     string? Language,
     IReadOnlyList<SourceFinding> Findings,
-    string? Note);
+    string? Note,
+    IReadOnlyList<CSharpControlFlowGraphInfo>? ControlFlowGraphs = null);

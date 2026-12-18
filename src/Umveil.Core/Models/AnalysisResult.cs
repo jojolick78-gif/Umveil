@@ -29,7 +29,8 @@ public sealed record AnalysisResult(
     PythonBytecodeMetadata? PythonBytecode = null,
     PythonCodeInspection? PythonCode = null,
     IReadOnlyList<ArchiveClassInfo>? ArchiveClasses = null,
-    IReadOnlyList<ArchiveJavaCallEdge>? ArchiveJavaCallGraph = null);
+    IReadOnlyList<ArchiveJavaCallEdge>? ArchiveJavaCallGraph = null,
+    IReadOnlyList<CSharpControlFlowGraphInfo>? CSharpControlFlowGraphs = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -53,6 +54,20 @@ public sealed record PeSecurityFinding(
     string RuleId, string Severity, string Title, string Evidence,
     string Description, string Recommendation, string Confidence);
 
+
+public sealed record CSharpControlFlowGraphInfo(
+    string MemberName,
+    int BlockCount,
+    IReadOnlyList<CSharpControlFlowBlockInfo> Blocks);
+
+public sealed record CSharpControlFlowBlockInfo(
+    int Ordinal,
+    string Kind,
+    int StartLine,
+    int EndLine,
+    string? FallThroughSuccessor,
+    string? ConditionalSuccessor,
+    string? BranchValue);
 
 public sealed record SourceFinding(
     string RuleId,
