@@ -194,23 +194,43 @@ public sealed class SourceCodeAnalyzer
             }
         }
 
+        PythonSourceAnalysisResult? pythonSourceAnalysis = null;
         if (findings.Count < MaximumFindings)
         {
-            IReadOnlyList<SourceFinding> flowFindings =
-                extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
-                    ? CSharpAstFlowAnalyzer.Analyze(source, cancellationToken)
-                        .Concat(CSharpInterproceduralFlowAnalyzer.Analyze(source, cancellationToken))
-                        .GroupBy(finding => (finding.RuleId, finding.LineNumber))
-                        .Select(group => group
-                            .OrderByDescending(finding => finding.Description.Contains(
-                                "interprocedural AST flow trace", StringComparison.Ordinal))
-                            .First())
-                        .ToArray()
-                    : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
+            IReadOnlyList<SourceFinding> flowFindings;
+            if (extension.Equals(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                flowFindings = CSharpAstFlowAnalyzer.Analyze(source, cancellationToken)
+                    .Concat(CSharpInterproceduralFlowAnalyzer.Analyze(source, cancellationToken))
+                    .GroupBy(finding => (finding.RuleId, finding.LineNumber))
+                    .Select(group => group
+                        .OrderByDescending(finding => finding.Description.Contains(
+                            "interprocedural AST flow trace", StringComparison.Ordinal))
+                        .First())
+                    .ToArray();
+            }
+            else if (extension.Equals(".py", StringComparison.OrdinalIgnoreCase))
+            {
+                pythonSourceAnalysis = PythonSourceAstAnalyzer.Analyze(source, cancellationToken);
+                flowFindings = pythonSourceAnalysis.Findings;
+            }
+            else
+            {
+                flowFindings = SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
+            }
+
             foreach (SourceFinding finding in flowFindings)
             {
                 if (findings.Count >= MaximumFindings)
                     break;
+
+                if (pythonSourceAnalysis is not null &&
+                    findings.Any(existing =>
+                        existing.RuleId == finding.RuleId &&
+                        existing.LineNumber == finding.LineNumber))
+                {
+                    continue;
+                }
                 findings.Add(finding);
             }
         }
@@ -220,6 +240,9 @@ public sealed class SourceCodeAnalyzer
             : findings.Count == MaximumFindings
                 ? $"Finding limit reached ({MaximumFindings}); additional matches were omitted."
                 : "Heuristic and bounded local data-flow scan completed. Findings require manual review and are not confirmed vulnerabilities.";
+
+        if (pythonSourceAnalysis is not null)
+            note += $" {pythonSourceAnalysis.Note}";
 
         bool isCSharp = extension.Equals(".cs", StringComparison.OrdinalIgnoreCase);
         if (isCSharp)

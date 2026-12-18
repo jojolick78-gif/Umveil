@@ -1514,12 +1514,14 @@ internal static class Program
                 finding => finding.RuleId == "UMV-SRC-009") ??
                 throw new InvalidOperationException("Request-controlled data flowing through Python aliases into subprocess.run was not detected.");
             Require(commandFlowFinding.LineNumber == 5 &&
+                    commandFlowFinding.Description.Contains("Python AST data-flow", StringComparison.Ordinal) &&
                     commandFlowFinding.Description.Contains("request.args", StringComparison.OrdinalIgnoreCase) &&
                     commandFlowFinding.Description.Contains("raw", StringComparison.Ordinal) &&
                     commandFlowFinding.Description.Contains("alias", StringComparison.Ordinal) &&
                     commandFlowFinding.Description.Contains("command", StringComparison.Ordinal) &&
-                    commandFlowFinding.Confidence == "Medium",
-                "Python command-injection flow evidence did not preserve the source-to-sink assignment path.");
+                    commandFlowFinding.Confidence == "Medium" &&
+                    taintedCommandResult.Note?.Contains("Python AST subset analysis completed", StringComparison.Ordinal) == true,
+                "Python AST command-injection flow evidence or frontend status was not returned by the normal .py scan path.");
 
             string taintedSqlPath = Path.Combine(tempDirectory, "tainted-sql-flow.py");
             await File.WriteAllTextAsync(taintedSqlPath, """
@@ -1616,8 +1618,10 @@ internal static class Program
                     launch(command)
                 """);
             var pythonAstFlowResult = new SourceCodeAnalyzer().Analyze(pythonAstFlowPath);
-            Require(pythonAstFlowResult.Findings.Any(finding =>
+            Require(pythonAstFlowResult.Note?.Contains("Python AST subset analysis completed", StringComparison.Ordinal) == true &&
+                    pythonAstFlowResult.Findings.Any(finding =>
                     finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("Python AST data-flow", StringComparison.Ordinal) &&
                     finding.Description.Contains("request.args.get", StringComparison.Ordinal) &&
                     finding.Description.Contains("launch(command)", StringComparison.Ordinal)),
                 "Python AST data-flow did not propagate request input through a branch, a string transformation and a local function argument.");
@@ -1682,6 +1686,17 @@ internal static class Program
                     finding.RuleId is "UMV-SRC-001" or "UMV-SRC-002" or "UMV-SRC-009"),
                 "Python AST reported command or evaluation findings from comments or string literals.");
             Console.WriteLine("PASS: Python AST ignores command and eval examples inside comments and string literals.");
+
+            string malformedPythonAstPath = Path.Combine(tempDirectory, "malformed-python-ast.py");
+            await File.WriteAllTextAsync(malformedPythonAstPath, """
+                if True:
+                    command = request.args.get("cmd")
+                  subprocess.run(command, shell=True)
+                """);
+            var malformedPythonAstResult = new SourceCodeAnalyzer().Analyze(malformedPythonAstPath);
+            Require(malformedPythonAstResult.Note?.Contains("Python AST analysis is partial", StringComparison.Ordinal) == true,
+                "Python AST syntax diagnostics were not surfaced as partial analysis.");
+            Console.WriteLine("PASS: Python AST syntax diagnostics are surfaced as partial results.");
 
             var taintedCSharpResult = new SourceCodeAnalyzer().Analyze(taintedCSharpPath);
             Require(taintedCSharpResult.ControlFlowGraphs is { Count: > 0 } &&
