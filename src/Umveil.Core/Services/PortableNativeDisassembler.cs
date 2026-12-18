@@ -628,11 +628,8 @@ public sealed class PortableNativeDisassembler
                 continue;
 
             MachOSectionInfo section = machO.Sections[ordinal - 1];
-            bool textSection = section.Name.Equals("__text", StringComparison.Ordinal) &&
-                section.Segment is "__TEXT" or "__TEXT_EXEC";
-            if (!textSection || !TryParseHex(section.Address, out ulong sectionAddress) ||
-                !TryParseHex(section.Size, out ulong sectionSize) ||
-                sectionSize == 0 || sectionSize > ulong.MaxValue - sectionAddress ||
+            if (!TryGetMachOExecutableTextSection(
+                    machO, section, out ulong sectionAddress, out ulong sectionSize, out _) ||
                 address < sectionAddress || address >= sectionAddress + sectionSize)
                 continue;
 
@@ -649,13 +646,12 @@ public sealed class PortableNativeDisassembler
             .OrderBy(group => group.Key))
         {
             MachOSectionInfo section = machO.Sections[sectionGroup.Key - 1];
-            if (!TryParseHex(section.Address, out ulong sectionAddress) ||
-                !TryParseHex(section.Size, out ulong sectionSize) ||
-                !TryParseHex(section.FileOffset, out ulong sectionFileOffset) ||
-                sectionSize == 0 || sectionSize > ulong.MaxValue - sectionAddress)
+            if (!TryGetMachOExecutableTextSection(
+                    machO, section, out ulong sectionAddress, out ulong sectionSize, out ulong sectionFileOffset))
                 continue;
 
             ulong sectionEnd = sectionAddress + sectionSize;
+            ulong sectionFileEnd = sectionFileOffset + sectionSize;
             var ordered = sectionGroup
                 .GroupBy(item => item.Address)
                 .Select(group => group
@@ -690,6 +686,8 @@ public sealed class PortableNativeDisassembler
                 ulong fileOffset = sectionFileOffset + delta;
                 int length = (int)Math.Min(inferredSize, (ulong)MaximumBytes);
                 if (length <= 0 || fileOffset > int.MaxValue ||
+                    fileOffset < sectionFileOffset || fileOffset > sectionFileEnd ||
+                    (ulong)length > sectionFileEnd - fileOffset ||
                     !RangeInside(fileOffset, (ulong)length, (ulong)image.Length))
                     continue;
 
@@ -701,6 +699,47 @@ public sealed class PortableNativeDisassembler
         }
 
         return targets;
+    }
+
+    private static bool TryGetMachOExecutableTextSection(
+        MachOMetadata machO,
+        MachOSectionInfo section,
+        out ulong sectionAddress,
+        out ulong sectionSize,
+        out ulong sectionFileOffset)
+    {
+        sectionAddress = 0;
+        sectionSize = 0;
+        sectionFileOffset = 0;
+
+        if (section.Name != "__text" || section.Segment is not ("__TEXT" or "__TEXT_EXEC") ||
+            (section.Flags & 0xFF) is 0x1 or 0xC or 0x12 || // S_ZEROFILL variants are not file-backed code.
+            !TryParseHex(section.Address, out sectionAddress) ||
+            !TryParseHex(section.Size, out sectionSize) ||
+            !TryParseHex(section.FileOffset, out sectionFileOffset) ||
+            sectionSize == 0 || sectionSize > ulong.MaxValue - sectionAddress ||
+            sectionSize > ulong.MaxValue - sectionFileOffset)
+            return false;
+
+        MachOSegmentInfo? segment = machO.Segments.FirstOrDefault(candidate =>
+            candidate.Name.Equals(section.Segment, StringComparison.Ordinal));
+        if (segment is null || !segment.InitialProtection.Contains('x', StringComparison.OrdinalIgnoreCase) ||
+            !TryParseHex(segment.VirtualAddress, out ulong segmentAddress) ||
+            !TryParseHex(segment.VirtualSize, out ulong segmentVirtualSize) ||
+            !TryParseHex(segment.FileOffset, out ulong segmentFileOffset) ||
+            !TryParseHex(segment.FileSize, out ulong segmentFileSize) ||
+            sectionAddress < segmentAddress || sectionFileOffset < segmentFileOffset)
+            return false;
+
+        ulong virtualDelta = sectionAddress - segmentAddress;
+        ulong fileDelta = sectionFileOffset - segmentFileOffset;
+        if (!RangeInside(virtualDelta, sectionSize, segmentVirtualSize) ||
+            !RangeInside(fileDelta, sectionSize, segmentFileSize) ||
+            segmentFileOffset > ulong.MaxValue - virtualDelta ||
+            segmentFileOffset + virtualDelta != sectionFileOffset)
+            return false;
+
+        return true;
     }
 
     private static bool TryParseHex(string value, out ulong parsed)
