@@ -627,7 +627,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
     private static Taint? PropagateIntoLocalMethod(
         InvocationExpressionSyntax invocation,
-        IReadOnlyDictionary<string, Taint> state,
+        Dictionary<string, Taint> state,
         IReadOnlyDictionary<InvocationKey, BoundCall> resolvedCalls,
         SourceText sourceText,
         List<SourceFinding> findings,
