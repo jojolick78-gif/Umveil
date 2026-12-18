@@ -45,7 +45,7 @@ Implemented capabilities:
 - [ ] Network and system-activity monitoring inside the VM.
 - [x] JSON and standalone HTML report export.
 - [ ] Evidence-grounded AI assistant.
-- [x] ZIP/JAR/APK metadata listing with path-traversal and high-compression warnings. Classic ZIP and ZIP64 entry counts are preflighted before `ZipArchive` materializes the central directory; root and nested containers are subject to the 10,000-entry budget. Nested containers are inspected in bounded memory (depth 2, 32 containers, 4 MiB per nested archive, 32 MiB total), and Java `.class` entries are parsed under 64-class / 4 MiB-per-class / 32 MiB-total limits; no entries are written to disk or executed.
+- [x] ZIP/JAR/APK metadata listing with path-traversal and high-compression warnings. Classic ZIP and ZIP64 entry counts are preflighted before `ZipArchive` materializes the central directory; root and nested containers are subject to the 10,000-entry budget. Nested containers are inspected in bounded memory (depth 2, 32 containers, 4 MiB per nested archive, 32 MiB total), and Java `.class` entries are parsed under 64-class / 4 MiB-per-class / 32 MiB-total limits; no entries are written to disk or executed. JAR/ZIP scans also resolve exact cross-class symbolic calls when the target class and method are unique in the same archive scope (up to 16,384 call sites and 2,048 edges); duplicate names, inheritance and runtime dispatch are not guessed.
 
 ## Supported application languages
 
