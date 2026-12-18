@@ -233,3 +233,10 @@ Rust is an optional build-time dependency for local builds: when Cargo is availa
 ## Explicit C# source-set analysis
 
 `CSharpProjectSourceAnalyzer` is a caller-fed API: it accepts source text keyed by path or reads only an explicit list of selected `.cs` paths through `AnalyzeFilesAsync`, performs bounded Roslyn compilation, returns call-reference edges and propagates taint across direct non-virtual argument/return flows. The WPF Source Review page allows multi-select `.cs` files and displays the sink source path. It does not discover project files, evaluate MSBuild, load arbitrary NuGet references or recursively crawl directories. The regular `SourceCodeAnalyzer.Analyze(path)` scanner remains file-scoped.
+
+
+## Compiler-bound C# process-launch sink
+
+The Roslyn-backed C# taint pass indexes recognized process-launch sink sites by syntax-tree identity and invocation span. Process.Start is classified as System.Diagnostics.Process.Start only when the semantic symbol is static, its containing type is global::System.Diagnostics.Process, its containing assembly is System.Diagnostics.Process, and the first parameter is a string. The semantic invocation operation must then bind an actual argument to parameter ordinal 0; taint is checked only in that fileName argument. This avoids treating a user-defined Process class or unrelated Start method as the .NET process API.
+
+The syntax-only C# flow pass no longer infers Process.Start from receiver text, and the generic command-execution regex rule is excluded from .cs files so it cannot bypass semantic binding. This slice does not model ProcessStartInfo object/property/field flows or taint limited to the separate arguments parameter; it also does not claim coverage of every process-launch API. Those cases remain explicit Phase 4 work.
