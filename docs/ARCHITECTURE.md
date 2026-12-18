@@ -244,7 +244,7 @@ The Roslyn-backed C# taint pass indexes recognized process-launch sink sites by 
 The syntax-only C# flow pass no longer infers Process.Start from receiver text, and the generic command-execution regex rule is excluded from .cs files so it cannot bypass semantic binding. This slice does not model ProcessStartInfo object/property/field flows or taint limited to the separate arguments parameter; it also does not claim coverage of every process-launch API. Those cases remain explicit Phase 4 work.
 
 
-The Process.Start sink also compares the Roslyn symbol's containing assembly identity against typeof(System.Diagnostics.Process).Assembly. A same-named source type in the analyzed compilation therefore cannot impersonate the runtime framework type. `IInvocationOperation` parameter binding is used to inspect only the argument mapped to ordinal 0 (fileName), including named arguments; a tainted value only in the separate arguments parameter does not produce this fileName sink finding. ProcessStartInfo property/field state is outside this slice.
+The Process.Start sink also compares the Roslyn symbol's containing assembly identity against typeof(System.Diagnostics.Process).Assembly. A same-named source type in the analyzed compilation therefore cannot impersonate the runtime framework type. IInvocationOperation parameter binding is used to inspect the argument mapped to ordinal 0. For the string overload, this is the fileName value, including named arguments; taint confined to the separate arguments parameter does not produce a fileName finding. For the ProcessStartInfo overload, the analyzer requires a direct local of the exact runtime type and reads only tracked FileName state written in the same callable.
 
 
 ## Bounded local aliases for C# instance-member state
@@ -267,3 +267,10 @@ The `.py` path is routed to `PythonSourceAstAnalyzer` before the generic source-
 Call names are matched against bounded source/sink registries. A tainted call argument may reach process-launch, dynamic-evaluation or SQL sinks; common string transformations preserve taint from their receiver. F-string interpolation fragments and dictionary value expressions are parsed recursively. A bounded top-level import map canonicalizes selected aliases such as Flask's request object and subprocess callables. This import map does not model local shadowing or full lexical import binding.
 
 The analysis is static and never runs the Python program. Hard bounds protect source size, token count, logical line count, statement count, nesting, operation count, call depth/expansions, findings and evidence length. Parser diagnostics or bound exhaustion are surfaced as partial-analysis notes. The implementation intentionally does not implement full CPython grammar, class/instance dispatch, comprehensions, general heap aliases, dynamic imports, full decorators/async semantics or cross-module call graphs.
+
+
+## Bounded C# ProcessStartInfo.FileName flow
+
+The Roslyn-backed process sink resolver recognizes Process.Start(ProcessStartInfo) only when the static method, fully qualified containing type, runtime assembly identity and exact parameter type all match the .NET framework API. The first argument must be a direct local identifier; casts, aliases, fields and property-held references are not resolved as object identity.
+
+Within the same callable, an assignment to local.FileName stores taint under a local-specific state key, and the sink reads that state only when the same local is passed directly to the resolved overload. A clean overwrite clears the state. Reassignment or redeclaration of the local clears the prior property state. Passing the local directly to another invocation also clears the state because an unknown callee may mutate the object. The supported property is only FileName; taint in Arguments is not currently a separate rule. Object initializers and interprocedural object mutation are outside the model.

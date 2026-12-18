@@ -94,7 +94,7 @@ The bounded C# semantic flow pass recognizes System.Diagnostics.Process.Start on
 
 The sink check additionally compares the resolved symbol's containing assembly identity with the runtime assembly that defines System.Diagnostics.Process. Regression coverage now rejects both a same-simple-name user-defined Process type and a source-defined shadow of the full System.Diagnostics.Process name. It also confirms that taint passed only as the separate arguments parameter is not misreported as taint in fileName, while a named fileName argument is recognized through Roslyn's parameter binding. The runtime assembly guard and the type-shadow, named-fileName and arguments-only regression cases were validated by successful CI runs #492–#494. Both native and managed-fallback legs passed.
 
-The implementation still does not model ProcessStartInfo property/field state, tainted command-line arguments as a separate risk rule, all process-launch APIs, general sanitizer semantics, or project-wide propagation beyond the documented bounded model.
+Slice 4.3.2 adds a bounded ProcessStartInfo property path: the analyzer recognizes the exact runtime Process.Start(ProcessStartInfo) overload and follows a tainted FileName write on a directly named local within the same callable. This does not yet model Arguments as a separate process-argument risk rule, aliases or shared object identity, object initializers, fields/properties holding ProcessStartInfo, mutation across methods, every process-launch API, or general sanitizer semantics.
 
 
 ### Slice 4.2.1 — bounded local aliases of the current C# instance (validated by CI run #503)
@@ -114,3 +114,12 @@ Regression coverage includes a reassigned alias negative case and a project sour
 The bounded Python AST-style parser is wired into the ordinary `.py` Source Review path. Python no longer uses the generic line-oriented source-flow pass: selected input sources are tracked through assignments, selected branch joins and bounded direct local-function argument/return flows into process-launch, dynamic-evaluation and SQL sinks. Static regex indicators remain active where applicable.
 
 The frontend never executes Python. It reports syntax diagnostics and reached parser/analysis budgets as partial results. Regression tests cover request-input flow through aliases, branch joins, local helper calls, f-strings and dictionary values, SQL sinks, and command/eval examples in comments and strings. Additional coverage includes safe string transforms, taint kills and named local-call arguments. This remains a documented grammar subset, not full Python semantics, a complete CFG or a source decompiler.
+
+
+### Slice 4.3.2 — bounded ProcessStartInfo.FileName flow (validated by Windows CI run #50331013349)
+
+The Roslyn semantic sink catalog now recognizes the exact framework Process.Start(ProcessStartInfo) overload in addition to the existing string fileName overload. For the ProcessStartInfo form, the first argument must be a directly named local variable whose compile-time type and containing assembly match the runtime framework type. Within the same callable, tainted assignments to that local's FileName property are tracked to the sink.
+
+The state is cleared by a clean FileName overwrite, local reassignment/declaration and a direct call that receives the mutable object, because that call may change its property. Regression tests cover the positive request-to-FileName flow and negative cases for safe overwrite, different local instances, Arguments-only taint, reassignment and unknown mutation. Windows CI run #50331013349 passed the Release build, native Rust self-tests and managed-fallback self-tests.
+
+This remains a deliberately narrow object-property slice. It does not follow object aliases, object initializers, field/property-held references, mutation across method boundaries or tainted ProcessStartInfo.Arguments; the latter requires its own risk model and tests.
