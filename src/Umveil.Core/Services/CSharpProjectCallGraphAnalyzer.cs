@@ -43,6 +43,7 @@ public static class CSharpProjectCallGraphAnalyzer
 
         var notes = new List<string>();
         var selected = new List<(string Path, SyntaxTree Tree)>();
+        bool inputLimitReached = false;
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long totalBytes = 0;
 
@@ -97,17 +98,15 @@ public static class CSharpProjectCallGraphAnalyzer
             if (sourceBytes > MaximumSourceBytesPerFile)
             {
                 notes.Add($"Source exceeded the {MaximumSourceBytesPerFile / 1024 / 1024} MiB per-file limit and was skipped: {path}");
+                inputLimitReached = true;
                 continue;
             }
 
             if (totalBytes + sourceBytes > MaximumTotalSourceBytes)
             {
-                notes.Add($"The combined source-size limit of {MaximumTotalSourceBytes / 1024 / 1024} MiB was reached; remaining files were not analyzed.");
-                return new CSharpProjectCallGraphResult(
-                    selected.Select(file => file.Path).ToArray(),
-                    Array.Empty<CSharpProjectCallEdge>(),
-                    notes,
-                    true);
+                notes.Add($"The combined source-size limit of {MaximumTotalSourceBytes / 1024 / 1024} MiB was reached; this and remaining files were not analyzed.");
+                inputLimitReached = true;
+                break;
             }
 
             SyntaxTree tree = CSharpSyntaxTree.ParseText(
@@ -126,7 +125,7 @@ public static class CSharpProjectCallGraphAnalyzer
                 Array.Empty<string>(),
                 Array.Empty<CSharpProjectCallEdge>(),
                 notes,
-                false);
+                inputLimitReached);
         }
 
         int methodCount = 0;
@@ -157,7 +156,7 @@ public static class CSharpProjectCallGraphAnalyzer
         var pathByTree = selected.ToDictionary(file => file.Tree, file => file.Path);
         var edges = new List<CSharpProjectCallEdge>();
         int examinedCallSites = 0;
-        bool limitReached = false;
+        bool limitReached = inputLimitReached;
 
         foreach ((string callerPath, SyntaxTree tree) in selected)
         {

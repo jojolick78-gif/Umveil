@@ -1958,6 +1958,30 @@ internal static class Program
                         edge.Call.Contains("ProjectGraphHelper.Run(value: null)", StringComparison.Ordinal)),
                 "The project call graph did not preserve virtual, external and ambiguous call references separately.");
 
+
+            const string allowedProjectSource = """
+                public static class BoundedProjectSample
+                {
+                    public static void Target() { }
+                    public static void Run() { Target(); }
+                }
+                """;
+            string oversizedProjectSource = "// " + new string('x', 8 * 1024 * 1024);
+            var partialProjectGraph = CSharpProjectCallGraphAnalyzer.Analyze(
+                new Dictionary<string, string>
+                {
+                    ["A.cs"] = allowedProjectSource,
+                    ["Z-oversized.cs"] = oversizedProjectSource
+                });
+            Require(partialProjectGraph.LimitReached &&
+                    partialProjectGraph.AnalyzedFiles.SequenceEqual(["A.cs"]) &&
+                    partialProjectGraph.Edges.Any(edge =>
+                        edge.Resolution == CSharpProjectCallResolution.Resolved &&
+                        edge.TargetFile == "A.cs") &&
+                    partialProjectGraph.Notes.Any(note => note.Contains("per-file limit", StringComparison.Ordinal)),
+                "A per-file source limit discarded already accepted files or failed to report a partial result.");
+
+            Console.WriteLine("PASS: The project call graph preserves bounded partial results when an oversized source file is skipped.");
             Console.WriteLine("PASS: Explicit multi-file C# call graph resolves exact cross-file symbols and retains dynamic, virtual, external and ambiguous calls.");
 
             string explicitThisFlowPath = Path.Combine(tempDirectory, "explicit-this-command-flow.cs");
