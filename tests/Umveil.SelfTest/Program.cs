@@ -113,7 +113,42 @@ internal static class Program
                 Require(invalidCliPe is not null && !invalidCliPe.IsManaged,
                     "A CLR header with an invalid metadata-root signature was incorrectly accepted.");
             }
-            Console.WriteLine("PASS: PE managed detection requires a file-backed CLR header and a bounded BSJB metadata root.");
+
+            byte[] emptyMetadataStreams = BuildManagedPeSample();
+            WriteUInt16(emptyMetadataStreams, 0x4C0 + 30, 0);
+            RequireNotManaged(emptyMetadataStreams, "Metadata with no stream headers was accepted.");
+            byte[] missingMetadataTables = BuildManagedPeSample();
+            Array.Clear(missingMetadataTables, 0x4C0 + 40, 4);
+            WriteAscii(missingMetadataTables, 0x4C0 + 40, "#X");
+            RequireNotManaged(missingMetadataTables, "Metadata without #~ or #- tables was accepted.");
+            byte[] duplicateMetadataStream = BuildManagedPeSample();
+            Array.Clear(duplicateMetadataStream, 0x4C0 + 52, 12);
+            WriteAscii(duplicateMetadataStream, 0x4C0 + 52, "#~");
+            RequireNotManaged(duplicateMetadataStream, "Duplicate metadata stream names were accepted.");
+            byte[] outOfRangeMetadataStream = BuildManagedPeSample();
+            WriteUInt32(outOfRangeMetadataStream, 0x4C0 + 32, 0xFFFFFFFC);
+            RequireNotManaged(outOfRangeMetadataStream, "An out-of-range metadata stream was accepted.");
+            byte[] overlappingMetadataStreams = BuildManagedPeSample();
+            WriteUInt32(overlappingMetadataStreams, 0x4C0 + 36, 0x20);
+            RequireNotManaged(overlappingMetadataStreams, "Overlapping metadata stream payloads were accepted.");
+            byte[] truncatedMetadataHeaders = BuildManagedPeSample();
+            WriteUInt16(truncatedMetadataHeaders, 0x4C0 + 30, 3);
+            RequireNotManaged(truncatedMetadataHeaders, "A truncated metadata stream-header list was accepted.");
+            byte[] unterminatedMetadataVersion = BuildManagedPeSample();
+            unterminatedMetadataVersion[0x4C0 + 26] = (byte)'X';
+            RequireNotManaged(unterminatedMetadataVersion, "An unterminated metadata version string was accepted.");
+            byte[] invalidMetadataFlags = BuildManagedPeSample();
+            WriteUInt16(invalidMetadataFlags, 0x4C0 + 28, 1);
+            RequireNotManaged(invalidMetadataFlags, "Non-zero metadata root flags were accepted.");
+
+            static void RequireNotManaged(byte[] image, string message)
+            {
+                using var imageStream = new MemoryStream(image, writable: false);
+                PeInspection? inspection = PeInspector.TryInspect(imageStream);
+                Require(inspection is not null && !inspection.IsManaged, message);
+            }
+
+            Console.WriteLine("PASS: PE managed detection validates the full bounded CLR metadata stream directory.");
 
             string selfTestAssemblySha256;
             await using (var selfTestAssemblyStream = File.OpenRead(selfTestAssemblyPath))
@@ -3080,20 +3115,27 @@ internal static class Program
         WriteUInt16(bytes, cliHeader + 4, 2);
         WriteUInt16(bytes, cliHeader + 6, 5);
         WriteUInt32(bytes, cliHeader + 8, 0x12C0);
-        WriteUInt32(bytes, cliHeader + 12, 0x40);
+        WriteUInt32(bytes, cliHeader + 12, 0x60);
         WriteUInt32(bytes, cliHeader + 16, 1);
 
-        // Minimal bounded metadata-root prefix: BSJB, version string and stream count.
+        // Bounded metadata root with a valid #~ tables stream and #Strings heap.
         const int metadata = 0x4C0;
         WriteUInt32(bytes, metadata, 0x424A5342);
         WriteUInt16(bytes, metadata + 4, 1);
         WriteUInt16(bytes, metadata + 6, 1);
         WriteUInt32(bytes, metadata + 8, 0);
-        WriteUInt32(bytes, metadata + 12, 12);
+        WriteUInt32(bytes, metadata + 12, 11);
         WriteAscii(bytes, metadata + 16, "v4.0.30319");
         bytes[metadata + 26] = 0;
         WriteUInt16(bytes, metadata + 28, 0);
-        WriteUInt16(bytes, metadata + 30, 5);
+        WriteUInt16(bytes, metadata + 30, 2);
+        WriteUInt32(bytes, metadata + 32, 0x40);
+        WriteUInt32(bytes, metadata + 36, 0x18);
+        WriteAscii(bytes, metadata + 40, "#~");
+        WriteUInt32(bytes, metadata + 44, 0x58);
+        WriteUInt32(bytes, metadata + 48, 0x08);
+        WriteAscii(bytes, metadata + 52, "#Strings");
+        bytes[metadata + 60] = 0;
         return bytes;
     }
 

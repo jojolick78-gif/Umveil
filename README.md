@@ -2,7 +2,7 @@
 
 🌐 **English** · [Русский](README.ru.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md)
 
-[Format and language support matrix](docs/SUPPORT_MATRIX.md)
+[Phase 2 acceptance criteria](docs/PHASE_2.md) · [Format and language support matrix](docs/SUPPORT_MATRIX.md)
 
 **Umveil** is a Windows desktop environment for static software analysis. It structurally inspects PE, ELF, and Mach-O binaries, including thin and fat/universal Mach-O files, and streams printable ASCII strings and ASCII-range text stored as UTF-16LE up to 50 GiB per file, and calculates Shannon entropy and byte distribution. It reports progress, supports cooperative cancellation, and never executes analyzed files.
 

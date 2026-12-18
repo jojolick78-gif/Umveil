@@ -32,6 +32,9 @@ internal static class PeInspector
     private const int MaximumLibraryNameLength = 260;
     private const int CliHeaderMinimumSize = 0x48;
     private const uint CliMetadataRootSignature = 0x424A5342;
+    private const uint MaximumCliMetadataRootBytes = 128 * 1024 * 1024;
+    private const int MaximumMetadataStreams = 32;
+    private const int MaximumMetadataStreamNameBytes = 32;
 
     private sealed record SectionMap(uint VirtualAddress, uint VirtualSize, uint RawSize, uint RawPointer);
     private readonly record struct DataDirectory(uint Rva, uint Size)
@@ -197,44 +200,104 @@ internal static class PeInspector
         stream.Position = headerOffset + 8;
         uint metadataRva = reader.ReadUInt32();
         uint metadataSize = reader.ReadUInt32();
-        if (metadataRva == 0 || metadataSize < 20 ||
-            !TryMapRva(stream, metadataRva, 16,
+        if (metadataRva == 0 || metadataSize < 32 ||
+            metadataSize > MaximumCliMetadataRootBytes ||
+            !TryMapRva(stream, metadataRva, (int)metadataSize,
                 sections, sizeOfHeaders, out long metadataOffset))
         {
             return false;
         }
 
-        stream.Position = metadataOffset;
-        if (reader.ReadUInt32() != CliMetadataRootSignature)
-            return false;
+        return HasValidMetadataRoot(reader, stream, metadataOffset, metadataSize);
+    }
 
-        _ = reader.ReadUInt16();
-        _ = reader.ReadUInt16();
-        uint reserved = reader.ReadUInt32();
-        uint versionLength = reader.ReadUInt32();
-        if (reserved != 0 || versionLength == 0)
-            return false;
+    private static bool HasValidMetadataRoot(
+        BinaryReader reader, Stream stream, long metadataOffset, uint metadataSize)
+    {
+        try
+        {
+            stream.Position = metadataOffset;
+            if (reader.ReadUInt32() != CliMetadataRootSignature) return false;
+            _ = reader.ReadUInt16();
+            _ = reader.ReadUInt16();
+            uint reserved = reader.ReadUInt32();
+            uint versionLength = reader.ReadUInt32();
+            if (reserved != 0 || versionLength is 0 or > 256) return false;
 
-        ulong paddedVersionLength = ((ulong)versionLength + 3) & ~3UL;
-        ulong versionRva64 = (ulong)metadataRva + 16;
-        ulong flagsRva64 = versionRva64 + paddedVersionLength;
-        ulong metadataEndRva64 = flagsRva64 + 4;
-        if (versionRva64 > uint.MaxValue ||
-            flagsRva64 > uint.MaxValue ||
-            paddedVersionLength > int.MaxValue ||
-            metadataEndRva64 - metadataRva > metadataSize ||
-            !TryMapRva(stream, (uint)versionRva64, (int)paddedVersionLength,
-                sections, sizeOfHeaders, out _) ||
-            !TryMapRva(stream, (uint)flagsRva64, 4,
-                sections, sizeOfHeaders, out long metadataFlagsOffset))
+            ulong paddedVersionLength = ((ulong)versionLength + 3) & ~3UL;
+            ulong cursor = 16 + paddedVersionLength;
+            if (cursor + 4 > metadataSize || paddedVersionLength > int.MaxValue) return false;
+            byte[] version = reader.ReadBytes((int)versionLength);
+            if (version.Length != versionLength) return false;
+            int terminatorIndex = Array.IndexOf(version, (byte)0);
+            if (terminatorIndex <= 0) return false;
+            for (int n = 0; n < terminatorIndex; n++)
+                if (version[n] is < 0x20 or > 0x7E) return false;
+            for (int n = terminatorIndex; n < version.Length; n++)
+                if (version[n] != 0) return false;
+
+            int versionPaddingLength = (int)(paddedVersionLength - versionLength);
+            byte[] versionPadding = reader.ReadBytes(versionPaddingLength);
+            if (versionPadding.Length != versionPaddingLength ||
+                versionPadding.Any(value => value != 0)) return false;
+
+            ushort flags = reader.ReadUInt16();
+            ushort streamCount = reader.ReadUInt16();
+            if (flags != 0 || streamCount is 0 or > MaximumMetadataStreams) return false;
+
+            cursor += 4;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var streams = new List<(string Name, uint Offset, uint Size)>(streamCount);
+            for (int index = 0; index < streamCount; index++)
+            {
+                if (cursor + 8 > metadataSize) return false;
+                stream.Position = metadataOffset + (long)cursor;
+                uint offset = reader.ReadUInt32();
+                uint size = reader.ReadUInt32();
+
+                var nameBytes = new List<byte>(MaximumMetadataStreamNameBytes);
+                bool terminated = false;
+                for (int nameIndex = 0; nameIndex < MaximumMetadataStreamNameBytes; nameIndex++)
+                {
+                    if (cursor + 8 + (uint)nameIndex >= metadataSize) return false;
+                    byte value = reader.ReadByte();
+                    if (value == 0) { terminated = true; break; }
+                    if (value is < 0x20 or > 0x7E) return false;
+                    nameBytes.Add(value);
+                }
+                if (!terminated || nameBytes.Count == 0) return false;
+
+                string name = Encoding.ASCII.GetString(nameBytes.ToArray());
+                if (!names.Add(name)) return false;
+                ulong nameStorageLength = (ulong)nameBytes.Count + 1;
+                ulong paddedNameStorageLength = (nameStorageLength + 3) & ~3UL;
+                int paddingLength = checked((int)(paddedNameStorageLength - nameStorageLength));
+                byte[] namePadding = reader.ReadBytes(paddingLength);
+                if (namePadding.Length != paddingLength ||
+                    namePadding.Any(value => value != 0)) return false;
+
+                cursor += 8 + paddedNameStorageLength;
+                if ((offset & 3) != 0 || (ulong)offset > metadataSize ||
+                    (ulong)size > metadataSize - offset) return false;
+                streams.Add((name, offset, size));
+            }
+
+            if (streams.Any(item => item.Offset < cursor)) return false;
+            var ranges = streams.Where(item => item.Size > 0)
+                .OrderBy(item => item.Offset).ToArray();
+            for (int n = 1; n < ranges.Length; n++)
+            {
+                ulong previousEnd = (ulong)ranges[n - 1].Offset + ranges[n - 1].Size;
+                if (previousEnd > ranges[n].Offset) return false;
+            }
+
+            return streams.Any(item => (item.Name is "#~" or "#-") && item.Size >= 24);
+        }
+        catch (Exception exception) when (
+            exception is IOException or ArgumentOutOfRangeException or OverflowException)
         {
             return false;
         }
-
-        stream.Position = metadataFlagsOffset;
-        _ = reader.ReadUInt16();
-        ushort streamCount = reader.ReadUInt16();
-        return streamCount > 0;
     }
 
     private static DataDirectory ReadDirectory(
