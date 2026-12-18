@@ -2606,7 +2606,7 @@ internal static class Program
         }
 
         Span<byte> header = stackalloc byte[16];
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(header[..2], magicNumber);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(header[..2], 3495);
         header[2] = 0x0D; header[3] = 0x0A;
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[4..8], 0);
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[8..12], 1_700_000_000);
@@ -2661,7 +2661,7 @@ internal static class Program
 
         // PEP 552 header: CPython 3.11 magic, timestamp-based cache, timestamp and source size.
         Span<byte> header = stackalloc byte[16];
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(header[..2], 3495);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(header[..2], magicNumber);
         header[2] = 0x0D; header[3] = 0x0A;
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[4..8], 0);
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header[8..12], 1_700_000_000);
