@@ -58,7 +58,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         if (declarations.Count > MaximumMethods)
             declarations = declarations.Take(MaximumMethods).ToList();
 
-        // A simple name+arity lookup is intentionally accepted only when unambiguous.
+        // Resolve only unique name/arity matches inside the same containing type.
         var callables = declarations
             .GroupBy(item => (item.Owner, item.Name, Arity: item.Parameters.Parameters.Count))
             .Where(group => group.Count() == 1)
@@ -456,7 +456,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
             int callLine = LineOf(invocation, sourceText);
             parameterState[parameterName] = taint with
             {
-                Path = AppendPath(taint.Path, $"{name}({parameterName}) at line {callLine}")
+                Path = AppendPath(taint.Path, $"{invocation.Expression}({parameterName}) at line {callLine}")
             };
             hasTaintedArgument = true;
         }
