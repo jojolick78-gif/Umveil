@@ -135,3 +135,10 @@ The C# interprocedural flow pass, used by both single-file analysis and explicit
 
 
 Python source review now uses the bounded AST-style subset frontend for `.py` files. It tracks selected input flows through assignments, branch joins, direct local-function calls/returns, safe string transformations, f-strings and dictionary values into selected process/evaluation/SQL sinks. It never executes Python; the scan note describes parser scope and partial results. This is not a full Python parser, complete CFG or source decompiler.
+
+
+## Python source analysis — bounded AST frontend
+
+Python `.py` files now use a dedicated C#-implemented, non-executing AST-style frontend instead of the previous line-oriented taint-flow pass. The validated baseline tracks request/environment input into subprocess and SQL sinks, joins branch states, follows direct local-function arguments, handles common string transformations, f-string expressions and dictionary values, and ignores command/eval examples inside comments and ordinary strings. Static process and dynamic-evaluation calls are emitted from parsed call expressions. The parser reports partial analysis when it reaches unsupported syntax or a configured resource bound.
+
+The frontend is a deliberately bounded grammar subset, not a full CPython parser. Class-method dispatch, comprehension semantics, general import/scope resolution, arbitrary heap/object aliases, broad decorator semantics and full async semantics are not yet modeled. The additional regression set for eval propagation, reassignment kills, named local-call arguments and top-level import aliases is still undergoing CI validation.

@@ -101,3 +101,10 @@ L’analyse interprocédurale C#, utilisée pour l’analyse d’un seul fichier
 
 
 L’analyse normale des fichiers `.py` utilise désormais le frontend AST Python à sous-ensemble borné. Il suit certaines entrées à travers les affectations, les fusions de branches, les appels/retours directs de fonctions locales, les transformations de chaînes sûres, les f-strings et les dictionnaires vers des sinks de processus, d’évaluation et SQL. Il n’exécute jamais Python ; la note décrit le périmètre et les résultats partiels. Ce n’est ni un parseur complet, ni un CFG complet, ni un décompilateur source.
+
+
+## Analyse Python — frontend AST limité
+
+Les fichiers Python `.py` utilisent désormais un frontend de type AST écrit en C#, qui n’exécute jamais le code analysé et remplace l’ancien suivi taint ligne par ligne. La base validée suit les données provenant de request/environment jusqu’aux sinks subprocess et SQL, fusionne les états des branches, suit les arguments des fonctions locales directes, reconnaît les transformations de chaînes courantes, les expressions dans les f-strings et les valeurs des dictionnaires, et ignore les exemples de commandes/eval dans les commentaires et chaînes ordinaires. Les appels de processus et d’évaluation dynamique sont détectés à partir des expressions d’appel analysées. Une syntaxe non prise en charge ou une limite de ressources entraîne un statut d’analyse partielle.
+
+Il s’agit volontairement d’un sous-ensemble de grammaire, pas d’un parseur CPython complet. La résolution des méthodes de classes, les comprehensions, la résolution générale des imports et des portées, les alias arbitraires d’objets/du tas, la sémantique générale des décorateurs et la sémantique async complète ne sont pas encore modélisés. Les tests supplémentaires pour eval, l’invalidation du taint lors d’une réaffectation, les arguments nommés et les alias d’imports de premier niveau sont encore en validation CI.

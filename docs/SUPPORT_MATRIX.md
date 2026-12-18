@@ -64,3 +64,12 @@ For both the file-scoped SourceCodeAnalyzer path and the explicit CSharpProjectS
 ## Python source AST-style frontend
 
 The regular `.py` Source Review route invokes `PythonSourceAstAnalyzer`. It handles a conservative statement/expression subset, selected request/input sources, direct local-function calls, bounded branch joins and selected process, dynamic-evaluation and SQL sinks. Resource ceilings: 8 MiB source, 100,000 logical lines, 300,000 tokens, 50,000 statements, nesting depth 64, call depth 8, 512 call expansions, 500,000 analysis operations and 200 AST findings. The scan note exposes parser scope and partial-result status. Python code is never executed; rule-based indicators remain active.
+
+
+## Python AST source-analysis subset
+
+The `.py` source path uses the dedicated `PythonSourceAstAnalyzer`; the previous line-oriented `SourceFlowAnalyzer` is not used for Python flow findings. The current subset models module-level imports, assignments, direct local function definitions/calls, parameters and returns, `if/elif/else` branch joins, bounded loop/try/with blocks, common expressions, f-string interpolations, dictionary/collection values, and a whitelist of common taint-preserving string methods.
+
+Recognized source families include Python input/environment interfaces and common Flask-style request attributes/methods. Recognized sinks include subprocess/process-launch APIs, dynamic evaluation primitives and common SQL execution methods. Taint findings are distinct from static sink-presence findings. The AST front-end never executes Python code and returns a partial-analysis note when it has syntax diagnostics or reaches a configured bound.
+
+This is not the full Python grammar or a complete interpreter model. Comprehensions/generators, class-method dispatch, instance/attribute state, nested import alias scope, arbitrary import aliases, dynamic imports, arbitrary object/heap aliases, complete decorators, async execution semantics, dynamic dispatch and project-wide Python call graphs are not supported. Top-level import aliases are an intentionally bounded exception and are still under extended CI validation.
