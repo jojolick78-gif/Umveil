@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using Umveil.Core.Models;
 using Umveil.Core.Services;
 
@@ -72,10 +73,32 @@ internal static class Program
             var analyzer = new FileAnalyzer();
 
             string selfTestAssemblyPath = typeof(Program).Assembly.Location;
-            string decompiledSelfTest = await new DotNetDecompiler().DecompileAsync(selfTestAssemblyPath);
+            string selfTestAssemblySha256;
+            await using (var selfTestAssemblyStream = File.OpenRead(selfTestAssemblyPath))
+                selfTestAssemblySha256 = Convert.ToHexString(
+                    await SHA256.HashDataAsync(selfTestAssemblyStream));
+
+            string decompiledSelfTest = await new DotNetDecompiler().DecompileAsync(
+                selfTestAssemblyPath, selfTestAssemblySha256);
             Require(decompiledSelfTest.Contains("class Program", StringComparison.Ordinal) &&
                     decompiledSelfTest.Contains("BuildNativePeSample", StringComparison.Ordinal),
                 "ILSpy did not reconstruct the expected C# type and method from the self-test assembly.");
+
+            string mismatchedSha256 = (selfTestAssemblySha256[0] == '0' ? "1" : "0") +
+                selfTestAssemblySha256[1..];
+            bool rejectedMismatchedSnapshot = false;
+            try
+            {
+                _ = await new DotNetDecompiler().DecompileAsync(
+                    selfTestAssemblyPath, mismatchedSha256);
+            }
+            catch (InvalidDataException)
+            {
+                rejectedMismatchedSnapshot = true;
+            }
+            Require(rejectedMismatchedSnapshot,
+                "The .NET decompiler passed a snapshot to ILSpy when its SHA-256 differed from the initial analysis.");
+            Console.WriteLine("PASS: Managed .NET decompilation verifies the bounded snapshot against the analyzed SHA-256.");
             string oversizedAssemblyPath = Path.Combine(tempDirectory, "oversized-managed-assembly.dll");
             await using (var oversizedAssemblyStream = new FileStream(
                 oversizedAssemblyPath, FileMode.Create, FileAccess.Write, FileShare.None))

@@ -85,11 +85,12 @@ The payload is never passed to a Python runtime, `marshal.loads`, `pickle` or an
 ### .NET Decompiler
 
 Для восстановления C# из управляемых .NET-сборок используется библиотека ICSharpCode.Decompiler из проекта ILSpy.
-For managed .NET decompilation, `DotNetDecompiler` opens the input read-only, loads a bounded snapshot of at most 128 MiB through `BoundedFileReader`, and gives ILSpy a stream-backed `PEFile`. The resolver still uses the source assembly's directory and detected target framework; ILSpy does not reopen the main assembly path, and no target code is executed.
+For managed .NET decompilation, `DotNetDecompiler` opens the input read-only, loads a bounded snapshot of at most 128 MiB through `BoundedFileReader`, and gives ILSpy a stream-backed `PEFile`. When the UI supplies the SHA-256 captured during initial analysis, the decompiler verifies the exact snapshot bytes with a fixed-time hash comparison before passing them to ILSpy. The UI also rechecks the on-disk file after decompilation and before export. The resolver still uses the source assembly's directory and detected target framework; ILSpy does not reopen the main assembly path, and no target code is executed.
 
 - Выводит декомпилированный C# для всей сборки.
 - Результат можно просмотреть в приложении и сохранить в файл .cs.
 - Декомпиляция работает с метаданными и IL и не запускает исследуемую программу.
+- Перед передачей снимка в ILSpy сверяется SHA-256 с хешем исходного анализа; приложение также повторно проверяет файл после декомпиляции и перед экспортом.
 - Для ограничения потребления ресурсов установлен максимальный размер входного файла 128 MiB.
 - Результат является восстановленным представлением, а не гарантированно исходным кодом автора. Имена и структура могут быть потеряны из-за оптимизаций, обфускации или отсутствующих метаданных.
 

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Reflection.Metadata;
+using System.Security.Cryptography;
 using System.Reflection.PortableExecutable;
 using ICSharpCode.Decompiler;
 using ICSharpCode.Decompiler.CSharp;
@@ -17,7 +18,39 @@ public sealed class DotNetDecompiler
 
     public Task<string> DecompileAsync(
         string path,
+        CancellationToken cancellationToken = default) =>
+        DecompileCoreAsync(path, expectedHash: null, cancellationToken);
+
+    public Task<string> DecompileAsync(
+        string path,
+        string expectedSha256,
         CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(expectedSha256))
+            throw new ArgumentException("Expected SHA-256 was not specified.", nameof(expectedSha256));
+
+        byte[] expectedHash;
+        try
+        {
+            expectedHash = Convert.FromHexString(expectedSha256);
+        }
+        catch (FormatException exception)
+        {
+            throw new ArgumentException("Expected SHA-256 must be a 64-character hexadecimal value.",
+                nameof(expectedSha256), exception);
+        }
+
+        if (expectedHash.Length != SHA256.HashSizeInBytes)
+            throw new ArgumentException("Expected SHA-256 must be a 64-character hexadecimal value.",
+                nameof(expectedSha256));
+
+        return DecompileCoreAsync(path, expectedHash, cancellationToken);
+    }
+
+    private Task<string> DecompileCoreAsync(
+        string path,
+        byte[]? expectedHash,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("Assembly path was not specified.", nameof(path));
@@ -34,6 +67,16 @@ public sealed class DotNetDecompiler
                 options: FileOptions.SequentialScan);
             byte[] image = BoundedFileReader.ReadAllBytes(
                 inputStream, MaximumInputBytes, cancellationToken);
+
+            if (expectedHash is not null)
+            {
+                byte[] actualHash = SHA256.HashData(image);
+                if (!CryptographicOperations.FixedTimeEquals(expectedHash, actualHash))
+                {
+                    throw new InvalidDataException(
+                        "The assembly snapshot differs from the SHA-256 captured during initial analysis. Analyze it again.");
+                }
+            }
 
             using var snapshotStream = new MemoryStream(image, writable: false);
             var settings = new DecompilerSettings

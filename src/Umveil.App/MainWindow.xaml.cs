@@ -875,7 +875,7 @@ public partial class MainWindow : Window
 
         try
         {
-            string source = await _dotNetDecompiler.DecompileAsync(targetPath);
+            string source = await _dotNetDecompiler.DecompileAsync(targetPath, sourceSha256);
             if (!IsCurrentFileSelection(selectionVersion, targetPath, sourceSha256))
                 return;
 
