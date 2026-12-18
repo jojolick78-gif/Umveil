@@ -1573,6 +1573,53 @@ internal static class Program
             Require(!namedArgumentFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
                 "C# interprocedural flow treated an unsupported named argument as a positional argument.");
 
+            string unrelatedReceiverFlowPath = Path.Combine(tempDirectory, "unrelated-receiver-flow.cs");
+            await File.WriteAllTextAsync(unrelatedReceiverFlowPath, """
+                public sealed class ReceiverFlowHandler
+                {
+                    public void Handle(dynamic remote)
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        remote.Execute(command);
+                    }
+                }
+
+                public sealed class UnrelatedFlowHelper
+                {
+                    private static void Execute(string supplied)
+                    {
+                        Process.Start(supplied);
+                    }
+                }
+                """);
+            var unrelatedReceiverFlowResult = new SourceCodeAnalyzer().Analyze(unrelatedReceiverFlowPath);
+            Require(!unrelatedReceiverFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "A dynamic call through an unrelated receiver was incorrectly linked to a same-name method in another class.");
+
+            string explicitThisFlowPath = Path.Combine(tempDirectory, "explicit-this-command-flow.cs");
+            await File.WriteAllTextAsync(explicitThisFlowPath, """
+                public sealed class ExplicitThisHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        this.Execute(command);
+                    }
+
+                    private void Execute(string supplied)
+                    {
+                        Process.Start(supplied);
+                    }
+                }
+                """);
+            var explicitThisFlowResult = new SourceCodeAnalyzer().Analyze(explicitThisFlowPath);
+            Require(explicitThisFlowResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("this.Execute", StringComparison.Ordinal) &&
+                    finding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal)),
+                "A supported explicit this.Method call did not preserve its same-type taint path.");
+            Console.WriteLine("PASS: Interprocedural method resolution stays within the containing type and rejects unrelated receivers.");
+
             string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");
             await File.WriteAllTextAsync(branchFlowPath, """
                 public sealed class BranchHandler

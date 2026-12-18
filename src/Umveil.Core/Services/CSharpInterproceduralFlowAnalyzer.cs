@@ -25,6 +25,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
     private sealed record Taint(string Origin, int SourceLine, string Path);
     private sealed record Callable(
+        string Owner,
         string Name,
         ParameterListSyntax Parameters,
         BlockSyntax? Body,
@@ -47,7 +48,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         var declarations = new List<Callable>();
         declarations.AddRange(root.DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Select(method => new Callable(
-                method.Identifier.ValueText, method.ParameterList, method.Body,
+                GetContainingTypeKey(method), GetContainingTypeKey(method), method.Identifier.ValueText, method.ParameterList, method.Body,
                 method.ExpressionBody?.Expression, method)));
         declarations.AddRange(root.DescendantNodes().OfType<LocalFunctionStatementSyntax>()
             .Select(method => new Callable(
@@ -59,7 +60,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
         // A simple name+arity lookup is intentionally accepted only when unambiguous.
         var callables = declarations
-            .GroupBy(item => (item.Name, Arity: item.Parameters.Parameters.Count))
+            .GroupBy(item => (item.Owner, item.Name, Arity: item.Parameters.Parameters.Count))
             .Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.Single());
 
@@ -83,7 +84,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static Taint? AnalyzeCallable(
         Callable callable,
         Dictionary<string, Taint> state,
-        IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
+        IReadOnlyDictionary<(string Owner, string Name, int Arity), Callable> callables,
         SourceText sourceText,
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
@@ -128,7 +129,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static void AnalyzeStatement(
         StatementSyntax statement,
         Dictionary<string, Taint> state,
-        IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
+        IReadOnlyDictionary<(string Owner, string Name, int Arity), Callable> callables,
         SourceText sourceText,
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
@@ -379,7 +380,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static void AnalyzeExpression(
         ExpressionSyntax expression,
         Dictionary<string, Taint> state,
-        IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
+        IReadOnlyDictionary<(string Owner, string Name, int Arity), Callable> callables,
         SourceText sourceText,
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
@@ -424,7 +425,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static Taint? PropagateIntoLocalMethod(
         InvocationExpressionSyntax invocation,
         IReadOnlyDictionary<string, Taint> state,
-        IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
+        IReadOnlyDictionary<(string Owner, string Name, int Arity), Callable> callables,
         SourceText sourceText,
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
@@ -433,12 +434,14 @@ internal static class CSharpInterproceduralFlowAnalyzer
         CancellationToken cancellationToken)
     {
         if (depth >= MaximumCallDepth ||
-            invocation.ArgumentList.Arguments.Any(argument => argument.NameColon is not null))
+            invocation.ArgumentList.Arguments.Any(argument => argument.NameColon is not null) ||
+            !HasSupportedLocalReceiver(invocation.Expression))
             return null;
 
         string name = GetInvokedMemberName(invocation.Expression);
         int arity = invocation.ArgumentList.Arguments.Count;
-        if (!callables.TryGetValue((name, arity), out Callable? target))
+        string owner = GetContainingTypeKey(invocation);
+        if (!callables.TryGetValue((owner, name, arity), out Callable? target))
             return null;
 
         var parameterState = new Dictionary<string, Taint>(StringComparer.Ordinal);
@@ -588,6 +591,28 @@ internal static class CSharpInterproceduralFlowAnalyzer
         }
 
         return false;
+    }
+
+    private static bool HasSupportedLocalReceiver(ExpressionSyntax expression) =>
+        expression is IdentifierNameSyntax or GenericNameSyntax ||
+        expression is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
+
+    private static string GetContainingTypeKey(SyntaxNode node)
+    {
+        var parts = new List<string>();
+        parts.AddRange(node.Ancestors().OfType<BaseNamespaceDeclarationSyntax>()
+            .Reverse()
+            .Select(item => $"namespace:{item.Name}"));
+        parts.AddRange(node.Ancestors().OfType<BaseTypeDeclarationSyntax>()
+            .Reverse()
+            .Select(type =>
+            {
+                int arity = type is TypeDeclarationSyntax declaredType
+                    ? declaredType.TypeParameterList?.Parameters.Count ?? 0
+                    : 0;
+                return $"type:{type.Kind()}:{type.Identifier.ValueText}`{arity}";
+            }));
+        return string.Join("/", parts);
     }
 
     private static string GetInvocationReturnKey(InvocationExpressionSyntax invocation) =>
