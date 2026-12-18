@@ -107,3 +107,10 @@ The C# interprocedural flow pass carries explicit this-member state across a sam
 The receiver is now resolved by Roslyn to an ILocalSymbol. Alias tracking follows only local declarations whose initializer is this or an earlier supported local alias in the same callable. Before accepting the alias, the analysis checks for intervening local reassignment and ref/out/in passing; either causes the alias to be rejected. Non-local receivers (parameters, fields, properties and object-creation expressions) do not carry this-member state.
 
 Regression coverage includes a reassigned alias negative case and a project source-set case where a property is assigned in one partial-class file, the same instance is called through a two-local alias chain, and the process sink is in a second partial-class file. CI run #507 passed the Release build, Rust-native self-tests and managed-fallback self-tests.
+
+
+### Slice 4.3.1 — Python source AST-style frontend integrated into Source Review
+
+The bounded Python AST-style parser is wired into the ordinary `.py` Source Review path. Python no longer uses the generic line-oriented source-flow pass: selected input sources are tracked through assignments, selected branch joins and bounded direct local-function argument/return flows into process-launch, dynamic-evaluation and SQL sinks. Static regex indicators remain active where applicable, with same-rule/same-line duplicates suppressed.
+
+The frontend never executes Python. It reports syntax diagnostics and reached parser/analysis budgets as partial results. Regression tests require AST-specific evidence through aliases, branches and helper calls; cover f-string and dictionary flows, SQL, comments/string literals and malformed indentation. This remains a documented grammar subset, not full Python semantics or a complete CFG.
