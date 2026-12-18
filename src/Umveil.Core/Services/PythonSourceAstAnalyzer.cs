@@ -1268,6 +1268,17 @@ internal static class PythonSourceAstAnalyzer
                 if (IsSourceCall(target))
                     return NewSource(call.Text, call.Line);
 
+                if (call.Target is AttributeExpression transform &&
+                    IsTaintPreservingTransform(transform.Name))
+                {
+                    PythonTaint? receiverTaint = Evaluate(transform.Receiver, state, depth);
+                    if (receiverTaint is not null)
+                        return receiverTaint with
+                        {
+                            Path = AppendPath(receiverTaint.Path, $"{call.Text} (line {call.Line})")
+                        };
+                }
+
                 if (IsProcessSink(target))
                 {
                     AddStaticFinding("UMV-SRC-001", "Medium", "Potential command execution",
@@ -1442,6 +1453,11 @@ internal static class PythonSourceAstAnalyzer
                 i = cursor;
             }
         }
+
+        private static bool IsTaintPreservingTransform(string method) =>
+            method is "strip" or "lstrip" or "rstrip" or "lower" or "upper" or "casefold" or
+                "capitalize" or "title" or "swapcase" or "replace" or "removeprefix" or
+                "removesuffix" or "encode" or "decode" or "format" or "format_map";
 
         private static bool IsSourceCall(string target) =>
             target is "input" or "builtins.input" or "getpass.getpass" or "os.getenv" or
