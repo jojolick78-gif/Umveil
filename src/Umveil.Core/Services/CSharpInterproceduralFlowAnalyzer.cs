@@ -105,7 +105,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
                  !Path.GetExtension(path).Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
                  !sourcePaths.Add(path)))
                 continue;
-            if (source.Length == 0 || source.IndexOf('\\0') >= 0)
+            if (source.Length == 0 || source.IndexOf('\0') >= 0)
                 continue;
 
             int sourceBytes;
