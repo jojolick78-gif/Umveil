@@ -1,6 +1,10 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using Umveil.Core.Models;
 using Umveil.Core.Services;
 
@@ -1547,6 +1551,52 @@ internal static class Program
                     }
                 }
                 """);
+            string csharpCompilerSource = await File.ReadAllTextAsync(taintedCSharpPath);
+            SyntaxTree csharpCompilerTree = CSharpSyntaxTree.ParseText(csharpCompilerSource, path: taintedCSharpPath);
+            string? trustedPlatformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
+            Require(!string.IsNullOrWhiteSpace(trustedPlatformAssemblies),
+                "The self-test runtime did not expose its trusted platform assembly list.");
+            MetadataReference[] csharpPlatformReferences = trustedPlatformAssemblies!
+                .Split(Path.PathSeparator)
+                .Where(File.Exists)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(512)
+                .Select(assemblyPath => MetadataReference.CreateFromFile(assemblyPath))
+                .ToArray();
+            CSharpCompilation csharpCompilerCompilation = CSharpCompilation.Create(
+                "Umveil.ProcessSinkBindingTest",
+                [csharpCompilerTree],
+                csharpPlatformReferences,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            SemanticModel csharpCompilerModel = csharpCompilerCompilation.GetSemanticModel(csharpCompilerTree);
+            InvocationExpressionSyntax bclProcessStart = csharpCompilerTree.GetRoot()
+                .DescendantNodes()
+                .OfType<InvocationExpressionSyntax>()
+                .Single(invocation => invocation.Expression.ToString() == "Process.Start");
+            SymbolInfo bclProcessStartInfo = csharpCompilerModel.GetSymbolInfo(bclProcessStart);
+            IMethodSymbol? bclProcessStartSymbol = bclProcessStartInfo.Symbol as IMethodSymbol;
+            IInvocationOperation? bclProcessStartOperation =
+                csharpCompilerModel.GetOperation(bclProcessStart) as IInvocationOperation;
+            string processBindingEvidence =
+                $"symbol={bclProcessStartSymbol?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? "<null>"}; " +
+                $"containingType={bclProcessStartSymbol?.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? "<null>"}; " +
+                $"assembly={bclProcessStartSymbol?.ContainingAssembly.Identity.Name ?? "<null>"}; " +
+                $"parameter0={bclProcessStartSymbol?.Parameters.FirstOrDefault()?.Type.ToDisplayString() ?? "<null>"}; " +
+                $"argumentBindings={string.Join(", ", bclProcessStartOperation?.Arguments.Select(argument => $"ordinal={argument.Parameter?.Ordinal}, kind={argument.ArgumentKind}, syntax={argument.Syntax}") ?? [])}; " +
+                $"errors={string.Join(" | ", csharpCompilerCompilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).Take(8))}";
+            Require(bclProcessStartSymbol is not null &&
+                    bclProcessStartSymbol.Name == "Start" &&
+                    bclProcessStartSymbol.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ==
+                        "global::System.Diagnostics.Process" &&
+                    bclProcessStartSymbol.Parameters.FirstOrDefault()?.Type.SpecialType == SpecialType.System_String &&
+                    bclProcessStartOperation?.Arguments.Any(argument =>
+                        argument.Parameter?.Ordinal == 0 &&
+                        argument.ArgumentKind != ArgumentKind.DefaultValue &&
+                        argument.Syntax is ArgumentSyntax) == true,
+                "Roslyn did not bind the expected framework Process.Start(string fileName) overload: " +
+                processBindingEvidence);
+            Console.WriteLine("PASS: Roslyn binds Process.Start to the framework type and its string fileName argument.");
+
             var taintedCSharpResult = new SourceCodeAnalyzer().Analyze(taintedCSharpPath);
             Require(taintedCSharpResult.ControlFlowGraphs is { Count: > 0 } &&
                     taintedCSharpResult.ControlFlowGraphs.Any(graph =>
@@ -1561,7 +1611,10 @@ internal static class Program
                     finding.RuleId == "UMV-SRC-009" &&
                     finding.LineNumber == 8 &&
                     finding.Description.Contains("Request.Query", StringComparison.OrdinalIgnoreCase)),
-                "C# request-to-Process.Start data-flow was not detected.");
+                "C# request-to-Process.Start data-flow was not detected. Findings=[" +
+                string.Join(" || ", taintedCSharpResult.Findings.Select(finding =>
+                    $"{finding.RuleId}@{finding.LineNumber} {finding.Title}: {finding.Description}")) +
+                "]. Note=" + taintedCSharpResult.Note);
 
             string fakeProcessPath = Path.Combine(tempDirectory, "fake-process-type.cs");
             await File.WriteAllTextAsync(fakeProcessPath, """
