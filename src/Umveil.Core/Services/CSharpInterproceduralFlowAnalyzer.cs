@@ -568,7 +568,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         return returned with
         {
             Path = AppendPath(returned.Path,
-                $"{invocation.Expression} return at line {returnCallLine}")
+                $"{invocation.Expression} returned at line {returnCallLine}")
         };
     }
 
