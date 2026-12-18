@@ -1675,8 +1675,8 @@ internal static class Program
                     interproceduralFinding.Description.Contains("Launch(argument)", StringComparison.Ordinal) &&
                     interproceduralFinding.Description.Contains("interprocedural AST flow trace", StringComparison.Ordinal),
                 "C# interprocedural evidence did not preserve the source, parameter and call-chain path.");
-            Require(interproceduralFinding.Confidence == "Low",
-                "A single-candidate fallback caused by a missing host type was not marked Low confidence.");
+            Require(interproceduralFinding.Confidence == "Medium",
+                "Roslyn-resolved local calls were not marked Medium confidence.");
 
             string returnValueFlowPath = Path.Combine(tempDirectory, "interprocedural-return-value-flow.cs");
             await File.WriteAllTextAsync(returnValueFlowPath, """
