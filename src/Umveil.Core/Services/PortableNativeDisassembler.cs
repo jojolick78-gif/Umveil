@@ -343,9 +343,6 @@ public sealed class PortableNativeDisassembler
         int bitness,
         ulong entryPoint)
     {
-        if (elf.DynamicSymbols.Count == 0)
-            return Array.Empty<FunctionTarget>();
-
         bool is64Bit = bitness == 64;
         bool littleEndian = true;
         int headerSize = is64Bit ? 64 : 52;
