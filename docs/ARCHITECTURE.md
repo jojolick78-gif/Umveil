@@ -181,6 +181,10 @@ PE Inspector additionally parses the import and export data directories.
 
 The dependency-free `Umveil.SelfTest` project builds a synthetic PE image with known imports and exports and checks malformed offsets. The CI workflow runs these checks after compilation.
 
+## User-preference loading
+
+The local settings JSON is read through a read-only stream and is limited to 1 MiB with a maximum JSON depth of 16. Missing, oversized, malformed or inaccessible settings fall back to safe defaults without preventing the WPF application from starting.
+
 ## Source-code heuristic review
 
 `SourceCodeAnalyzer` reads supported text source files up to 8 MiB and at most 250,000 lines. Strict UTF decoding is used with BOM-based encoding detection. Bounded-time rules cover process execution, dynamic evaluation, unsafe deserialization, disabled TLS validation, possible hard-coded credentials, legacy cryptography, dynamic SQL construction and selected unsafe C/C++ buffer functions. Each heuristic result includes a rule ID, severity, line, excerpt, confidence, explanation and recommendation.

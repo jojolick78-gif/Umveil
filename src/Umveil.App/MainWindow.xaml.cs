@@ -37,6 +37,8 @@ public partial class MainWindow : Window
     private double _uiScale = 1.0;
     private double _sidebarWidth = 224;
 
+    private const long MaximumSettingsFileBytes = 1024 * 1024;
+
     private static string SettingsPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Umveil", "settings.json");
@@ -245,7 +247,13 @@ public partial class MainWindow : Window
             if (!File.Exists(SettingsPath))
                 return new UserPreferences();
 
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+            using var settingsStream = new FileStream(
+                SettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (settingsStream.Length == 0 || settingsStream.Length > MaximumSettingsFileBytes)
+                return new UserPreferences();
+
+            using JsonDocument document = JsonDocument.Parse(
+                settingsStream, new JsonDocumentOptions { MaxDepth = 16 });
             JsonElement root = document.RootElement;
 
             string ReadString(string name, string fallback)
