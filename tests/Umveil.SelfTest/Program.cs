@@ -2654,7 +2654,7 @@ internal static class Program
         const int symbolCommand = 0x20 + 152 + 24 + 56;
         WriteUInt32(bytes, symbolCommand + 12, 2); // Two nlist64 records.
         WriteUInt32(bytes, symbolCommand + 16, 0x260); // Move strings after both records.
-        const string strings = "\\0_main\\0_helper\\0";
+        const string strings = "\0_main\0_helper\0";
         WriteUInt32(bytes, symbolCommand + 20, (uint)System.Text.Encoding.ASCII.GetByteCount(strings));
         WriteAscii(bytes, 0x260, strings);
 
