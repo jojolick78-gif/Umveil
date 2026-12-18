@@ -723,7 +723,7 @@ public sealed class PortableNativeDisassembler
 
         MachOSegmentInfo? segment = machO.Segments.FirstOrDefault(candidate =>
             candidate.Name.Equals(section.Segment, StringComparison.Ordinal));
-        if (segment is null || !segment.InitialProtection.Contains('x', StringComparison.OrdinalIgnoreCase) ||
+        if (segment is null || !segment.InitialProtection.Contains('x') ||
             !TryParseHex(segment.VirtualAddress, out ulong segmentAddress) ||
             !TryParseHex(segment.VirtualSize, out ulong segmentVirtualSize) ||
             !TryParseHex(segment.FileOffset, out ulong segmentFileOffset) ||
