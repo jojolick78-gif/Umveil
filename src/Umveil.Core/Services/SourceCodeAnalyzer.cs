@@ -201,6 +201,16 @@ public sealed class SourceCodeAnalyzer
             pythonAstResult = PythonSourceAstAnalyzer.Analyze(source, cancellationToken);
         }
 
+        JavaScriptSourceAnalysisResult? javaScriptAstResult = null;
+        if (findings.Count < MaximumFindings &&
+            (extension.Equals(".js", StringComparison.OrdinalIgnoreCase) ||
+             extension.Equals(".mjs", StringComparison.OrdinalIgnoreCase) ||
+             extension.Equals(".cjs", StringComparison.OrdinalIgnoreCase) ||
+             extension.Equals(".ts", StringComparison.OrdinalIgnoreCase)))
+        {
+            javaScriptAstResult = JavaScriptSourceAstAnalyzer.Analyze(source, cancellationToken);
+        }
+
         if (findings.Count < MaximumFindings)
         {
             IReadOnlyList<SourceFinding> flowFindings =
@@ -215,7 +225,9 @@ public sealed class SourceCodeAnalyzer
                         .ToArray()
                     : pythonAstResult is not null
                         ? pythonAstResult.Findings
-                        : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
+                        : javaScriptAstResult is not null
+                            ? javaScriptAstResult.Findings
+                            : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
             foreach (SourceFinding finding in flowFindings)
             {
                 if (findings.Count >= MaximumFindings)
@@ -232,6 +244,8 @@ public sealed class SourceCodeAnalyzer
 
         if (pythonAstResult is not null)
             note += " " + pythonAstResult.Note;
+        if (javaScriptAstResult is not null)
+            note += " " + javaScriptAstResult.Note;
 
         bool isCSharp = extension.Equals(".cs", StringComparison.OrdinalIgnoreCase);
         if (isCSharp)
