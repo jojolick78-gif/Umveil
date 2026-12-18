@@ -1625,6 +1625,37 @@ internal static class Program
                 "Python AST process-call detection did not report subprocess.run.");
             Console.WriteLine("PASS: Python AST tracks request data through branch joins, local aliases, helper arguments and subprocess.run.");
 
+            string pythonAstFStringPath = Path.Combine(tempDirectory, "python-ast-fstring.py");
+            await File.WriteAllTextAsync(pythonAstFStringPath, """
+                import subprocess
+
+                def handle():
+                    command = f"echo {request.args.get('cmd')}"
+                    subprocess.run(command, shell=True)
+                """);
+            var pythonAstFStringResult = new SourceCodeAnalyzer().Analyze(pythonAstFStringPath);
+            Require(pythonAstFStringResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("request.args.get", StringComparison.Ordinal)),
+                "Python AST did not inspect interpolated expressions inside an f-string.");
+            Console.WriteLine("PASS: Python AST preserves taint inside f-string expressions.");
+
+            string pythonAstDictionaryPath = Path.Combine(tempDirectory, "python-ast-dictionary.py");
+            await File.WriteAllTextAsync(pythonAstDictionaryPath, """
+                import subprocess
+
+                def handle():
+                    options = {"command": request.args.get("cmd")}
+                    subprocess.run(options["command"], shell=True)
+                """);
+            var pythonAstDictionaryResult = new SourceCodeAnalyzer().Analyze(pythonAstDictionaryPath);
+            Require(pythonAstDictionaryResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("request.args.get", StringComparison.Ordinal)),
+                "Python AST did not preserve taint stored in a dictionary and read through a subscript.");
+            Console.WriteLine("PASS: Python AST carries taint through dictionary values and subscript reads.");
+
+
             string pythonAstSqlPath = Path.Combine(tempDirectory, "python-ast-sql.py");
             await File.WriteAllTextAsync(pythonAstSqlPath, """
                 def lookup():
