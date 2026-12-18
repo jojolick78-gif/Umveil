@@ -21,7 +21,7 @@ Phase 3 expands source review from bounded syntax and line-oriented heuristics t
 - Roslyn semantic binding resolves method invocations to exact declarations in the current source file, keyed by symbol identity rather than name/arity.
 - Explicit arguments are mapped to their true parameter symbols, including named arguments and compiler-selected overloads.
 - Resolved calls can cross type boundaries inside the same file, including typed receivers and accessible using-static imports.
-- Ambiguous/unresolved and dynamic calls, virtual/abstract/override dispatch, reduced extension methods, external declarations, and ref/out/in arguments are conservatively skipped.
+- Ambiguous/unresolved and dynamic calls, virtual/abstract/override dispatch, reduced extension methods, external declarations, and ref/out/in arguments are conservatively skipped. If a host-framework type is missing and Roslyn leaves exactly one same-file method candidate, a narrow positional/by-value fallback is permitted only for exact argument count and methods without optional/params parameters; the resulting flow finding is explicitly marked Low confidence.
 - Existing safety bounds remain: 512 method declarations, call depth 8, 2,048 interprocedural expansions per file and unseeded helper depth 2.
 - Tests cover overload selection, named-argument mapping, same-file typed cross-type flow and conservative rejection of virtual dispatch.
 
