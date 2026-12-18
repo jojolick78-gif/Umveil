@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
+using Microsoft.CodeAnalysis.Text;
 using Umveil.Core.Models;
 
 namespace Umveil.Core.Services;
@@ -73,7 +74,7 @@ internal static class CSharpControlFlowGraphInspector
     {
         var spans = block.Operations.Select(operation => operation.Syntax.Span)
             .Concat(block.BranchValue is null
-                ? Enumerable.Empty<Text.TextSpan>()
+                ? Enumerable.Empty<TextSpan>()
                 : [block.BranchValue.Syntax.Span])
             .ToArray();
         int startLine = 0;

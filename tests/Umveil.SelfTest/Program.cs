@@ -1297,7 +1297,10 @@ internal static class Program
                     public void Run()
                     {
                         var command = HttpContext.Request.Query["cmd"];
-                        Process.Start(command);
+                        if (command.Length > 0)
+                        {
+                            Process.Start(command);
+                        }
                     }
                 }
                 """);
@@ -1309,7 +1312,7 @@ internal static class Program
                 "C# syntax analysis did not produce a Roslyn control-flow graph with conditional edges.");
             Require(taintedCSharpResult.Findings.Any(finding =>
                     finding.RuleId == "UMV-SRC-009" &&
-                    finding.LineNumber == 6 &&
+                    finding.LineNumber == 8 &&
                     finding.Description.Contains("Request.Query", StringComparison.OrdinalIgnoreCase)),
                 "C# request-to-Process.Start data-flow was not detected.");
 
