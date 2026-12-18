@@ -2184,6 +2184,52 @@ internal static class Program
                 "Taint stored in a this-qualified field was not transferred through a same-instance partial-class call.");
             Console.WriteLine("PASS: C# project flow tracks this-qualified field state across partial-class files.");
 
+            var partialAliasFlow = CSharpProjectSourceAnalyzer.Analyze(
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["AliasHandler.cs"] = """
+                        namespace CrossFileAliasFlow;
+
+                        public partial class AliasHandler
+                        {
+                            private string Command { get; set; } = string.Empty;
+
+                            public void Handle()
+                            {
+                                string command = HttpContext.Request.Query["cmd"];
+                                this.Command = command;
+                                var self = this;
+                                var alias = (self);
+                                alias.Launch();
+                            }
+                        }
+                        """,
+                    ["AliasLaunch.cs"] = """
+                        namespace CrossFileAliasFlow;
+
+                        public partial class AliasHandler
+                        {
+                            private void Launch()
+                            {
+                                System.Diagnostics.Process.Start(this.Command);
+                            }
+                        }
+                        """
+                });
+            Require(partialAliasFlow.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.SourceFile == "AliasLaunch.cs" &&
+                    finding.Description.Contains("AliasHandler.cs", StringComparison.Ordinal) &&
+                    finding.Description.Contains("alias.Launch", StringComparison.Ordinal) &&
+                    finding.Description.Contains("this.Command", StringComparison.Ordinal)) &&
+                    partialAliasFlow.CallEdges.Any(edge =>
+                        edge.CallerFile == "AliasHandler.cs" &&
+                        edge.TargetFile == "AliasLaunch.cs" &&
+                        edge.Resolution == CSharpProjectCallResolution.Resolved),
+                "The project source-set analyzer did not preserve this-member taint through a local alias call across partial-class files.");
+            Console.WriteLine("PASS: C# project flow carries property state through a bounded local alias across partial-class files.");
+
+
             var overLimitSources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["01-Handler.cs"] = """
