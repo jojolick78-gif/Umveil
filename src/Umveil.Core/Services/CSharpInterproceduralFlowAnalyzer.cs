@@ -28,6 +28,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private const string ReturnStateKey = "\0return";
     private const string InvocationReturnPrefix = "\0call-return:";
     private const string ThisMemberStatePrefix = "\0this-member:";
+    private const string ProcessStartInfoFileNameStatePrefix = "\0process-start-info-file-name:";
     private const int MaximumPathLength = 900;
     private static readonly Lazy<IReadOnlyList<MetadataReference>> PlatformReferences =
         new(CreatePlatformReferences, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -40,7 +41,9 @@ internal static class CSharpInterproceduralFlowAnalyzer
         IReadOnlyList<ArgumentBinding> Arguments,
         bool UsedSingleCandidateFallback,
         bool CarriesThisMemberState);
-    private sealed record SinkSite(IReadOnlyList<ArgumentSyntax> InputArguments);
+    private sealed record SinkSite(
+        IReadOnlyList<ArgumentSyntax> InputArguments,
+        string? ProcessStartInfoVariable);
     private sealed record Callable(
         string Owner,
         string Name,
@@ -377,6 +380,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 foreach (VariableDeclaratorSyntax variable in declaration.Declaration.Variables)
                 {
                     string name = variable.Identifier.ValueText;
+                    state.Remove(GetProcessStartInfoFileNameStateKey(name));
                     if (variable.Initializer is null)
                     {
                         state.Remove(name);
@@ -618,18 +622,50 @@ internal static class CSharpInterproceduralFlowAnalyzer
         foreach (SyntaxNode node in nodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (node is AssignmentExpressionSyntax assignment &&
-                GetAssignedIdentifier(assignment.Left) is string variable)
+            if (node is AssignmentExpressionSyntax assignment)
             {
-                Taint? taint = FindTaint(assignment.Right, state, sourceText);
-                if (taint is null) state.Remove(variable);
-                else state[variable] = taint with
+                if (GetProcessStartInfoFileNameStateKey(assignment.Left) is string processStartInfoKey)
                 {
-                    Path = AppendPath(taint.Path, $"{assignment.Left} (line {LineOf(assignment, sourceText)})")
-                };
+                    Taint? propertyTaint = FindTaint(assignment.Right, state, sourceText);
+                    if (propertyTaint is null)
+                        state.Remove(processStartInfoKey);
+                    else
+                        state[processStartInfoKey] = propertyTaint with
+                        {
+                            Path = AppendPath(propertyTaint.Path,
+                                $"{assignment.Left} (line {LineOf(assignment, sourceText)})")
+                        };
+                }
+                else if (GetAssignedIdentifier(assignment.Left) is string variable)
+                {
+                    Taint? taint = FindTaint(assignment.Right, state, sourceText);
+                    if (taint is null) state.Remove(variable);
+                    else state[variable] = taint with
+                    {
+                        Path = AppendPath(taint.Path, $"{assignment.Left} (line {LineOf(assignment, sourceText)})")
+                    };
+
+                    if (assignment.Left is IdentifierNameSyntax)
+                        state.Remove(GetProcessStartInfoFileNameStateKey(variable));
+                }
             }
             else if (node is InvocationExpressionSyntax invocation)
             {
+                InvocationKey invocationKey = new(invocation.SyntaxTree, invocation.SpanStart, invocation.Span.Length);
+                bool isProcessStartInfoSink =
+                    sinkSites.TryGetValue(invocationKey, out SinkSite? recognizedSink) &&
+                    recognizedSink.ProcessStartInfoVariable is not null;
+                if (!isProcessStartInfoSink)
+                {
+                    // A call receiving the mutable object may change its FileName. Drop the
+                    // tracked property state rather than assuming the callee cannot mutate it.
+                    foreach (ArgumentSyntax argument in invocation.ArgumentList.Arguments)
+                    {
+                        if (argument.Expression is IdentifierNameSyntax identifier)
+                            state.Remove(GetProcessStartInfoFileNameStateKey(identifier.Identifier.ValueText));
+                    }
+                }
+
                 AddSinkFinding(invocation, sinkSites, state, sourceText, findings);
                 Taint? returned = PropagateIntoLocalMethod(invocation, state, resolvedCalls, sinkSites, sourceText, findings,
                     activeCallStack, depth, callBudget, cancellationToken);
@@ -745,9 +781,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         IMethodSymbol methodSymbol,
         CancellationToken cancellationToken)
     {
-        // Do not classify calls by the identifier "Process" alone. Require Roslyn to bind
-        // the call to the framework type from its own assembly and to a string file-name
-        // overload. This deliberately does not model ProcessStartInfo object-property flows.
+        // Bind only the real .NET Process API, not a user-defined type with the same name.
         if (methodSymbol.Name != "Start" ||
             !methodSymbol.IsStatic ||
             methodSymbol.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) !=
@@ -756,24 +790,51 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 methodSymbol.ContainingAssembly.Identity.Name,
                 typeof(global::System.Diagnostics.Process).Assembly.GetName().Name) ||
             methodSymbol.Parameters.Length == 0 ||
-            methodSymbol.Parameters[0].Type.SpecialType != SpecialType.System_String ||
             semanticModel.GetOperation(invocation, cancellationToken) is not IInvocationOperation operation)
         {
             return null;
         }
 
-        ArgumentSyntax[] fileNameArguments = operation.Arguments
+        ITypeSymbol parameterType = methodSymbol.Parameters[0].Type;
+        ArgumentSyntax[] firstArguments = operation.Arguments
             .Where(argument =>
                 argument.Parameter?.Ordinal == 0 &&
-                argument.Parameter.Type.SpecialType == SpecialType.System_String &&
                 argument.ArgumentKind != ArgumentKind.DefaultValue &&
                 argument.Syntax is ArgumentSyntax)
             .Select(argument => (ArgumentSyntax)argument.Syntax)
             .ToArray();
 
-        return fileNameArguments.Length == 1
-            ? new SinkSite(fileNameArguments)
-            : null;
+        if (firstArguments.Length != 1)
+            return null;
+
+        if (parameterType.SpecialType == SpecialType.System_String)
+            return new SinkSite(firstArguments, ProcessStartInfoVariable: null);
+
+        // ProcessStartInfo support is intentionally restricted to a direct local variable
+        // of the exact framework type. Object aliases and heap references are not inferred.
+        if (parameterType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) !=
+                "global::System.Diagnostics.ProcessStartInfo" ||
+            !StringComparer.Ordinal.Equals(
+                parameterType.ContainingAssembly.Identity.Name,
+                typeof(global::System.Diagnostics.ProcessStartInfo).Assembly.GetName().Name))
+        {
+            return null;
+        }
+
+        ExpressionSyntax argumentExpression = firstArguments[0].Expression;
+        while (argumentExpression is ParenthesizedExpressionSyntax parenthesized)
+            argumentExpression = parenthesized.Expression;
+
+        if (argumentExpression is not IdentifierNameSyntax identifier ||
+            semanticModel.GetSymbolInfo(identifier, cancellationToken).Symbol is not ILocalSymbol local ||
+            !SymbolEqualityComparer.Default.Equals(
+                semanticModel.GetTypeInfo(argumentExpression, cancellationToken).Type,
+                parameterType))
+        {
+            return null;
+        }
+
+        return new SinkSite(Array.Empty<ArgumentSyntax>(), local.Name);
     }
 
     private static void AddSinkFinding(
@@ -801,9 +862,17 @@ internal static class CSharpInterproceduralFlowAnalyzer
         IEnumerable<ExpressionSyntax> sinkArguments = resolvedProcessStart
             ? sinkSite!.InputArguments.Select(argument => argument.Expression)
             : invocation.ArgumentList.Arguments.Select(argument => argument.Expression);
-        Taint? taint = sinkArguments
-            .Select(argument => FindTaint(argument, state, sourceText))
-            .FirstOrDefault(item => item is not null);
+        Taint? taint;
+        if (resolvedProcessStart && sinkSite!.ProcessStartInfoVariable is string processStartInfoVariable)
+        {
+            state.TryGetValue(GetProcessStartInfoFileNameStateKey(processStartInfoVariable), out taint);
+        }
+        else
+        {
+            taint = sinkArguments
+                .Select(argument => FindTaint(argument, state, sourceText))
+                .FirstOrDefault(item => item is not null);
+        }
         if (taint is null)
             return;
 
@@ -814,8 +883,11 @@ internal static class CSharpInterproceduralFlowAnalyzer
             : sqlSink
                 ? "Untrusted input reaches a SQL execution sink"
                 : "Untrusted input reaches a command or code-execution sink";
+        string processSinkEvidence = sinkSite?.ProcessStartInfoVariable is not null
+            ? "Roslyn resolved the framework ProcessStartInfo overload, and the directly named local's FileName property carries the tainted value."
+            : "Roslyn resolved this call to System.Diagnostics.Process.Start and the tainted value is bound to its string fileName parameter.";
         string description = resolvedProcessStart
-            ? $"C# interprocedural AST flow trace (Roslyn semantic binding): {taint.Path} -> {target}(...) at line {line}. Roslyn resolved this call to System.Diagnostics.Process.Start and the tainted value is bound to its string fileName parameter."
+            ? $"C# interprocedural AST flow trace (Roslyn semantic binding): {taint.Path} -> {target}(...) at line {line}. {processSinkEvidence}"
             : sqlSink
                 ? $"C# interprocedural AST flow trace: {taint.Path} -> {target}(...) at line {line}. A request/input-controlled value reaches a SQL execution API."
                 : $"C# interprocedural AST flow trace: {taint.Path} -> {target}(...) at line {line}. A request/input-controlled value reaches a process or dynamic-evaluation API.";
@@ -855,6 +927,12 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 state.TryGetValue(memberKey, out Taint? memberTaint) &&
                 !string.IsNullOrEmpty(memberTaint.Path))
                 return memberTaint;
+
+            if (node is MemberAccessExpressionSyntax processInfoMember &&
+                GetProcessStartInfoFileNameStateKey(processInfoMember) is string processInfoKey &&
+                state.TryGetValue(processInfoKey, out Taint? processInfoTaint) &&
+                !string.IsNullOrEmpty(processInfoTaint.Path))
+                return processInfoTaint;
 
             if (node is IdentifierNameSyntax identifier &&
                 state.TryGetValue(identifier.Identifier.ValueText, out Taint? taint) &&
@@ -1147,6 +1225,21 @@ internal static class CSharpInterproceduralFlowAnalyzer
         member.Expression is ThisExpressionSyntax
             ? $"{ThisMemberStatePrefix}{member.Name.Identifier.ValueText}"
             : null;
+
+    private static string? GetProcessStartInfoFileNameStateKey(ExpressionSyntax expression)
+    {
+        if (expression is not MemberAccessExpressionSyntax member ||
+            member.Expression is not IdentifierNameSyntax receiver ||
+            member.Name.Identifier.ValueText != "FileName")
+        {
+            return null;
+        }
+
+        return GetProcessStartInfoFileNameStateKey(receiver.Identifier.ValueText);
+    }
+
+    private static string GetProcessStartInfoFileNameStateKey(string localName) =>
+        $"{ProcessStartInfoFileNameStatePrefix}{localName}";
 
     private static Dictionary<string, Taint> Clone(IReadOnlyDictionary<string, Taint> state) =>
         new(state, StringComparer.Ordinal);
