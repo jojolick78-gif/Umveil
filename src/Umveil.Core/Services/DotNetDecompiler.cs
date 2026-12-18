@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using ICSharpCode.Decompiler;
 using ICSharpCode.Decompiler.CSharp;
@@ -35,16 +36,26 @@ public sealed class DotNetDecompiler
                 inputStream, MaximumInputBytes, cancellationToken);
 
             using var snapshotStream = new MemoryStream(image, writable: false);
+            var settings = new DecompilerSettings
+            {
+                LoadInMemory = true
+            };
+            MetadataReaderOptions metadataOptions = settings.ApplyWindowsRuntimeProjections
+                ? MetadataReaderOptions.ApplyWindowsRuntimeProjections
+                : MetadataReaderOptions.None;
             using var module = new PEFile(
-                fullPath, snapshotStream, PEStreamOptions.PrefetchEntireImage);
+                fullPath,
+                snapshotStream,
+                PEStreamOptions.PrefetchEntireImage,
+                metadataOptions);
 
-            string targetFramework = module.Metadata.DetectTargetFrameworkId();
             var resolver = new UniversalAssemblyResolver(
                 fullPath,
-                throwOnError: false,
-                targetFramework,
-                streamOptions: PEStreamOptions.PrefetchMetadata);
-            var settings = new DecompilerSettings();
+                settings.ThrowOnAssemblyResolveErrors,
+                module.DetectTargetFrameworkId(),
+                module.DetectRuntimePack(),
+                settings.LoadInMemory ? PEStreamOptions.PrefetchMetadata : PEStreamOptions.Default,
+                metadataOptions);
             var decompiler = new CSharpDecompiler(module, resolver, settings);
             string source = decompiler.DecompileWholeModuleAsString();
 
