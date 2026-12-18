@@ -2291,6 +2291,37 @@ internal static class Program
                 "A supported explicit this.Method call did not preserve its same-type taint path.");
             Console.WriteLine("PASS: Interprocedural method resolution stays within the containing type and rejects unrelated receivers.");
 
+            string thisAliasPropertyPath = Path.Combine(tempDirectory, "this-alias-property-flow.cs");
+            await File.WriteAllTextAsync(thisAliasPropertyPath, """
+                public sealed class ThisAliasPropertyHandler
+                {
+                    private string Command { get; set; } = string.Empty;
+
+                    public void Handle()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        this.Command = command;
+                        var self = this;
+                        var alias = (self);
+                        alias.Launch();
+                    }
+
+                    private void Launch()
+                    {
+                        System.Diagnostics.Process.Start(this.Command);
+                    }
+                }
+                """);
+            var thisAliasPropertyResult = new SourceCodeAnalyzer().Analyze(thisAliasPropertyPath);
+            Require(thisAliasPropertyResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("HttpContext.Request.Query", StringComparison.Ordinal) &&
+                    finding.Description.Contains("alias.Launch", StringComparison.Ordinal) &&
+                    finding.Description.Contains("this.Command", StringComparison.Ordinal)),
+                "Taint stored in a this-qualified property was not preserved through a local alias chain to the same-instance method.");
+            Console.WriteLine("PASS: C# instance field/property state follows a bounded local alias chain initialized from this.");
+
+
             string delegateShadowFlowPath = Path.Combine(tempDirectory, "delegate-shadow-flow.cs");
             await File.WriteAllTextAsync(delegateShadowFlowPath, """
                 public sealed class DelegateShadowHandler
