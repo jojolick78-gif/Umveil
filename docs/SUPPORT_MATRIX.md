@@ -41,3 +41,8 @@ Supported file extensions currently include: C#, Java, Kotlin, Python, JavaScrip
 - **Partial**: a restricted subset is implemented; unsupported syntax, metadata, control-flow or runtime behaviors are explicitly outside the current guarantee.
 - **Structure inspection only**: metadata is parsed, but code is not disassembled or reconstructed.
 - **Not implemented**: there is no supported implementation for that capability in the current repository.
+
+
+## C# explicit multi-file flow
+
+The source analyzer exposes `CSharpProjectSourceAnalyzer.Analyze` for callers that explicitly provide a path-to-source-text dictionary. It builds a bounded Roslyn call-reference graph and transfers taint through compiler-resolved direct non-virtual calls, named/by-value parameters and returned values across files. Findings carry the sink's `SourceFile` and line. The single-file `SourceCodeAnalyzer.Analyze(path)` path remains file-scoped; the project API does not crawl directories or evaluate `.csproj`/NuGet references. Field/property state, general alias analysis, virtual runtime dispatch and general sanitizer models remain unsupported.
