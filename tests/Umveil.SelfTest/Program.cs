@@ -1802,9 +1802,10 @@ internal static class Program
                 ("elf", BuildElf64Sample(), 4),
                 ("macho", BuildMachO64Sample(0x01000007), 4),
                 ("java", BuildJavaClassSample(), 4),
-                ("pyc", BuildPycMarshalSample(), 16)
+                ("pyc", BuildPycMarshalSample(), 16),
+                ("zip", File.ReadAllBytes(jarPath), 4)
             };
-            for (int sampleIndex = 0; sampleIndex < 60; sampleIndex++)
+            for (int sampleIndex = 0; sampleIndex < 300; sampleIndex++)
             {
                 var seed = mutationSeeds[sampleIndex % mutationSeeds.Length];
                 byte[] mutated = (byte[])seed.Bytes.Clone();
@@ -1821,13 +1822,14 @@ internal static class Program
                     "elf" => "elf",
                     "macho" => "macho",
                     "java" => "class",
+                    "zip" => "zip",
                     _ => "pyc"
                 }}");
                 await File.WriteAllBytesAsync(mutatedPath, mutated);
                 _ = await analyzer.AnalyzeAsync(mutatedPath);
             }
 
-            Console.WriteLine("PASS: Deterministic malformed-input mutation smoke corpus completed without parser exceptions.");
+            Console.WriteLine("PASS: Deterministic 300-case malformed-input mutation smoke corpus (PE/ELF/Mach-O/JVM/pyc/ZIP) completed without parser exceptions.");
             Console.WriteLine("PASS: Source heuristics report evidence for risky code patterns.");
             Console.WriteLine("PASS: ZIP/JAR/APK listing, unsafe paths, and bounded Java class parsing from nested JAR entries.");
             Console.WriteLine("PASS: Classic ZIP and ZIP64 entry-count preflight rejects oversized root and nested archives before central-directory materialization.");
