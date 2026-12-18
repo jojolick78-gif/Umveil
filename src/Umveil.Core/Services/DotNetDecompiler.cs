@@ -99,7 +99,10 @@ public sealed class DotNetDecompiler
                 module.DetectRuntimePack(),
                 settings.LoadInMemory ? PEStreamOptions.PrefetchMetadata : PEStreamOptions.Default,
                 metadataOptions);
-            var decompiler = new CSharpDecompiler(module, resolver, settings);
+            var decompiler = new CSharpDecompiler(module, resolver, settings)
+            {
+                CancellationToken = cancellationToken
+            };
             string source = decompiler.DecompileWholeModuleAsString();
 
             cancellationToken.ThrowIfCancellationRequested();
