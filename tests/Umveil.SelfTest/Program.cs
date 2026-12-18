@@ -1596,6 +1596,62 @@ internal static class Program
                 processBindingEvidence);
             Console.WriteLine("PASS: Roslyn binds Process.Start to the framework type and its string fileName argument.");
 
+            string pythonAstFlowPath = Path.Combine(tempDirectory, "python-ast-flow.py");
+            await File.WriteAllTextAsync(pythonAstFlowPath, """
+                import subprocess
+
+                def launch(command):
+                    subprocess.run(
+                        command,
+                        shell=True,
+                    )
+
+                def handle():
+                    raw = request.args.get("cmd")
+                    alias = raw
+                    if alias:
+                        command = alias.strip()
+                    else:
+                        command = "fixed-command"
+                    launch(command)
+                """);
+            var pythonAstFlowResult = new SourceCodeAnalyzer().Analyze(pythonAstFlowPath);
+            Require(pythonAstFlowResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("request.args.get", StringComparison.Ordinal) &&
+                    finding.Description.Contains("launch(command)", StringComparison.Ordinal)),
+                "Python AST data-flow did not propagate request input through a branch, a string transformation and a local function argument.");
+            Require(pythonAstFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-001"),
+                "Python AST process-call detection did not report subprocess.run.");
+            Console.WriteLine("PASS: Python AST tracks request data through branch joins, local aliases, helper arguments and subprocess.run.");
+
+            string pythonAstSqlPath = Path.Combine(tempDirectory, "python-ast-sql.py");
+            await File.WriteAllTextAsync(pythonAstSqlPath, """
+                def lookup():
+                    query_value = request.args.get("name")
+                    query = "SELECT * FROM users WHERE name = '" + query_value
+                    cursor.execute(query)
+                """);
+            var pythonAstSqlResult = new SourceCodeAnalyzer().Analyze(pythonAstSqlPath);
+            Require(pythonAstSqlResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-010" &&
+                    finding.Description.Contains("request.args.get", StringComparison.Ordinal)),
+                "Python AST did not detect tainted SQL text passed to cursor.execute.");
+            Console.WriteLine("PASS: Python AST tracks request data into a SQL execution call.");
+
+            string pythonAstCommentPath = Path.Combine(tempDirectory, "python-ast-comment-string.py");
+            await File.WriteAllTextAsync(pythonAstCommentPath, """
+                def harmless():
+                    example = "subprocess.run(request.args.get('cmd'), shell=True)"
+                    # subprocess.run(request.args.get("cmd"), shell=True)
+                    message = "eval(user_input)"
+                """);
+            var pythonAstCommentResult = new SourceCodeAnalyzer().Analyze(pythonAstCommentPath);
+            Require(!pythonAstCommentResult.Findings.Any(finding =>
+                    finding.RuleId is "UMV-SRC-001" or "UMV-SRC-002" or "UMV-SRC-009"),
+                "Python AST reported command or evaluation findings from comments or string literals.");
+            Console.WriteLine("PASS: Python AST ignores command and eval examples inside comments and string literals.");
+
             var taintedCSharpResult = new SourceCodeAnalyzer().Analyze(taintedCSharpPath);
             Require(taintedCSharpResult.ControlFlowGraphs is { Count: > 0 } &&
                     taintedCSharpResult.ControlFlowGraphs.Any(graph =>
