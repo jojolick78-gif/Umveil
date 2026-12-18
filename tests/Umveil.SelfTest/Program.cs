@@ -1041,6 +1041,52 @@ internal static class Program
                     $"{versionFixture.Version} versioned opcode names were not written to the HTML report.");
             }
 
+            foreach (var extendedFixture in new[]
+            {
+                (Magic: (ushort)3531, Version: "CPython 3.12", Code: new byte[] { 144, 1, 100, 1, 121, 0 }),
+                (Magic: (ushort)3571, Version: "CPython 3.13", Code: new byte[] { 71, 1, 83, 1, 103, 0 })
+            })
+            {
+                string extendedPath = Path.Combine(tempDirectory, $"extended-{extendedFixture.Magic}.pyc");
+                await File.WriteAllBytesAsync(extendedPath,
+                    BuildPycMarshalSample(extendedFixture.Magic, extendedFixture.Code));
+                var extendedResult = await analyzer.AnalyzeAsync(extendedPath);
+                PythonCodeInspection extendedCode = extendedResult.PythonCode ??
+                    throw new InvalidOperationException($"{extendedFixture.Version} EXTENDED_ARG fixture was not decoded.");
+                Require(extendedCode.Instructions.Count == 3 &&
+                        extendedCode.Instructions[0].Opcode == "EXTENDED_ARG" &&
+                        extendedCode.Instructions[1].Opcode == "LOAD_CONST" &&
+                        extendedCode.Instructions[1].Argument == 257 &&
+                        extendedCode.Instructions[1].Operand == "raw-arg=257",
+                    $"{extendedFixture.Version} EXTENDED_ARG was not combined into the following raw operand.");
+            }
+
+            foreach (var unknownFixture in new[]
+            {
+                (Magic: (ushort)3531, Version: "CPython 3.12", Code: new byte[] { 250, 7, 121, 0 }),
+                (Magic: (ushort)3571, Version: "CPython 3.13", Code: new byte[] { 250, 7, 103, 0 })
+            })
+            {
+                string unknownPath = Path.Combine(tempDirectory, $"unknown-{unknownFixture.Magic}.pyc");
+                await File.WriteAllBytesAsync(unknownPath,
+                    BuildPycMarshalSample(unknownFixture.Magic, unknownFixture.Code));
+                var unknownResult = await analyzer.AnalyzeAsync(unknownPath);
+                PythonCodeInspection unknownCode = unknownResult.PythonCode ??
+                    throw new InvalidOperationException($"{unknownFixture.Version} unknown-opcode fixture was not decoded.");
+                Require(unknownCode.Instructions[0].Opcode == "UNKNOWN_250" &&
+                        unknownCode.Instructions[0].Operand == "raw-arg=7" &&
+                        unknownCode.Notes.Any(note => note.Contains("unmapped", StringComparison.Ordinal)),
+                    $"{unknownFixture.Version} unknown opcodes must remain visible with their raw operands.");
+            }
+
+            string danglingExtendedPath = Path.Combine(tempDirectory, "dangling-extended.pyc");
+            await File.WriteAllBytesAsync(danglingExtendedPath,
+                BuildPycMarshalSample(3531, new byte[] { 144, 1 }));
+            var danglingExtendedResult = await analyzer.AnalyzeAsync(danglingExtendedPath);
+            Require(danglingExtendedResult.PythonBytecode is not null &&
+                    danglingExtendedResult.PythonCode is null,
+                "A CPython 3.12 bytecode stream ending in EXTENDED_ARG was accepted as complete.");
+
             string pythonPseudo = PythonPseudoDecompiler.Build([
                 new PythonInstructionInfo("module", 0, "RESUME", 0, string.Empty),
                 new PythonInstructionInfo("module", 2, "LOAD_CONST", 0, "42"),

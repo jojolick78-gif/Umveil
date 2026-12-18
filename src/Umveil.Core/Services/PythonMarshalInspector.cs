@@ -459,6 +459,7 @@ public static class PythonMarshalInspector
         byte extendedArgOpcode = magicNumber == 3531 ? (byte)144 : (byte)71;
         var result = new List<PythonInstructionInfo>(Math.Min(bytes.Length / 2, maximum));
         uint extended = 0;
+        bool hasPendingExtendedArgument = false;
         int unknownOpcodes = 0;
 
         for (int offset = 0; offset < bytes.Length; offset += 2)
@@ -481,6 +482,7 @@ public static class PythonMarshalInspector
                 result.Add(new PythonInstructionInfo(parentName, offset, opcodeName,
                     rawArgument, $"raw-arg={rawArgument}"));
                 extended = argument;
+                hasPendingExtendedArgument = true;
                 continue;
             }
 
@@ -493,6 +495,7 @@ public static class PythonMarshalInspector
             result.Add(new PythonInstructionInfo(parentName, offset, opcodeName,
                 hasArgument ? (int)Math.Min(argument, int.MaxValue) : null, operand));
             extended = 0;
+            hasPendingExtendedArgument = false;
 
             if (result.Count >= maximum && offset + 2 < bytes.Length)
             {
@@ -500,6 +503,9 @@ public static class PythonMarshalInspector
                 break;
             }
         }
+
+        if (hasPendingExtendedArgument)
+            throw new InvalidDataException($"CPython {VersionLabel(magicNumber)} bytecode in {code.QualifiedName} ends with an incomplete EXTENDED_ARG prefix.");
 
         if (unknownOpcodes > 0)
             notes.Add($"Code object {code.QualifiedName}: retained {unknownOpcodes} unmapped CPython {VersionLabel(magicNumber)} opcode(s) as UNKNOWN entries with raw arguments.");
