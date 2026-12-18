@@ -1596,6 +1596,31 @@ internal static class Program
             Require(!unrelatedReceiverFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
                 "A dynamic call through an unrelated receiver was incorrectly linked to a same-name method in another class.");
 
+            string staticImportFlowPath = Path.Combine(tempDirectory, "static-import-cross-type-flow.cs");
+            await File.WriteAllTextAsync(staticImportFlowPath, """
+                using static UnrelatedStaticFlowHelper;
+
+                public sealed class StaticImportFlowHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Execute(command);
+                    }
+                }
+
+                public static class UnrelatedStaticFlowHelper
+                {
+                    private static void Execute(string supplied)
+                    {
+                        Process.Start(supplied);
+                    }
+                }
+                """);
+            var staticImportFlowResult = new SourceCodeAnalyzer().Analyze(staticImportFlowPath);
+            Require(!staticImportFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "An unqualified using-static call was incorrectly linked to a same-name method in another containing type.");
+
             string explicitThisFlowPath = Path.Combine(tempDirectory, "explicit-this-command-flow.cs");
             await File.WriteAllTextAsync(explicitThisFlowPath, """
                 public sealed class ExplicitThisHandler
