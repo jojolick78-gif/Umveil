@@ -2010,6 +2010,43 @@ internal static class Program
                 "Cross-file taint propagation did not retain source, named-argument, return-value and sink evidence.");
             Console.WriteLine("PASS: C# project analysis propagates taint across files, named parameters and returned values with correct sink-file coordinates.");
 
+            var partialFieldFlow = CSharpProjectSourceAnalyzer.Analyze(
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["FieldHandler.cs"] = """
+                        namespace CrossFileFieldFlow;
+
+                        public partial class FieldHandler
+                        {
+                            private string _command = string.Empty;
+
+                            public void Handle()
+                            {
+                                this._command = HttpContext.Request.Query["cmd"];
+                                this.Launch();
+                            }
+                        }
+                        """,
+                    ["FieldLaunch.cs"] = """
+                        namespace CrossFileFieldFlow;
+
+                        public partial class FieldHandler
+                        {
+                            private void Launch()
+                            {
+                                Process.Start(this._command);
+                            }
+                        }
+                        """
+                });
+            Require(partialFieldFlow.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.SourceFile == "FieldLaunch.cs" &&
+                    finding.LineNumber == 5 &&
+                    finding.Description.Contains("FieldHandler.cs", StringComparison.Ordinal)),
+                "Taint stored in a this-qualified field was not transferred through a same-instance partial-class call.");
+            Console.WriteLine("PASS: C# project flow tracks this-qualified field state across partial-class files.");
+
             var overLimitSources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["01-Handler.cs"] = """

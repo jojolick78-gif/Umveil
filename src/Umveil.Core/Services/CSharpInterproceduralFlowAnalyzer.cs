@@ -27,6 +27,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private const int MaximumFindings = 200;
     private const string ReturnStateKey = "\0return";
     private const string InvocationReturnPrefix = "\0call-return:";
+    private const string ThisMemberStatePrefix = "\0this-member:";
     private const int MaximumPathLength = 900;
     private static readonly Lazy<IReadOnlyList<MetadataReference>> PlatformReferences =
         new(CreatePlatformReferences, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -663,10 +664,23 @@ internal static class CSharpInterproceduralFlowAnalyzer
             hasTaintedArgument = true;
         }
 
+        bool carriesThisMemberState =
+            invocation.Expression is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } &&
+            target.Owner == GetContainingTypeKey(invocation);
+        if (carriesThisMemberState)
+        {
+            foreach ((string key, Taint value) in state)
+                if (key.StartsWith(ThisMemberStatePrefix, StringComparison.Ordinal))
+                    parameterState[key] = value;
+        }
+
+        bool hasTaintedThisMemberState = parameterState.Any(pair =>
+            pair.Key.StartsWith(ThisMemberStatePrefix, StringComparison.Ordinal) &&
+            !string.IsNullOrEmpty(pair.Value.Path));
         bool readsUntrustedSource = target.Body?.DescendantNodesAndSelf().Any(CSharpInputSourceDetector.IsUntrustedSource) == true ||
             target.ExpressionBody?.DescendantNodesAndSelf().Any(CSharpInputSourceDetector.IsUntrustedSource) == true;
         bool withinUnseededDepth = boundCall.Arguments.Count == 0 && depth < MaximumUnseededCallDepth;
-        if (!hasTaintedArgument && !readsUntrustedSource && !withinUnseededDepth)
+        if (!hasTaintedArgument && !hasTaintedThisMemberState && !readsUntrustedSource && !withinUnseededDepth)
             return null;
         if (callBudget[0] <= 0)
             return null;
@@ -674,6 +688,26 @@ internal static class CSharpInterproceduralFlowAnalyzer
         callBudget[0]--;
         Taint? returned = AnalyzeCallable(target, parameterState, resolvedCalls, sourceText, findings,
             activeCallStack, depth + 1, callBudget, cancellationToken);
+
+        if (carriesThisMemberState)
+        {
+            foreach (string key in state.Keys
+                         .Where(key => key.StartsWith(ThisMemberStatePrefix, StringComparison.Ordinal))
+                         .ToArray())
+            {
+                if (parameterState.TryGetValue(key, out Taint? updated) &&
+                    !string.IsNullOrEmpty(updated.Path))
+                    state[key] = updated;
+                else
+                    state.Remove(key);
+            }
+
+            foreach ((string key, Taint value) in parameterState)
+                if (key.StartsWith(ThisMemberStatePrefix, StringComparison.Ordinal) &&
+                    !string.IsNullOrEmpty(value.Path))
+                    state[key] = value;
+        }
+
         if (returned is null)
             return null;
 
@@ -751,6 +785,12 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 state.TryGetValue(GetInvocationReturnKey(invocation), out Taint? returned) &&
                 !string.IsNullOrEmpty(returned.Path))
                 return returned;
+
+            if (node is MemberAccessExpressionSyntax member &&
+                GetThisMemberStateKey(member) is string memberKey &&
+                state.TryGetValue(memberKey, out Taint? memberTaint) &&
+                !string.IsNullOrEmpty(memberTaint.Path))
+                return memberTaint;
 
             if (node is IdentifierNameSyntax identifier &&
                 state.TryGetValue(identifier.Identifier.ValueText, out Taint? taint) &&
@@ -908,9 +948,16 @@ internal static class CSharpInterproceduralFlowAnalyzer
         expression switch
         {
             IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
+            MemberAccessExpressionSyntax member when member.Expression is ThisExpressionSyntax =>
+                GetThisMemberStateKey(member),
             ParenthesizedExpressionSyntax parenthesized => GetAssignedIdentifier(parenthesized.Expression),
             _ => null
         };
+
+    private static string? GetThisMemberStateKey(MemberAccessExpressionSyntax member) =>
+        member.Expression is ThisExpressionSyntax
+            ? $"{ThisMemberStatePrefix}{member.Name.Identifier.ValueText}"
+            : null;
 
     private static Dictionary<string, Taint> Clone(IReadOnlyDictionary<string, Taint> state) =>
         new(state, StringComparer.Ordinal);
