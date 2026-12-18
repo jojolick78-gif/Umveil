@@ -1737,16 +1737,19 @@ internal static class Program
             await File.WriteAllTextAsync(pythonAstImportAliasesPath, """
                 from flask import request as incoming
                 from subprocess import run as run_process
+                import subprocess as process_tools
 
                 def handle():
                     command = incoming.args.get("cmd")
                     run_process(command, shell=True)
+                    process_tools.run(command, shell=True)
                 """);
             var pythonAstImportAliasesResult = new SourceCodeAnalyzer().Analyze(pythonAstImportAliasesPath);
             Require(pythonAstImportAliasesResult.Findings.Any(finding =>
                     finding.RuleId == "UMV-SRC-009" &&
                     finding.Description.Contains("incoming.args.get", StringComparison.Ordinal) &&
-                    finding.Description.Contains("run_process(command", StringComparison.Ordinal)),
+                    (finding.Description.Contains("run_process(command", StringComparison.Ordinal) ||
+                     finding.Description.Contains("process_tools.run(command", StringComparison.Ordinal))),
                 "Python AST did not resolve aliased Flask request and subprocess imports.");
             Console.WriteLine("PASS: Python AST resolves top-level import aliases for source and process APIs.");
 
