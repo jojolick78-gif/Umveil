@@ -2349,6 +2349,33 @@ internal static class Program
                 "Taint from the current instance was incorrectly transferred to a newly constructed, separate instance.");
             Console.WriteLine("PASS: C# instance-member propagation does not cross to an unrelated newly constructed instance.");
 
+            string reassignedThisAliasPath = Path.Combine(tempDirectory, "reassigned-this-alias-flow.cs");
+            await File.WriteAllTextAsync(reassignedThisAliasPath, """
+                public sealed class ReassignedThisAliasHandler
+                {
+                    private string Command { get; set; } = string.Empty;
+
+                    public void Handle()
+                    {
+                        string command = HttpContext.Request.Query["cmd"];
+                        this.Command = command;
+                        var alias = this;
+                        alias = new ReassignedThisAliasHandler();
+                        alias.Launch();
+                    }
+
+                    private void Launch()
+                    {
+                        System.Diagnostics.Process.Start(this.Command);
+                    }
+                }
+                """);
+            var reassignedThisAliasResult = new SourceCodeAnalyzer().Analyze(reassignedThisAliasPath);
+            Require(!reassignedThisAliasResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "A reassigned local alias was still treated as a reference to the original this instance.");
+            Console.WriteLine("PASS: C# this-alias propagation stops when the local reference is reassigned before the call.");
+
+
 
 
             string delegateShadowFlowPath = Path.Combine(tempDirectory, "delegate-shadow-flow.cs");
