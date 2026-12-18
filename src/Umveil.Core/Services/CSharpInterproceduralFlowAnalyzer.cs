@@ -16,7 +16,10 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private const int MaximumSourceLength = 8 * 1024 * 1024;
     private const int MaximumMethods = 512;
     private const int MaximumCallDepth = 8;
+    private const int MaximumUnseededCallDepth = 2;
     private const int MaximumFindings = 200;
+    private const string ReturnStateKey = "\0return";
+    private const string InvocationReturnPrefix = "\0call-return:";
     private const int MaximumPathLength = 900;
 
     private sealed record Taint(string Origin, int SourceLine, string Path);
@@ -75,7 +78,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
             .ToArray();
     }
 
-    private static void AnalyzeCallable(
+    private static Taint? AnalyzeCallable(
         Callable callable,
         Dictionary<string, Taint> state,
         IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
@@ -86,7 +89,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         CancellationToken cancellationToken)
     {
         if (depth > MaximumCallDepth || !activeCallStack.Add(callable.Identity))
-            return;
+            return null;
 
         try
         {
@@ -99,11 +102,22 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 AnalyzeStatement(callable.Body, state, callables, sourceText, findings,
                     activeCallStack, depth, cancellationToken);
             else if (callable.ExpressionBody is not null)
+            {
                 AnalyzeExpression(callable.ExpressionBody, state, callables, sourceText, findings,
                     activeCallStack, depth, cancellationToken);
+                Taint? expressionTaint = FindTaint(callable.ExpressionBody, state, sourceText);
+                if (expressionTaint is not null)
+                    state[ReturnStateKey] = expressionTaint;
+            }
+
+            return state.TryGetValue(ReturnStateKey, out Taint? returned) &&
+                   !string.IsNullOrEmpty(returned.Path)
+                ? returned
+                : null;
         }
         finally
         {
+            state.Remove(ReturnStateKey);
             activeCallStack.Remove(callable.Identity);
         }
     }
@@ -253,6 +267,9 @@ internal static class CSharpInterproceduralFlowAnalyzer
             case ReturnStatementSyntax { Expression: not null } returned:
                 AnalyzeExpression(returned.Expression, state, callables, sourceText, findings,
                     activeCallStack, depth, cancellationToken);
+                Taint? returnTaint = FindTaint(returned.Expression, state, sourceText);
+                if (returnTaint is not null)
+                    state[ReturnStateKey] = returnTaint;
                 break;
 
             case ThrowStatementSyntax { Expression: not null } thrown:
@@ -318,7 +335,9 @@ internal static class CSharpInterproceduralFlowAnalyzer
         IEnumerable<SyntaxNode> nodes = expression
             .DescendantNodesAndSelf(node => node == expression || node is not AnonymousFunctionExpressionSyntax)
             .Where(node => node is AssignmentExpressionSyntax or InvocationExpressionSyntax)
-            .OrderBy(node => node.SpanStart);
+            // Process nested calls before their callers, and assignments after their right-hand side.
+            .OrderBy(node => node.Span.Length)
+            .ThenBy(node => node.SpanStart);
 
         foreach (SyntaxNode node in nodes)
         {
@@ -336,8 +355,10 @@ internal static class CSharpInterproceduralFlowAnalyzer
             else if (node is InvocationExpressionSyntax invocation)
             {
                 AddSinkFinding(invocation, state, sourceText, findings);
-                PropagateIntoLocalMethod(invocation, state, callables, sourceText, findings,
+                Taint? returned = PropagateIntoLocalMethod(invocation, state, callables, sourceText, findings,
                     activeCallStack, depth, cancellationToken);
+                if (returned is not null)
+                    state[GetInvocationReturnKey(invocation)] = returned;
             }
 
             if (findings.Count >= MaximumFindings)
@@ -345,7 +366,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         }
     }
 
-    private static void PropagateIntoLocalMethod(
+    private static Taint? PropagateIntoLocalMethod(
         InvocationExpressionSyntax invocation,
         IReadOnlyDictionary<string, Taint> state,
         IReadOnlyDictionary<(string Name, int Arity), Callable> callables,
@@ -357,12 +378,12 @@ internal static class CSharpInterproceduralFlowAnalyzer
     {
         if (depth >= MaximumCallDepth ||
             invocation.ArgumentList.Arguments.Any(argument => argument.NameColon is not null))
-            return;
+            return null;
 
         string name = GetInvokedMemberName(invocation.Expression);
         int arity = invocation.ArgumentList.Arguments.Count;
         if (!callables.TryGetValue((name, arity), out Callable? target))
-            return;
+            return null;
 
         var parameterState = new Dictionary<string, Taint>(StringComparer.Ordinal);
         bool hasTaintedArgument = false;
@@ -381,9 +402,22 @@ internal static class CSharpInterproceduralFlowAnalyzer
             hasTaintedArgument = true;
         }
 
-        if (hasTaintedArgument)
-            AnalyzeCallable(target, parameterState, callables, sourceText, findings,
-                activeCallStack, depth + 1, cancellationToken);
+        bool readsUntrustedSource = target.Body?.DescendantNodesAndSelf().Any(IsUntrustedSource) == true ||
+            target.ExpressionBody?.DescendantNodesAndSelf().Any(IsUntrustedSource) == true;
+        bool withinUnseededDepth = arity == 0 && depth < MaximumUnseededCallDepth;
+        if (!hasTaintedArgument && !readsUntrustedSource && !withinUnseededDepth)
+            return null;
+
+        Taint? returned = AnalyzeCallable(target, parameterState, callables, sourceText, findings,
+            activeCallStack, depth + 1, cancellationToken);
+        if (returned is null)
+            return null;
+
+        int callLine = LineOf(invocation, sourceText);
+        return returned with
+        {
+            Path = AppendPath(returned.Path, $"{name} returned at line {callLine}")
+        };
     }
 
     private static void AddSinkFinding(
@@ -441,6 +475,11 @@ internal static class CSharpInterproceduralFlowAnalyzer
     {
         foreach (SyntaxNode node in expression.DescendantNodesAndSelf())
         {
+            if (node is InvocationExpressionSyntax invocation &&
+                state.TryGetValue(GetInvocationReturnKey(invocation), out Taint? returned) &&
+                !string.IsNullOrEmpty(returned.Path))
+                return returned;
+
             if (node is IdentifierNameSyntax identifier &&
                 state.TryGetValue(identifier.Identifier.ValueText, out Taint? taint) &&
                 !string.IsNullOrEmpty(taint.Path))
@@ -491,6 +530,9 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
         return false;
     }
+
+    private static string GetInvocationReturnKey(InvocationExpressionSyntax invocation) =>
+        $"{InvocationReturnPrefix}{invocation.SpanStart}:{invocation.Span.Length}";
 
     private static string GetInvokedMemberName(ExpressionSyntax expression) =>
         expression switch
