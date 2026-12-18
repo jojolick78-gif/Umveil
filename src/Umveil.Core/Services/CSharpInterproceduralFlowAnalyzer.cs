@@ -446,7 +446,8 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
         int arity = invocation.ArgumentList.Arguments.Count;
         string owner = GetContainingTypeKey(invocation);
-        if (!callables.TryGetValue((owner, name, arity), out Callable? target))
+        if (!callables.TryGetValue((owner, name, arity), out Callable? target) ||
+            !IsLocalFunctionInScope(target, invocation))
             return null;
 
         var parameterState = new Dictionary<string, Taint>(StringComparer.Ordinal);
@@ -613,6 +614,19 @@ internal static class CSharpInterproceduralFlowAnalyzer
             .OfType<TypeDeclarationSyntax>()
             .FirstOrDefault();
         return containingType?.BaseList is BaseListSyntax baseList && baseList.Types.Count > 0;
+    }
+
+    private static bool IsLocalFunctionInScope(
+        Callable callable,
+        InvocationExpressionSyntax invocation)
+    {
+        if (callable.Identity is not LocalFunctionStatementSyntax localFunction)
+            return true;
+
+        SyntaxNode? declarationScope = localFunction.Ancestors()
+            .FirstOrDefault(ancestor => ancestor is BlockSyntax or SwitchSectionSyntax);
+        return declarationScope is not null &&
+               invocation.Ancestors().Any(ancestor => ReferenceEquals(ancestor, declarationScope));
     }
 
     private static bool IsShadowedByLocalValue(InvocationExpressionSyntax invocation, string name)

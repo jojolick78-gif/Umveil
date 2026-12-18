@@ -1744,6 +1744,52 @@ internal static class Program
                 "A local delegate variable shadowing a same-name method was incorrectly resolved as a local method call.");
             Console.WriteLine("PASS: Interprocedural C# resolution rejects calls shadowed by parameters or local delegate variables.");
 
+            string outOfScopeLocalFunctionPath = Path.Combine(tempDirectory, "out-of-scope-local-function.cs");
+            await File.WriteAllTextAsync(outOfScopeLocalFunctionPath, """
+                public sealed class LocalFunctionScopeHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Execute(command);
+                    }
+
+                    private void OtherMethod()
+                    {
+                        void Execute(string supplied)
+                        {
+                            Process.Start(supplied);
+                        }
+                    }
+                }
+                """);
+            var outOfScopeLocalFunctionResult = new SourceCodeAnalyzer().Analyze(outOfScopeLocalFunctionPath);
+            Require(!outOfScopeLocalFunctionResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "A local function declared in another method was incorrectly resolved as a same-type method call.");
+
+            string inScopeLocalFunctionPath = Path.Combine(tempDirectory, "in-scope-local-function.cs");
+            await File.WriteAllTextAsync(inScopeLocalFunctionPath, """
+                public sealed class LocalFunctionScopeHandler
+                {
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Execute(command);
+
+                        void Execute(string supplied)
+                        {
+                            Process.Start(supplied);
+                        }
+                    }
+                }
+                """);
+            var inScopeLocalFunctionResult = new SourceCodeAnalyzer().Analyze(inScopeLocalFunctionPath);
+            Require(inScopeLocalFunctionResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("Execute(supplied)", StringComparison.Ordinal)),
+                "A local function declared and called inside the same lexical block was not followed.");
+            Console.WriteLine("PASS: C# local-function resolution respects lexical scope and preserves in-scope flows.");
+
             string inheritedOverloadFlowPath = Path.Combine(tempDirectory, "inherited-overload-flow.cs");
             await File.WriteAllTextAsync(inheritedOverloadFlowPath, """
                 public class BaseOverloadHandler
