@@ -48,7 +48,7 @@ public sealed class SourceCodeAnalyzer
             @"\b(?:eval|exec)\s*\(|\bInvoke-Expression\b|\biex\b(?:\s|$)",
             "The source contains a dynamic evaluation primitive. Its risk depends on the origin and validation of the evaluated content.",
             "Do not evaluate untrusted strings. Replace dynamic evaluation with a constrained parser or explicit dispatch.",
-            "Low", [".py", ".js", ".mjs", ".cjs", ".ts", ".php", ".rb", ".ps1"]),
+            "Low", [, ".js", ".mjs", ".cjs", ".ts", ".php", ".rb", ".ps1"]),
         new("UMV-SRC-003", "High", "Potentially unsafe deserialization",
             @"\b(?:BinaryFormatter\s*\(\s*\)\s*\.\s*Deserialize|new\s+BinaryFormatter|pickle\s*\.\s*loads?\s*\(|ObjectInputStream|yaml\s*\.\s*load\s*\()",
             "The source references a deserialization API that can instantiate objects from serialized data. Untrusted input may create code-execution or object-injection risks.",
