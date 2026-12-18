@@ -27,7 +27,10 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
     private sealed record Taint(string Origin, int SourceLine, string Path);
     private sealed record ArgumentBinding(ArgumentSyntax Syntax, string ParameterName);
-    private sealed record BoundCall(Callable Target, IReadOnlyList<ArgumentBinding> Arguments);
+    private sealed record BoundCall(
+        Callable Target,
+        IReadOnlyList<ArgumentBinding> Arguments,
+        bool UsedSingleCandidateFallback);
     private sealed record Callable(
         string Owner,
         string Name,
@@ -86,27 +89,70 @@ internal static class CSharpInterproceduralFlowAnalyzer
         {
             cancellationToken.ThrowIfCancellationRequested();
             SymbolInfo symbolInfo = semanticModel.GetSymbolInfo(invocation, cancellationToken);
-            if (symbolInfo.Symbol is not IMethodSymbol methodSymbol ||
-                symbolInfo.CandidateSymbols.Length != 0 ||
-                methodSymbol.ReducedFrom is not null ||
-                methodSymbol.IsAbstract || methodSymbol.IsVirtual || methodSymbol.IsOverride ||
-                methodSymbol.IsExtern || methodSymbol.ContainingType.TypeKind == TypeKind.Interface ||
-                !callablesBySymbol.TryGetValue(methodSymbol.OriginalDefinition, out Callable? target) ||
-                !IsLocalFunctionInScope(target, invocation) ||
-                semanticModel.GetOperation(invocation, cancellationToken) is not IInvocationOperation operation)
+            IMethodSymbol? methodSymbol = symbolInfo.Symbol as IMethodSymbol;
+            Callable? target = null;
+            bool usedSingleCandidateFallback = false;
+
+            if (methodSymbol is null)
+            {
+                // A host-framework type may be missing when this one source file is compiled alone.
+                // In that case Roslyn can leave exactly one same-file method candidate after an
+                // argument receives an error type (for example, var command = Request.Query[...]).
+                // Permit only a unique positional/by-value candidate with exact arity; never
+                // choose between overload candidates or infer a target for dynamic calls.
+                if (symbolInfo.CandidateSymbols.Length != 1 ||
+                    symbolInfo.CandidateSymbols[0] is not IMethodSymbol candidate ||
+                    !callablesBySymbol.TryGetValue(candidate.OriginalDefinition, out target) ||
+                    candidate.ReducedFrom is not null ||
+                    candidate.IsAbstract || candidate.IsVirtual || candidate.IsOverride ||
+                    candidate.IsExtern || candidate.ContainingType.TypeKind == TypeKind.Interface ||
+                    candidate.Parameters.Length != invocation.ArgumentList.Arguments.Count ||
+                    candidate.Parameters.Any(parameter =>
+                        parameter.IsOptional || parameter.IsParams || parameter.RefKind != RefKind.None) ||
+                    invocation.ArgumentList.Arguments.Any(argument =>
+                        argument.NameColon is not null || argument.RefOrOutKeyword.RawKind != 0))
+                {
+                    continue;
+                }
+
+                methodSymbol = candidate;
+                usedSingleCandidateFallback = true;
+            }
+            else if (symbolInfo.CandidateSymbols.Length != 0 ||
+                     methodSymbol.ReducedFrom is not null ||
+                     methodSymbol.IsAbstract || methodSymbol.IsVirtual || methodSymbol.IsOverride ||
+                     methodSymbol.IsExtern || methodSymbol.ContainingType.TypeKind == TypeKind.Interface ||
+                     !callablesBySymbol.TryGetValue(methodSymbol.OriginalDefinition, out target))
             {
                 continue;
             }
 
-            ArgumentBinding[] arguments = operation.Arguments
-                .Where(argument => argument.Syntax is ArgumentSyntax &&
-                    argument.Parameter is { RefKind: RefKind.None })
-                .Select(argument => new ArgumentBinding(
-                    (ArgumentSyntax)argument.Syntax, argument.Parameter!.Name))
-                .ToArray();
+            if (target is null || !IsLocalFunctionInScope(target, invocation))
+                continue;
+
+            ArgumentBinding[] arguments;
+            if (usedSingleCandidateFallback)
+            {
+                arguments = invocation.ArgumentList.Arguments
+                    .Select((argument, index) => new ArgumentBinding(
+                        argument, methodSymbol.Parameters[index].Name))
+                    .ToArray();
+            }
+            else
+            {
+                if (semanticModel.GetOperation(invocation, cancellationToken) is not IInvocationOperation operation)
+                    continue;
+
+                arguments = operation.Arguments
+                    .Where(argument => argument.Syntax is ArgumentSyntax &&
+                        argument.Parameter is { RefKind: RefKind.None })
+                    .Select(argument => new ArgumentBinding(
+                        (ArgumentSyntax)argument.Syntax, argument.Parameter!.Name))
+                    .ToArray();
+            }
 
             resolvedCalls[(invocation.SpanStart, invocation.Span.Length)] =
-                new BoundCall(target, arguments);
+                new BoundCall(target, arguments, usedSingleCandidateFallback);
         }
 
         var findings = new List<SourceFinding>();
@@ -495,7 +541,11 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
             parameterState[binding.ParameterName] = taint with
             {
-                Path = AppendPath(taint.Path, $"{invocation.Expression}({binding.ParameterName}) at line {callLine}")
+                Path = AppendPath(taint.Path,
+                    $"{invocation.Expression}({binding.ParameterName}) at line {callLine}" +
+                    (boundCall.UsedSingleCandidateFallback
+                        ? " [single local candidate; source type unresolved]"
+                        : string.Empty))
             };
             hasTaintedArgument = true;
         }
@@ -566,8 +616,12 @@ internal static class CSharpInterproceduralFlowAnalyzer
         string evidence = sourceText.Lines[evidenceLine].ToString().Trim();
         if (evidence.Length > 180) evidence = evidence[..179] + "…";
 
+        string confidence = taint.Path.Contains(
+            "[single local candidate; source type unresolved]", StringComparison.Ordinal)
+            ? "Low"
+            : "Medium";
         findings.Add(new SourceFinding(ruleId, "High", title, line, evidence,
-            description, recommendation, "Medium"));
+            description, recommendation, confidence));
     }
 
     private static Taint? FindTaint(
