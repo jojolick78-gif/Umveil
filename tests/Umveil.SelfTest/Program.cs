@@ -1552,10 +1552,10 @@ internal static class Program
                         graph.BlockCount >= 3 &&
                         graph.Blocks.Any(block => block.ConditionalSuccessor is not null)),
                 "C# syntax analysis did not produce a Roslyn control-flow graph with conditional edges.");
-            Require(taintedCSharpResult.Note?.Contains("Cross-file resolution", StringComparison.Ordinal) == true &&
+            Require(taintedCSharpResult.Note?.Contains("project-wide cross-file resolution", StringComparison.Ordinal) == true &&
                     taintedCSharpResult.Note.Contains("named arguments", StringComparison.Ordinal) &&
-                    taintedCSharpResult.Note.Contains("base-class/interface list", StringComparison.Ordinal),
-                "C# analysis did not disclose its current interprocedural resolution limits.");
+                    taintedCSharpResult.Note.Contains("virtual/abstract/override dispatch", StringComparison.Ordinal),
+                "C# analysis did not disclose its semantic interprocedural resolution limits.");
             Require(taintedCSharpResult.Findings.Any(finding =>
                     finding.RuleId == "UMV-SRC-009" &&
                     finding.LineNumber == 8 &&
