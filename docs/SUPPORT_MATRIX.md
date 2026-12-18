@@ -51,3 +51,6 @@ The source analyzer exposes `CSharpProjectSourceAnalyzer.Analyze` for caller-sup
 ## C# process-launch sink semantics
 
 The bounded C# semantic flow pass recognizes System.Diagnostics.Process.Start only when Roslyn binds the invocation to the .NET fully qualified System.Diagnostics.Process framework type and a tainted value is bound to the first string fileName parameter. A same-named user-defined type is not treated as this framework API. This does not yet cover ProcessStartInfo field/property flows, taint confined to the separate arguments parameter, or every other process-launch API. The rule is an evidence-backed, bounded sink model, not a complete process-execution model.
+
+
+The Process.Start sink is additionally restricted to the runtime framework assembly identity, not merely the fully qualified type display name. This prevents a source-defined System.Diagnostics.Process type in the analyzed compilation from impersonating the framework API. The supported taint boundary is the string fileName argument (including named arguments); taint confined to the separate arguments parameter is deliberately not treated as a fileName finding. ProcessStartInfo state and broader process-launch API coverage remain unsupported.
