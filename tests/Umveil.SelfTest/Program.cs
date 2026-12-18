@@ -1925,6 +1925,57 @@ internal static class Program
             var aliasedInputApiResult = new SourceCodeAnalyzer().Analyze(aliasedInputApiPath);
             Require(!aliasedInputApiResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
                 "Using aliases named Console or Environment were incorrectly treated as system input APIs.");
+            string namespaceAliasInputApiPath = Path.Combine(tempDirectory, "namespace-alias-input-api.cs");
+            await File.WriteAllTextAsync(namespaceAliasInputApiPath, """
+                public sealed class FakeConsole
+                {
+                    public string ReadLine() => "fixed command";
+                }
+
+                public sealed class FakeEnvironment
+                {
+                    public string[] GetCommandLineArgs() => new[] { "fixed command" };
+                }
+
+                namespace AliasedScope
+                {
+                    using Console = FakeConsole;
+                    using Environment = FakeEnvironment;
+
+                    public sealed class AliasHandler
+                    {
+                        public void Handle()
+                        {
+                            Process.Start(Console.ReadLine());
+                            Process.Start(Environment.GetCommandLineArgs()[0]);
+                        }
+                    }
+                }
+
+                namespace RealRuntimeScope
+                {
+                    public sealed class RealApiHandler
+                    {
+                        public void Handle()
+                        {
+                            Process.Start(Console.ReadLine());
+                            Process.Start(Environment.GetCommandLineArgs()[0]);
+                        }
+                    }
+                }
+                """);
+            var namespaceAliasInputApiResult = new SourceCodeAnalyzer().Analyze(namespaceAliasInputApiPath);
+            SourceFinding[] namespaceAliasFindings = namespaceAliasInputApiResult.Findings
+                .Where(finding => finding.RuleId == "UMV-SRC-009")
+                .ToArray();
+            Require(namespaceAliasFindings.Length == 2 &&
+                    namespaceAliasFindings.Any(finding =>
+                        finding.Description.Contains("Console.ReadLine", StringComparison.Ordinal)) &&
+                    namespaceAliasFindings.Any(finding =>
+                        finding.Description.Contains("Environment.GetCommandLineArgs", StringComparison.Ordinal)),
+                "A namespace-local using alias either became an input source or suppressed real runtime APIs in a separate namespace.");
+            Console.WriteLine("PASS: C# input-source alias checks respect namespace scope instead of scanning unrelated directives.");
+
             Console.WriteLine("PASS: C# input API recognition rejects shadowed Console/Environment parameters, locals, members and aliases while retaining fully qualified System APIs.");
 
             string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");

@@ -83,8 +83,12 @@ internal static class CSharpInputSourceDetector
 
     private static bool IsNameShadowed(SyntaxNode location, string name)
     {
-        if (location.SyntaxTree.GetRoot().DescendantNodes().OfType<UsingDirectiveSyntax>()
-            .Any(directive => directive.Alias?.Name.Identifier.ValueText == name))
+        CompilationUnitSyntax? compilationUnit = location.SyntaxTree.GetRoot() as CompilationUnitSyntax;
+        if (compilationUnit?.Usings.Any(directive =>
+                directive.Alias?.Name.Identifier.ValueText == name) == true ||
+            location.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Any(@namespace =>
+                @namespace.Usings.Any(directive =>
+                    directive.Alias?.Name.Identifier.ValueText == name)))
             return true;
 
         foreach (SyntaxNode ancestor in location.Ancestors())
