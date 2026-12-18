@@ -1874,13 +1874,58 @@ internal static class Program
                     {
                         Process.Start(Console.ReadLine());
                         Process.Start(Environment.GetCommandLineArgs()[0]);
+                        Process.Start(System.Console.ReadLine());
+                        Process.Start(System.Environment.GetCommandLineArgs()[0]);
+                    }
+
+                    public void HandleLocals()
+                    {
+                        var Console = new FakeConsole();
+                        var Environment = new FakeEnvironment();
+                        Process.Start(Console.ReadLine());
+                        Process.Start(Environment.GetCommandLineArgs()[0]);
+                    }
+                }
+
+                public sealed class ShadowedInputMemberHandler
+                {
+                    public FakeConsole Console { get; } = new();
+                    public FakeEnvironment Environment { get; } = new();
+
+                    public void Handle()
+                    {
+                        Process.Start(Console.ReadLine());
+                        Process.Start(Environment.GetCommandLineArgs()[0]);
                     }
                 }
                 """);
             var shadowedInputApiResult = new SourceCodeAnalyzer().Analyze(shadowedInputApiPath);
-            Require(!shadowedInputApiResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
-                "Parameters named Console or Environment were incorrectly treated as system input APIs.");
-            Console.WriteLine("PASS: C# input API recognition rejects locally shadowed Console and Environment identifiers.");
+            SourceFinding[] qualifiedRuntimeFindings = shadowedInputApiResult.Findings
+                .Where(finding => finding.RuleId == "UMV-SRC-009")
+                .ToArray();
+            Require(qualifiedRuntimeFindings.Length == 2 &&
+                    qualifiedRuntimeFindings.All(finding =>
+                        finding.Description.Contains("System.", StringComparison.Ordinal)),
+                "Shadowed Console/Environment parameters, locals or members were treated as system APIs, or fully qualified System APIs stopped being recognized.");
+
+            string aliasedInputApiPath = Path.Combine(tempDirectory, "aliased-input-api.cs");
+            await File.WriteAllTextAsync(aliasedInputApiPath, """
+                using Console = FakeConsole;
+                using Environment = FakeEnvironment;
+
+                public sealed class AliasInputApiHandler
+                {
+                    public void Handle()
+                    {
+                        Process.Start(Console.ReadLine());
+                        Process.Start(Environment.GetCommandLineArgs()[0]);
+                    }
+                }
+                """);
+            var aliasedInputApiResult = new SourceCodeAnalyzer().Analyze(aliasedInputApiPath);
+            Require(!aliasedInputApiResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "Using aliases named Console or Environment were incorrectly treated as system input APIs.");
+            Console.WriteLine("PASS: C# input API recognition rejects shadowed Console/Environment parameters, locals, members and aliases while retaining fully qualified System APIs.");
 
             string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");
             await File.WriteAllTextAsync(branchFlowPath, """
