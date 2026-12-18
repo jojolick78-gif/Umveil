@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Français](README.fr.md) · **Italiano**
 
-[Phase 3](docs/PHASE_3.md) · [Tabella di supporto per formati e linguaggi](docs/SUPPORT_MATRIX.md)
+[Chiusura della fase 3](docs/PHASE_3.md) · [Piano della fase 4](docs/PHASE_4.md) · [Tabella di supporto per formati e linguaggi](docs/SUPPORT_MATRIX.md)
 
 **Umveil** è un ambiente desktop Windows per l'analisi statica del software. Analizza strutturalmente i file PE, ELF e Mach-O, inclusi i binari thin e fat/universal, ed estrae in streaming stringhe ASCII e testo dell'intervallo ASCII codificato in UTF-16LE fino a 50 GiB per file e calcola l'entropia di Shannon e la distribuzione dei byte. Mostra l'avanzamento, supporta l'annullamento cooperativo e non esegue i file analizzati.
 

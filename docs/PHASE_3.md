@@ -1,48 +1,45 @@
 # Phase 3 — semantic source analysis
 
-**Status: IN PROGRESS.**
+**Status: COMPLETE — bounded C# semantic-analysis scope accepted.**
 
-Phase 3 expands source review from bounded syntax and line-oriented heuristics toward compiler-backed program analysis. Implemented slices include same-file C# interprocedural taint propagation, a bounded call-reference graph over an explicitly supplied source set, and cross-file taint propagation through compiler-resolved direct calls with by-value argument mapping and return-value flow. Automatic project discovery, project-file evaluation and complete runtime dispatch remain out of scope.
+Phase 3 establishes a compiler-backed C# source-review path from a single file to an explicitly selected multi-file source set. “Complete” applies to the bounded acceptance scope below; it does not mean complete language semantics, universal taint analysis, a full runtime call graph, or vulnerability proof. Broader features that were part of the original exploration are explicitly transferred to [Phase 4](PHASE_4.md).
 
-## Phase 3 workstreams
+## Accepted scope
 
-| Workstream | Current state | Acceptance target |
+| Workstream | Accepted result | Explicit boundary |
 |---|---|---|
-| C# method binding | Roslyn SemanticModel resolves source method symbols and explicit arguments in one syntax tree. | Keep overloads, named arguments, typed receivers and same-file cross-type calls correct; skip unresolved and dynamic dispatch. |
-| C# multi-file/project analysis | A bounded Roslyn compilation, cross-file taint transfer and WPF multi-select of explicitly selected `.cs` files are implemented. | Add richer source-graph views and summaries; automatic directory crawling/MSBuild project evaluation remain explicitly out of scope. |
-| Interprocedural data flow | Bounded positional/named argument propagation and conservative return propagation work within one file and across explicitly supplied files. Explicit `this.Member` state is also transferred through direct same-type `this.Method()` calls, including partial classes split across files. Sink findings retain the sink file path and line. | Extend to verified field/property semantics, object identity and alias/parameter mapping with conservative joins and regression tests. |
-| Sanitizer and sink modeling | Selected request sources, process/evaluation sinks and SQL sinks exist; sanitizer modeling is not general. | Add API-specific, evidence-backed sanitizer models with tests against bypasses and false trust assumptions. |
-| Other source languages | Several languages still use bounded line-oriented passes. | Add a parser/AST and bounded control/data-flow support one language at a time; publish exact supported syntax and limitations. |
-| Call graphs | A bounded C# project call-reference graph now resolves direct non-virtual targets across the explicitly supplied files; unresolved, ambiguous, dynamic, virtual and external references are retained with separate states. | Add richer source graph views and connect verified edges to conservative data-flow summaries without implying complete runtime dispatch. |
-| Robustness | Deterministic malformed-input corpus and two CI self-test modes are available. | Expand property/differential tests for semantic analysis and parser/front-end edge cases. |
+| C# method binding | Roslyn SemanticModel resolves source declarations, exact overloads, named arguments, typed receivers and supported same-file cross-type calls. | Unresolved, ambiguous, dynamic/delegate, virtual/interface, reduced extension and by-reference cases are not guessed. The narrow single-candidate fallback remains low confidence. |
+| C# multi-file analysis | A bounded Roslyn compilation operates over explicitly supplied .cs files. The WPF Source Review supports multi-select and displays findings for that source set. | No automatic directory crawling, .csproj/MSBuild evaluation or project NuGet-reference loading. |
+| Interprocedural taint | Direct compiler-resolved non-virtual calls transfer tainted by-value arguments and return values across selected files. Findings retain sink file and sink-relative line. | No complete path-sensitive dataflow, general alias/object identity model, or complete field/property semantics. Only explicit this.Member state is transferred through a bound same-type this.Method() call, including partial classes. |
+| Call references | Bounded project call-reference graph links resolved direct calls and retains dynamic, virtual, ambiguous, external and unresolved states distinctly. | This is not complete runtime dispatch and does not resolve the final target of virtual/interface/dynamic calls. |
+| Robustness and fallback | Deterministic regression/self-tests cover semantic binding, flow, call-edge states, source limits and partial results. CI runs the suite with the Rust native module and again without it. | Broader property-based, fuzz and differential testing is transferred to Phase 4. |
 
-## Implemented in the first Phase 3 slice
+## Verification coverage
 
-- Roslyn semantic binding resolves method invocations to exact declarations in the current source file, keyed by symbol identity rather than name/arity.
-- Explicit arguments are mapped to their true parameter symbols, including named arguments and compiler-selected overloads.
-- Resolved calls can cross type boundaries inside the same file, including typed receivers and accessible using-static imports.
-- Ambiguous/unresolved and dynamic calls, virtual/abstract/override dispatch, reduced extension methods, external declarations, and ref/out/in arguments are conservatively skipped. If a host-framework type is missing and Roslyn leaves exactly one same-file method candidate, a narrow positional/by-value fallback is permitted only for exact argument count and methods without optional/params parameters; the resulting flow finding is explicitly marked Low confidence.
-- Existing safety bounds remain: 512 method declarations, call depth 8, 2,048 interprocedural expansions per file and unseeded helper depth 2.
-- Tests cover overload selection, named-argument mapping, same-file typed cross-type flow and conservative rejection of virtual dispatch.
+The regression suite includes:
 
-## Project-source call graph (second slice)
+- exact overload selection and named-argument mapping;
+- cross-file direct-call and return-value propagation with sink-file attribution;
+- explicit this.Member flow across partial-class files;
+- dynamic, virtual, external, ambiguous and unresolved call states;
+- bounded source-set handling that preserves findings from accepted files when a limit is reached;
+- native Rust and managed-fallback execution of the self-test suite.
 
-- `CSharpProjectCallGraphAnalyzer` accepts an explicit path-to-source-text dictionary; it does not crawl directories, discover project files or load references from arbitrary project files.
-- A single Roslyn compilation covers up to 128 supplied C# files, 8 MiB per file, 32 MiB total source, 8,192 method declarations and 32,768 invocation sites. The platform reference set is bounded to 512 trusted platform assemblies.
-- Compiler-bound non-virtual calls are linked to the exact declaration file across the supplied source set. Overload selection and named-argument binding use Roslyn symbols.
-- Dynamic/delegate, virtual/interface, ambiguous, unresolved and external calls are preserved as distinct edge states. The analyzer does not invent a target when Roslyn cannot bind one.
-- `CSharpProjectSourceAnalyzer` combines this graph with interprocedural taint propagation over the same explicit source set. The WPF Source Review page can multi-select `.cs` files and invokes the bounded file loader; it never executes source code or evaluates project files. Direct non-virtual calls transfer by-value arguments and tainted helper return values into sinks in another file.
-- Cross-file findings include `SourceFile` for the sink; line/evidence coordinates refer to that source file. Source origins are retained in the flow trace.
-- Self-tests exercise cross-file named-argument binding, return-value flow, sink attribution and same-instance `this.Member` transfer across partial files, plus dynamic, virtual, external and ambiguous call states.
-- The project API remains bounded to 128 files, 8 MiB per file, 32 MiB combined source, 8,192 method declarations, 32,768 invocation sites, 2,048 interprocedural expansions and 200 findings.
+The implementation baseline was validated on commit 924533cc2ae974c75318fc1c3ea3c8ac97f350ad by GitHub Actions run [#468](https://github.com/jojolick78-gif/Umveil/actions/runs/50312788833). The documentation synchronization commit must also pass the full workflow before this status is treated as finally accepted.
 
-## Explicit non-goals for this slice
+## Transferred to Phase 4
 
-- No implicit directory/project crawl, no automatic `.csproj` evaluation and no loading of project-defined build properties or NuGet references. Callers must explicitly supply source files and project-specific references remain unsupported.
-- Only direct syntactic `this.Member` state is carried across an explicitly bound same-type `this.Method()` call. General object-field/property semantics, different object instances, alias analysis and getter/setter behavior are not modeled; no claim of a complete runtime call graph, complete C# language semantics, all-framework API modeling or vulnerability proof.
-- No automatic execution of analyzed code.
-- No general sanitizer inference; only explicit, reviewed models may be added.
+These items remain unimplemented or partial and are not represented as Phase 3 features:
+
+1. General field/property semantics, object identity, alias analysis, accessor behavior, interprocedural joins and broader parameter/by-reference models.
+2. Reviewed, API- and context-specific sanitizer models; source/sink catalog expansion beyond the selected current models.
+3. Compiler-backed parser/AST/CFG and data-flow frontends for Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go and PowerShell. These languages currently retain bounded line-oriented analysis.
+4. Richer call-graph visualization, graph summaries and integration of verified graph edges into richer data-flow summaries.
+5. Property-based, fuzz and differential tests for language frontends and semantic-analysis edge cases.
+6. Isolated disposable-VM dynamic analysis, in-VM process/file/registry/network telemetry and safe result correlation with static findings.
+
+The reason for deferral is deliberate: each item requires its own semantic contract, limits, deterministic regressions and safety review. Guessing at object identity, sanitizer trust or runtime dispatch would create misleading findings. The next phase can implement and verify these capabilities independently without weakening the guarantees already accepted here.
 
 ## Completion rule
 
-Phase 3 is complete only after the implementation, acceptance tests, documentation and CI result refer to the same commit. Each workstream must state its syntax/semantic limits and retain unresolved targets rather than inventing a target. The Phase 3 status remains **in progress** until every planned acceptance item is either completed or formally moved to a later phase with documented justification.
+Phase 3 is complete for the bounded scope above when the implementation, regression tests, support documentation and successful full CI run refer to the same repository revision. Any failure on the final synchronization revision returns this status to IN PROGRESS until corrected.

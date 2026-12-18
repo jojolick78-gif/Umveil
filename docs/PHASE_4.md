@@ -1,0 +1,85 @@
+# Phase 4 — advanced analysis and isolated dynamic inspection
+
+**Status: PLANNED.** This document is a roadmap, not a claim that these capabilities are already implemented.
+
+Phase 4 takes the accepted bounded C# static-analysis baseline from [Phase 3](PHASE_3.md) and expands it in separately testable modules. Every new analysis must retain explicit uncertainty, resource limits and evidence. No analyzer may infer a safe sanitizer, object identity or runtime call target from a method name alone.
+
+## Workstreams
+
+### 1. Richer C# data-flow semantics
+
+- Model field and property reads/writes beyond the limited explicit this.Member transfer currently supported.
+- Track object-instance identity only when it can be established by compiler-bound, conservative rules; avoid merging unrelated receivers.
+- Add alias and parameter/return mapping with conservative state joins for branches and loops.
+- Treat getters, setters, auto-properties, ref-like behavior and inheritance as explicit, separately tested cases.
+- Keep dynamic, virtual and interface dispatch unresolved unless a supported, evidence-backed rule can identify a safe target.
+
+**Acceptance:** deterministic tests cover positive and negative flows, different object instances, aliases, property accessors, branch joins, recursion and configured limits. Findings must preserve origin, sink file/line and the reason for every propagated edge.
+
+### 2. Source, sink and sanitizer models
+
+- Expand request, environment, file, process, database and network source/sink models where evidence supports them.
+- Add sanitizer models only for specific APIs, overloads, encodings and output contexts.
+- Distinguish validation from encoding and escaping; do not treat generic string transformations as sanitizers.
+- Add bypass and false-trust regressions for each model.
+
+**Acceptance:** every model has documented API signatures, context assumptions, positive tests, bypass tests and negative tests. Unknown APIs remain unknown rather than being treated as safe.
+
+### 3. Compiler-backed frontends for additional languages
+
+Implement one target language at a time, starting with a documented subset rather than claiming broad language support at once.
+
+Candidate order:
+1. Python source AST and bounded CFG/data-flow.
+2. JavaScript/TypeScript AST and bounded CFG/data-flow.
+3. PHP, Go, PowerShell and other currently line-oriented targets.
+
+Java/Kotlin class-file parsing and pseudocode inspection remain separate from Java/Kotlin source-code analysis.
+
+**Acceptance:** each frontend publishes its supported syntax and language/runtime versions, deterministic parse errors, control-flow limits, source/sink rules and regression corpus. Unsupported syntax must be reported or conservatively skipped.
+
+### 4. Call-graph and report integration
+
+- Add a bounded graph view for explicitly selected source sets, with per-edge resolution state and evidence.
+- Show unresolved and dynamic/virtual edges rather than hiding them.
+- Connect only verified edges to data-flow summaries and preserve sink coordinates in exported reports.
+- Keep project discovery and build evaluation opt-in and bounded; never execute arbitrary build scripts merely to inspect source.
+
+**Acceptance:** the graph view matches the analyzer's structured result, is bounded for large projects, and reports truncation. Exported findings retain file paths, line numbers, confidence and evidence.
+
+### 5. Semantic-analysis robustness
+
+- Add property-based and mutation-generated tests for malformed source and parser/front-end boundaries.
+- Add differential checks where a trustworthy compiler or independent parser can serve as an oracle.
+- Test deterministic output, cancellation, resource limits, partial results and hostile input sizes.
+- Keep native and managed-fallback paths behaviorally aligned where they share a contract.
+
+**Acceptance:** generated tests are reproducible from recorded seeds; crashes, hangs and unbounded allocations are excluded by limits; regression cases are retained.
+
+### 6. Isolated dynamic-analysis lab
+
+- Design an optional disposable virtual-machine workflow, separated from ordinary static inspection.
+- Require an explicit user-selected sample and clear confirmation before any execution.
+- Use snapshots/revert, resource/time limits, restricted networking, no host credentials and no writable host-shared folders by default.
+- Collect bounded process, file, registry and network activity inside the guest and correlate it with static findings.
+- Preserve the distinction between observed behavior and inferred intent.
+
+**Acceptance:** destructive tests show that guest state is disposable, host files and credentials are not exposed, networking follows policy, collection is bounded, cancellation works and a complete activity report is produced. Static analysis remains the default and never launches the sample.
+
+## Cross-cutting rules
+
+- Keep all analysis read-only unless the user explicitly starts the isolated dynamic workflow.
+- Never claim source reconstruction, language semantics, sanitizer safety or runtime dispatch beyond tested behavior.
+- Every limit hit must be surfaced as a partial result, not a silent success.
+- Every milestone must update README files in all supported languages, the support matrix, architecture notes, regression tests and CI.
+- A workstream is complete only when its code, tests, docs and successful CI run refer to the same commit.
+
+## Ordering
+
+1. Establish the source/sink/sanitizer contracts and expand C# dataflow tests.
+2. Implement richer C# field/property and alias semantics.
+3. Add the first additional-language frontend and its support matrix entry.
+4. Add graph/report presentation and broaden generated robustness tests.
+5. Design and validate the isolated dynamic lab as a separate opt-in subsystem.
+
+This ordering is a planning baseline. Each workstream may be split into smaller accepted slices; no estimated completion date or unsupported capability claim is implied.
