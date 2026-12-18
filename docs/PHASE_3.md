@@ -9,11 +9,11 @@ Phase 3 expands source review from bounded syntax and line-oriented heuristics t
 | Workstream | Current state | Acceptance target |
 |---|---|---|
 | C# method binding | Roslyn SemanticModel resolves source method symbols and explicit arguments in one syntax tree. | Keep overloads, named arguments, typed receivers and same-file cross-type calls correct; skip unresolved and dynamic dispatch. |
-| C# multi-file/project analysis | Not implemented. | Build a bounded compilation from an explicitly selected project/source set; resolve symbols across files without scanning unrelated files implicitly. |
+| C# multi-file/project analysis | A bounded Roslyn call-reference graph compiles an explicitly supplied source set and resolves direct non-virtual calls across files. | Expand compiler-bound edges into conservative cross-file argument/return data flow; retain unresolved, ambiguous, dynamic and virtual targets. |
 | Interprocedural data flow | Bounded positional/named argument propagation and conservative return propagation are implemented for resolved same-file calls. | Add field/property propagation and explicit alias/parameter mapping with conservative joins and regression tests. |
 | Sanitizer and sink modeling | Selected request sources, process/evaluation sinks and SQL sinks exist; sanitizer modeling is not general. | Add API-specific, evidence-backed sanitizer models with tests against bypasses and false trust assumptions. |
 | Other source languages | Several languages still use bounded line-oriented passes. | Add a parser/AST and bounded control/data-flow support one language at a time; publish exact supported syntax and limitations. |
-| Call graphs | Format-specific partial references and bounded C# call propagation exist. | Add a source call graph only where binding is proven; preserve unresolved and dynamic targets as unresolved. |
+| Call graphs | A bounded C# project call-reference graph now resolves direct non-virtual targets across the explicitly supplied files; unresolved, ambiguous, dynamic, virtual and external references are retained with separate states. | Add richer source graph views and connect verified edges to conservative data-flow summaries without implying complete runtime dispatch. |
 | Robustness | Deterministic malformed-input corpus and two CI self-test modes are available. | Expand property/differential tests for semantic analysis and parser/front-end edge cases. |
 
 ## Implemented in the first Phase 3 slice
@@ -25,10 +25,19 @@ Phase 3 expands source review from bounded syntax and line-oriented heuristics t
 - Existing safety bounds remain: 512 method declarations, call depth 8, 2,048 interprocedural expansions per file and unseeded helper depth 2.
 - Tests cover overload selection, named-argument mapping, same-file typed cross-type flow and conservative rejection of virtual dispatch.
 
+## Project-source call graph (second slice)
+
+- `CSharpProjectCallGraphAnalyzer` accepts an explicit path-to-source-text dictionary; it does not crawl directories, discover project files or load references from arbitrary project files.
+- A single Roslyn compilation covers up to 128 supplied C# files, 8 MiB per file, 32 MiB total source, 8,192 method declarations and 32,768 invocation sites. The platform reference set is bounded to 512 trusted platform assemblies.
+- Compiler-bound non-virtual calls are linked to the exact declaration file across the supplied source set. Overload selection and named-argument binding use Roslyn symbols.
+- Dynamic/delegate, virtual/interface, ambiguous, unresolved and external calls are preserved as distinct edge states. The analyzer does not invent a target when Roslyn cannot bind one.
+- This graph is separate from the per-file taint analyzer: it does not yet propagate tainted values across file boundaries, and it is not a complete runtime call graph.
+- Self-tests exercise cross-file overload binding plus dynamic, virtual, external and ambiguous calls.
+
 ## Explicit non-goals for this slice
 
-- No implicit directory/project crawl and no cross-file or cross-project binding.
-- No claim of a complete call graph, complete C# language semantics, all-framework API modeling or vulnerability proof.
+- No implicit directory/project crawl, no automatic `.csproj` evaluation and no loading of project-defined build properties or NuGet references.
+- No claim of a complete runtime call graph, complete C# language semantics, all-framework API modeling or vulnerability proof.
 - No automatic execution of analyzed code.
 - No general sanitizer inference; only explicit, reviewed models may be added.
 

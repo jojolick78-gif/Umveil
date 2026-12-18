@@ -1877,6 +1877,89 @@ internal static class Program
                 "Semantic source flow assumed a concrete target for a virtual call.");
             Console.WriteLine("PASS: Semantic C# flow follows typed cross-type receivers and conservatively skips virtual dispatch.");
 
+            var projectCallGraph = CSharpProjectCallGraphAnalyzer.Analyze(
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Caller.cs"] = """
+                        using ProjectGraphDemo;
+
+                        namespace ProjectGraphDemo;
+
+                        public sealed class ProjectGraphCaller
+                        {
+                            public void Handle(string input)
+                            {
+                                ProjectGraphHelper.Run(value: input);
+                            }
+
+                            public void HandleDynamic(dynamic executor, string input)
+                            {
+                                executor.Run(input);
+                            }
+
+                            public void HandleVirtual(ProjectGraphBase executor, string input)
+                            {
+                                executor.Run(input);
+                            }
+
+                            public void HandleExternal(string input)
+                            {
+                                System.Console.WriteLine(input);
+                            }
+
+                            public void HandleAmbiguous()
+                            {
+                                ProjectGraphHelper.Run(value: null);
+                            }
+                        }
+                        """,
+                    ["Helpers.cs"] = """
+                        namespace ProjectGraphDemo;
+
+                        public static class ProjectGraphHelper
+                        {
+                            public static void Run(string value) { }
+                            public static void Run(System.Uri value) { }
+                        }
+
+                        public class ProjectGraphBase
+                        {
+                            public virtual void Run(string value) { }
+                        }
+                        """
+                });
+
+            CSharpProjectCallEdge projectResolvedCall = projectCallGraph.Edges.Single(edge =>
+                edge.CallerFile == "Caller.cs" &&
+                edge.Call.Contains("ProjectGraphHelper.Run(value: input)", StringComparison.Ordinal));
+            Require(projectCallGraph.AnalyzedFiles.Count == 2 &&
+                    projectResolvedCall.Resolution == CSharpProjectCallResolution.Resolved &&
+                    projectResolvedCall.TargetFile == "Helpers.cs" &&
+                    projectResolvedCall.TargetMethod?.Contains("Run(string)", StringComparison.Ordinal) == true,
+                "The explicit multi-file C# compilation did not resolve the named-argument overload to its exact declaration in another file.");
+
+            Require(projectCallGraph.Edges.Any(edge =>
+                        edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal) &&
+                        edge.Resolution == CSharpProjectCallResolution.Dynamic) &&
+                    projectCallGraph.Edges.Any(edge =>
+                        edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal) &&
+                        edge.Resolution == CSharpProjectCallResolution.VirtualDispatch) == false,
+                "A dynamic invocation was not preserved as a dynamic, unresolved call reference.");
+
+            Require(projectCallGraph.Edges.Any(edge =>
+                        edge.CallerFile == "Caller.cs" &&
+                        edge.Resolution == CSharpProjectCallResolution.VirtualDispatch &&
+                        edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal)) &&
+                    projectCallGraph.Edges.Any(edge =>
+                        edge.Resolution == CSharpProjectCallResolution.External &&
+                        edge.Call.Contains("System.Console.WriteLine", StringComparison.Ordinal)) &&
+                    projectCallGraph.Edges.Any(edge =>
+                        edge.Resolution == CSharpProjectCallResolution.Ambiguous &&
+                        edge.Call.Contains("ProjectGraphHelper.Run(value: null)", StringComparison.Ordinal)),
+                "The project call graph did not preserve virtual, external and ambiguous call references separately.");
+
+            Console.WriteLine("PASS: Explicit multi-file C# call graph resolves exact cross-file symbols and retains dynamic, virtual, external and ambiguous calls.");
+
             string explicitThisFlowPath = Path.Combine(tempDirectory, "explicit-this-command-flow.cs");
             await File.WriteAllTextAsync(explicitThisFlowPath, """
                 public sealed class ExplicitThisHandler
