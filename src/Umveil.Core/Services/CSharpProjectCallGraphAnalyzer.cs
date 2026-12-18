@@ -32,25 +32,25 @@ public static class CSharpProjectCallGraphAnalyzer
         ArgumentNullException.ThrowIfNull(sourceFiles);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (sourceFiles.Count > MaximumSourceFiles)
-        {
-            return new CSharpProjectCallGraphResult(
-                Array.Empty<string>(),
-                Array.Empty<CSharpProjectCallEdge>(),
-                [$"Input contains {sourceFiles.Count} files; the limit is {MaximumSourceFiles}. No files were analyzed."],
-                true);
-        }
-
         var notes = new List<string>();
         var selected = new List<(string Path, SyntaxTree Tree)>();
-        bool inputLimitReached = false;
+        bool inputLimitReached = sourceFiles.Count > MaximumSourceFiles;
+        if (inputLimitReached)
+            notes.Add($"Input contains {sourceFiles.Count} files; only the first {MaximumSourceFiles} path-sorted entries will be considered.");
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long totalBytes = 0;
+        int examinedSourceEntries = 0;
 
         foreach (KeyValuePair<string, string> item in sourceFiles
                      .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (examinedSourceEntries++ >= MaximumSourceFiles)
+            {
+                inputLimitReached = true;
+                break;
+            }
+
             string path = item.Key?.Trim() ?? string.Empty;
             string source = item.Value ?? string.Empty;
 

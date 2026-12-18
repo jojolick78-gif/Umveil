@@ -2010,6 +2010,43 @@ internal static class Program
                 "Cross-file taint propagation did not retain source, named-argument, return-value and sink evidence.");
             Console.WriteLine("PASS: C# project analysis propagates taint across files, named parameters and returned values with correct sink-file coordinates.");
 
+            var overLimitSources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["01-Handler.cs"] = """
+                    namespace CrossFileLimit;
+                    public static class Handler
+                    {
+                        public static void Run()
+                        {
+                            string command = HttpContext.Request.Query["cmd"];
+                            Helper.Start(supplied: command);
+                        }
+                    }
+                    """,
+                ["02-Helper.cs"] = """
+                    namespace CrossFileLimit;
+                    public static class Helper
+                    {
+                        public static void Start(string supplied)
+                        {
+                            Process.Start(supplied);
+                        }
+                    }
+                    """
+            };
+            for (int index = 0; index < 127; index++)
+                overLimitSources[$"zz-Filler-{index:D3}.cs"] =
+                    $"namespace CrossFileLimit; public sealed class Filler{index:D3} {{ }}";
+            CSharpProjectSourceAnalysisResult overLimitResult =
+                CSharpProjectSourceAnalyzer.Analyze(overLimitSources);
+            Require(overLimitResult.LimitReached &&
+                    overLimitResult.AnalyzedFiles.Count == 128 &&
+                    overLimitResult.Findings.Any(finding =>
+                        finding.RuleId == "UMV-SRC-009" &&
+                        finding.SourceFile == "02-Helper.cs"),
+                "The project source-set limit discarded all findings instead of preserving the first 128 path-sorted files.");
+            Console.WriteLine("PASS: C# project analysis preserves taint findings while marking a source-file-count-limited result partial.");
+
             string projectSourcePath = Path.Combine(tempDirectory, "ProjectSourceLoader.cs");
             await File.WriteAllTextAsync(projectSourcePath,
                 "namespace ProjectSourceLoader; public static class Entry { public static void Start() { } }");

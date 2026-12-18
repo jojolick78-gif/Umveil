@@ -80,8 +80,6 @@ internal static class CSharpInterproceduralFlowAnalyzer
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (projectMode && sourceFiles.Count > MaximumProjectFiles)
-            return Array.Empty<SourceFinding>();
 
         int maximumFiles = projectMode ? MaximumProjectFiles : 1;
         int maximumMethods = projectMode ? MaximumProjectMethods : MaximumMethods;
@@ -90,12 +88,13 @@ internal static class CSharpInterproceduralFlowAnalyzer
         var documents = new List<(string Path, SyntaxTree Tree, SourceText Text, CompilationUnitSyntax Root)>();
         var sourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long totalBytes = 0;
+        int examinedSourceEntries = 0;
 
         foreach (KeyValuePair<string, string> item in sourceFiles
                      .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (documents.Count >= maximumFiles)
+            if (examinedSourceEntries++ >= maximumFiles || documents.Count >= maximumFiles)
                 break;
 
             string path = projectMode ? item.Key?.Trim() ?? string.Empty : string.Empty;
