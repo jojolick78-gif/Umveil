@@ -1856,6 +1856,32 @@ internal static class Program
                 "Ordinary local methods named input or ReadLine were incorrectly treated as untrusted input sources.");
             Console.WriteLine("PASS: C# source detection distinguishes Console input APIs from ordinary methods named input or ReadLine.");
 
+            string shadowedInputApiPath = Path.Combine(tempDirectory, "shadowed-input-api.cs");
+            await File.WriteAllTextAsync(shadowedInputApiPath, """
+                public sealed class FakeConsole
+                {
+                    public string ReadLine() => "fixed command";
+                }
+
+                public sealed class FakeEnvironment
+                {
+                    public string[] GetCommandLineArgs() => new[] { "fixed command" };
+                }
+
+                public sealed class ShadowedInputApiHandler
+                {
+                    public void Handle(FakeConsole Console, FakeEnvironment Environment)
+                    {
+                        Process.Start(Console.ReadLine());
+                        Process.Start(Environment.GetCommandLineArgs()[0]);
+                    }
+                }
+                """);
+            var shadowedInputApiResult = new SourceCodeAnalyzer().Analyze(shadowedInputApiPath);
+            Require(!shadowedInputApiResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "Parameters named Console or Environment were incorrectly treated as system input APIs.");
+            Console.WriteLine("PASS: C# input API recognition rejects locally shadowed Console and Environment identifiers.");
+
             string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");
             await File.WriteAllTextAsync(branchFlowPath, """
                 public sealed class BranchHandler

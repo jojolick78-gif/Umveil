@@ -353,7 +353,7 @@ internal static class CSharpAstFlowAnalyzer
                 state.TryGetValue(identifier.Identifier.ValueText, out Taint? taint))
                 return taint;
 
-            if (IsUntrustedSource(node))
+            if (CSharpInputSourceDetector.IsUntrustedSource(node))
             {
                 string origin = node.ToString();
                 int line = LineOf(node, sourceText);
@@ -362,49 +362,6 @@ internal static class CSharpAstFlowAnalyzer
         }
 
         return null;
-    }
-
-    private static bool IsUntrustedSource(SyntaxNode node)
-    {
-        if (node is MemberAccessExpressionSyntax member)
-        {
-            string name = member.Name.Identifier.ValueText;
-            string receiver = member.Expression.ToString();
-            bool requestReceiver =
-                receiver.Equals("Request", StringComparison.OrdinalIgnoreCase) ||
-                receiver.Equals("request", StringComparison.OrdinalIgnoreCase) ||
-                receiver.Equals("req", StringComparison.OrdinalIgnoreCase) ||
-                receiver.EndsWith(".Request", StringComparison.OrdinalIgnoreCase) ||
-                receiver.EndsWith(".request", StringComparison.OrdinalIgnoreCase);
-
-            if (requestReceiver && name is "Query" or "Form" or "Headers" or "Body" or "Params")
-                return true;
-
-        }
-
-        if (node is InvocationExpressionSyntax invocation)
-        {
-            string method = GetInvokedMemberName(invocation.Expression);
-            string receiver = invocation.Expression is MemberAccessExpressionSyntax memberAccess
-                ? memberAccess.Expression.ToString()
-                : string.Empty;
-
-            if (method == "ReadLine" &&
-                (receiver.Equals("Console", StringComparison.Ordinal) ||
-                 receiver.Equals("System.Console", StringComparison.Ordinal) ||
-                 receiver.Equals("Console.In", StringComparison.Ordinal) ||
-                 receiver.Equals("System.Console.In", StringComparison.Ordinal)))
-                return true;
-            if (method == "GetCommandLineArgs" &&
-                (receiver.Equals("Environment", StringComparison.Ordinal) ||
-                 receiver.Equals("System.Environment", StringComparison.Ordinal)))
-                return true;
-            if (method == "getParameter" &&
-                receiver.Contains("request", StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
     }
 
     private static string? GetAssignedIdentifier(ExpressionSyntax expression) =>
