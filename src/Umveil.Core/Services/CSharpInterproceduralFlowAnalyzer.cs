@@ -38,7 +38,8 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private sealed record BoundCall(
         Callable Target,
         IReadOnlyList<ArgumentBinding> Arguments,
-        bool UsedSingleCandidateFallback);
+        bool UsedSingleCandidateFallback,
+        bool CarriesThisMemberState);
     private sealed record SinkSite(IReadOnlyList<ArgumentSyntax> InputArguments);
     private sealed record Callable(
         string Owner,
@@ -262,8 +263,13 @@ internal static class CSharpInterproceduralFlowAnalyzer
                         .ToArray();
                 }
 
+                bool carriesThisMemberState =
+                    target.Owner == GetContainingTypeKey(invocation) &&
+                    invocation.Expression is MemberAccessExpressionSyntax receiverCall &&
+                    IsThisInstanceReceiver(semanticModel, receiverCall.Expression, invocation, cancellationToken);
+
                 resolvedCalls[new InvocationKey(invocation.SyntaxTree, invocation.SpanStart, invocation.Span.Length)] =
-                    new BoundCall(target, arguments, usedSingleCandidateFallback);
+                    new BoundCall(target, arguments, usedSingleCandidateFallback, carriesThisMemberState);
             }
 
             if (examinedCallSites >= maximumCallSites)
@@ -676,10 +682,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
             hasTaintedArgument = true;
         }
 
-        bool carriesThisMemberState =
-            invocation.Expression is MemberAccessExpressionSyntax receiverCall &&
-            IsThisInstanceReceiver(receiverCall.Expression, invocation) &&
-            target.Owner == GetContainingTypeKey(invocation);
+        bool carriesThisMemberState = boundCall.CarriesThisMemberState;
         if (carriesThisMemberState)
         {
             foreach ((string key, Taint value) in state)
@@ -910,56 +913,128 @@ internal static class CSharpInterproceduralFlowAnalyzer
     }
 
     private static bool IsThisInstanceReceiver(
+        SemanticModel semanticModel,
         ExpressionSyntax receiver,
-        InvocationExpressionSyntax invocation)
+        InvocationExpressionSyntax invocation,
+        CancellationToken cancellationToken)
     {
+        while (receiver is ParenthesizedExpressionSyntax parenthesized)
+            receiver = parenthesized.Expression;
+
         if (receiver is ThisExpressionSyntax)
             return true;
 
-        if (receiver is not IdentifierNameSyntax identifier)
+        if (receiver is not IdentifierNameSyntax identifier ||
+            semanticModel.GetSymbolInfo(identifier, cancellationToken).Symbol is not ILocalSymbol local)
+        {
             return false;
+        }
 
-        // Support a deliberately narrow alias model: locals in the current callable,
-        // declared in a lexical block containing the call, and initialized from this
-        // or from an earlier alias in the same scope. Arbitrary object assignments,
-        // parameters and heap aliases are not inferred.
         SyntaxNode? callable = invocation.Ancestors().FirstOrDefault(node =>
-            node is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AccessorDeclarationSyntax);
+            node is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AccessorDeclarationSyntax or
+                ParenthesizedLambdaExpressionSyntax or SimpleLambdaExpressionSyntax or AnonymousMethodExpressionSyntax);
         if (callable is null)
             return false;
 
-        HashSet<BlockSyntax> callScopes = invocation.Ancestors()
-            .OfType<BlockSyntax>()
-            .ToHashSet();
-        if (callScopes.Count == 0)
+        return IsLocalAliasOfThis(
+            semanticModel,
+            local,
+            invocation,
+            callable,
+            new HashSet<ISymbol>(SymbolEqualityComparer.Default),
+            cancellationToken);
+    }
+
+    private static bool IsLocalAliasOfThis(
+        SemanticModel semanticModel,
+        ILocalSymbol local,
+        SyntaxNode useLocation,
+        SyntaxNode callable,
+        HashSet<ISymbol> visited,
+        CancellationToken cancellationToken)
+    {
+        if (!visited.Add(local))
             return false;
 
-        var thisAliases = new HashSet<string>(StringComparer.Ordinal);
-        foreach (VariableDeclaratorSyntax variable in callable.DescendantNodes()
-                     .OfType<VariableDeclaratorSyntax>()
-                     .Where(variable => variable.SpanStart < invocation.SpanStart)
-                     .OrderBy(variable => variable.SpanStart))
+        VariableDeclaratorSyntax? declaration = local.DeclaringSyntaxReferences
+            .Select(reference => reference.GetSyntax(cancellationToken))
+            .OfType<VariableDeclaratorSyntax>()
+            .SingleOrDefault();
+        if (declaration?.Initializer is null ||
+            !callable.Span.Contains(declaration.Span) ||
+            declaration.SpanStart >= useLocation.SpanStart ||
+            IsLocalReassignedBefore(semanticModel, local, declaration, useLocation, callable, cancellationToken))
         {
-            if (variable.Initializer is null ||
-                variable.Ancestors().OfType<BlockSyntax>().FirstOrDefault() is not BlockSyntax declarationScope ||
-                !callScopes.Contains(declarationScope))
+            return false;
+        }
+
+        ExpressionSyntax initializer = declaration.Initializer.Value;
+        while (initializer is ParenthesizedExpressionSyntax parenthesized)
+            initializer = parenthesized.Expression;
+
+        if (initializer is ThisExpressionSyntax)
+            return true;
+
+        if (initializer is IdentifierNameSyntax sourceIdentifier &&
+            semanticModel.GetSymbolInfo(sourceIdentifier, cancellationToken).Symbol is ILocalSymbol sourceLocal)
+        {
+            // Resolve the source local at the alias declaration site. This respects lexical
+            // binding and ensures the source alias was still stable when it was copied.
+            return IsLocalAliasOfThis(
+                semanticModel,
+                sourceLocal,
+                declaration,
+                callable,
+                visited,
+                cancellationToken);
+        }
+
+        return false;
+    }
+
+    private static bool IsLocalReassignedBefore(
+        SemanticModel semanticModel,
+        ILocalSymbol local,
+        VariableDeclaratorSyntax declaration,
+        SyntaxNode useLocation,
+        SyntaxNode callable,
+        CancellationToken cancellationToken)
+    {
+        foreach (AssignmentExpressionSyntax assignment in callable.DescendantNodes()
+                     .OfType<AssignmentExpressionSyntax>())
+        {
+            if (assignment.SpanStart <= declaration.Span.End ||
+                assignment.SpanStart >= useLocation.SpanStart)
             {
                 continue;
             }
 
-            ExpressionSyntax value = variable.Initializer.Value;
-            while (value is ParenthesizedExpressionSyntax parenthesized)
-                value = parenthesized.Expression;
-
-            if (value is ThisExpressionSyntax ||
-                value is IdentifierNameSyntax sourceAlias &&
-                thisAliases.Contains(sourceAlias.Identifier.ValueText))
+            if (SymbolEqualityComparer.Default.Equals(
+                    semanticModel.GetSymbolInfo(assignment.Left, cancellationToken).Symbol,
+                    local))
             {
-                thisAliases.Add(variable.Identifier.ValueText);
+                return true;
             }
         }
 
-        return thisAliases.Contains(identifier.Identifier.ValueText);
+        foreach (ArgumentSyntax argument in callable.DescendantNodes().OfType<ArgumentSyntax>())
+        {
+            if (argument.RefOrOutKeyword.RawKind == 0 ||
+                argument.SpanStart <= declaration.Span.End ||
+                argument.SpanStart >= useLocation.SpanStart)
+            {
+                continue;
+            }
+
+            if (SymbolEqualityComparer.Default.Equals(
+                    semanticModel.GetSymbolInfo(argument.Expression, cancellationToken).Symbol,
+                    local))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsLocalFunctionInScope(
