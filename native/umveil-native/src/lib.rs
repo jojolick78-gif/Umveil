@@ -286,6 +286,37 @@ mod tests {
         assert_eq!(both.iter().find(|s|s.value=="crosses chunk boundary").unwrap().offset,start as u64);
     }
     #[test]
+    fn preserves_utf16le_chunk_boundary_and_offsets() {
+        let marker = "crosses UTF-16LE chunk boundary";
+        let units: Vec<u16> = marker.encode_utf16().collect();
+        let start = CHUNK_BYTES - 8;
+        let mut data = vec![0u8; CHUNK_BYTES + units.len() * 2 + 4];
+        for (index, unit) in units.iter().enumerate() {
+            let offset = start + index * 2;
+            data[offset..offset + 2].copy_from_slice(&unit.to_le_bytes());
+        }
+
+        let first_length = (CHUNK_BYTES + MAX_STRING_LENGTH * 2 + 2).min(data.len());
+        let first = scan_window(&data[..first_length], 0, 0, CHUNK_BYTES as u64, 20);
+        let second = scan_window(
+            &data[CHUNK_BYTES - 2..],
+            (CHUNK_BYTES - 2) as u64,
+            CHUNK_BYTES as u64,
+            data.len() as u64,
+            20,
+        );
+        let mut both = first;
+        both.extend(second);
+
+        let matches: Vec<&FoundString> = both.iter()
+            .filter(|item| item.value == marker)
+            .collect();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].encoding, "UTF-16LE");
+        assert_eq!(matches[0].offset, start as u64);
+    }
+
+    #[test]
     fn scans_streamed_file_across_chunk_boundary() {
         use std::io::Write;
         use std::time::{SystemTime, UNIX_EPOCH};
