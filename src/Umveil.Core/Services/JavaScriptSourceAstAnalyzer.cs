@@ -628,11 +628,22 @@ internal static class JavaScriptSourceAstAnalyzer
                         SkipTypeAnnotation("=", ",", ";");
                     if (Match("="))
                     {
-                        Expression value = ParseExpression(line, allowLineBreak: false);
-                        if (TryGetRequiredModule(value) is string module)
-                            statements.Add(new ImportStatement(line, [new ImportBinding(name, module)]));
+                        if (LooksLikeArrowFunction())
+                        {
+                            FunctionStatement? arrow = ParseArrowFunction(line, name);
+                            if (arrow is not null)
+                                statements.Add(arrow);
+                            else
+                                AddDiagnostic($"Line {line}: arrow function could not be represented in the supported subset.");
+                        }
                         else
-                            statements.Add(new AssignmentStatement(line, name, value));
+                        {
+                            Expression value = ParseExpression(line, allowLineBreak: false);
+                            if (TryGetRequiredModule(value) is string module)
+                                statements.Add(new ImportStatement(line, [new ImportBinding(name, module)]));
+                            else
+                                statements.Add(new AssignmentStatement(line, name, value));
+                        }
                     }
                     else
                     {
@@ -651,6 +662,86 @@ internal static class JavaScriptSourceAstAnalyzer
                 1 => statements[0],
                 _ => new GroupStatement(line, statements)
             };
+        }
+
+        private bool LooksLikeArrowFunction()
+        {
+            int offset = Is("async") ? 1 : 0;
+            if (Peek(offset).Text == "(")
+            {
+                int nesting = 0;
+                int cursor = offset;
+                for (; _index + cursor < _tokens.Count; cursor++)
+                {
+                    string token = Peek(cursor).Text;
+                    if (token == "(") nesting++;
+                    else if (token == ")" && --nesting == 0)
+                    {
+                        cursor++;
+                        while (_index + cursor < _tokens.Count && Peek(cursor).Text == ":")
+                        {
+                            cursor++;
+                            while (_index + cursor < _tokens.Count && Peek(cursor).Text != "=>")
+                                cursor++;
+                        }
+                        return _index + cursor < _tokens.Count && Peek(cursor).Text == "=>";
+                    }
+                }
+                return false;
+            }
+            return Peek(offset).Kind == TokenKind.Identifier && Peek(offset + 1).Text == "=>";
+        }
+
+        private FunctionStatement? ParseArrowFunction(int line, string name)
+        {
+            Match("async");
+            var parameters = new List<string>();
+            if (Match("("))
+            {
+                while (!AtEnd && !Is(")"))
+                {
+                    if (Current.Kind == TokenKind.Identifier)
+                    {
+                        string parameter = Advance().Text;
+                        if (!parameters.Contains(parameter, StringComparer.Ordinal))
+                            parameters.Add(parameter);
+                        if (Match("?")) { }
+                        if (Match(":"))
+                            SkipTypeAnnotation(",", ")");
+                    }
+                    else
+                    {
+                        Advance();
+                    }
+                    if (!Match(",")) break;
+                }
+                Match(")");
+            }
+            else if (Current.Kind == TokenKind.Identifier)
+            {
+                parameters.Add(Advance().Text);
+            }
+            else
+            {
+                return null;
+            }
+
+            if (Match(":"))
+                SkipTypeAnnotation("=>");
+            if (!Match("=>"))
+                return null;
+
+            IReadOnlyList<Statement> body;
+            if (Is("{"))
+            {
+                body = ParseBlock(1);
+            }
+            else
+            {
+                Expression expression = ParseExpression(line, allowLineBreak: false);
+                body = [new ReturnStatement(line, expression)];
+            }
+            return new FunctionStatement(line, name, parameters, body);
         }
 
         private void SkipTypeAnnotation(params string[] stopTokens)
