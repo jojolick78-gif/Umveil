@@ -2045,6 +2045,18 @@ internal static class Program
                 "Untrusted file names, notes or embedded strings were not safely HTML-encoded in the report.");
             Console.WriteLine("PASS: Untrusted report metadata, notes and embedded strings are HTML-encoded.");
 
+            string oversizedArchiveSizePath = Path.Combine(tempDirectory, "oversized-archive-size.zip");
+            await using (var oversizedArchiveSizeStream = new FileStream(
+                oversizedArchiveSizePath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                oversizedArchiveSizeStream.SetLength(128L * 1024 * 1024 + 1);
+            }
+            var oversizedArchiveSizeResult = new ArchiveInspector().Inspect(oversizedArchiveSizePath);
+            Require(oversizedArchiveSizeResult.Entries.Count == 0 &&
+                    oversizedArchiveSizeResult.Note?.Contains("opened archive exceeds", StringComparison.Ordinal) == true,
+                "Archive inspection did not enforce its input limit against the opened file handle.");
+            Console.WriteLine("PASS: Archive input-size limits are checked on the opened stream.");
+
             byte[] nestedJarBytes;
             byte[] archivedClassBytes = BuildJavaClassSample();
             byte[] crossClassCallerBytes = BuildJavaCrossClassCallerSample();

@@ -58,15 +58,16 @@ public sealed class ArchiveInspector
             return new ArchiveInspection("ZIP archive", Array.Empty<ArchiveEntryInfo>(),
                 Array.Empty<ArchiveClassInfo>(), "Archive file does not exist.");
 
-        if (fileInfo.Length > MaximumArchiveBytes)
-            return new ArchiveInspection("ZIP archive", Array.Empty<ArchiveEntryInfo>(),
-                Array.Empty<ArchiveClassInfo>(),
-                $"Archive listing skipped: file exceeds the {MaximumArchiveBytes / 1024 / 1024} MiB limit.");
-
         var budget = new InspectionBudget();
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file.Length > MaximumArchiveBytes)
+            {
+                return new ArchiveInspection("ZIP archive", budget.Entries, budget.JavaClasses,
+                    $"Archive listing skipped: opened archive exceeds the {MaximumArchiveBytes / 1024 / 1024} MiB limit.");
+            }
+
             if (!TryReadDeclaredEntryCount(file, out ulong declaredEntryCount, out string preflightNote))
             {
                 return new ArchiveInspection("ZIP archive", budget.Entries, budget.JavaClasses,
