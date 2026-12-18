@@ -1969,7 +1969,7 @@ internal static class Program
                         {
                             public void Handle()
                             {
-                                var command = HttpContext.Request.Query["cmd"];
+                                string command = HttpContext.Request.Query["cmd"];
                                 CrossFileHelper.Execute(supplied: command);
                             }
                         }
@@ -1998,7 +1998,7 @@ internal static class Program
                 finding.SourceFile == "CrossFileHelper.cs" &&
                 finding.LineNumber == 14) ??
                 throw new InvalidOperationException(
-                    $"Cross-file C# taint did not reach the sink or did not retain sink-file coordinates. Findings=[{string.Join(" || ", crossFileFlow.Findings.Select(finding => $"{finding.SourceFile}:{finding.LineNumber} {finding.RuleId} {finding.Description}"))}]");
+                    $"Cross-file C# taint did not reach the sink or did not retain sink-file coordinates. Findings=[{string.Join(" || ", crossFileFlow.Findings.Select(finding => $"{finding.SourceFile}:{finding.LineNumber} {finding.RuleId} {finding.Description}"))}]; Edges=[{string.Join(" || ", crossFileFlow.CallEdges.Select(edge => $"{edge.CallerFile}:{edge.LineNumber} {edge.Call} => {edge.Resolution} {edge.TargetFile} ({edge.Detail})"))}]; Notes=[{string.Join(" | ", crossFileFlow.Notes)}]");
             Require(crossFileFlow.AnalyzedFiles.Count == 2 &&
                     crossFileFlow.CallEdges.Any(edge =>
                         edge.CallerFile == "Handler.cs" &&
