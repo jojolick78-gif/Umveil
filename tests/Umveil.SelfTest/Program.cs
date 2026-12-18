@@ -76,7 +76,25 @@ internal static class Program
             Require(decompiledSelfTest.Contains("class Program", StringComparison.Ordinal) &&
                     decompiledSelfTest.Contains("BuildNativePeSample", StringComparison.Ordinal),
                 "ILSpy did not reconstruct the expected C# type and method from the self-test assembly.");
-            Console.WriteLine("PASS: Managed .NET assembly decompilation produces structured C# source.");
+            string oversizedAssemblyPath = Path.Combine(tempDirectory, "oversized-managed-assembly.dll");
+            await using (var oversizedAssemblyStream = new FileStream(
+                oversizedAssemblyPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                oversizedAssemblyStream.SetLength(128L * 1024 * 1024 + 1);
+            }
+
+            bool oversizedAssemblyRejected = false;
+            try
+            {
+                _ = await new DotNetDecompiler().DecompileAsync(oversizedAssemblyPath);
+            }
+            catch (InvalidDataException)
+            {
+                oversizedAssemblyRejected = true;
+            }
+            Require(oversizedAssemblyRejected,
+                "The .NET decompiler did not enforce its 128 MiB bound on the opened assembly stream.");
+            Console.WriteLine("PASS: Managed .NET decompilation uses a bounded in-memory PE snapshot and rejects oversized inputs.");
 
             var result = await analyzer.AnalyzeAsync(validPath);
             Require(result.BinaryStrings is not null &&

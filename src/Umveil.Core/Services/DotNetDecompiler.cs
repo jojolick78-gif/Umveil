@@ -1,15 +1,17 @@
+using System.IO;
+using System.Reflection.PortableExecutable;
 using ICSharpCode.Decompiler;
 using ICSharpCode.Decompiler.CSharp;
+using ICSharpCode.Decompiler.Metadata;
 
 namespace Umveil.Core.Services;
 
 /// <summary>
 /// Decompiles managed .NET assemblies to readable C# source.
-/// This service parses metadata and IL; it never executes the inspected assembly.
+/// Input is loaded through a bounded read-only snapshot; the inspected assembly is never executed.
 /// </summary>
 public sealed class DotNetDecompiler
 {
-    // Prevent unexpectedly large files from exhausting memory during parsing/decompilation.
     private const long MaximumInputBytes = 128L * 1024 * 1024;
 
     public Task<string> DecompileAsync(
@@ -20,28 +22,30 @@ public sealed class DotNetDecompiler
             throw new ArgumentException("Assembly path was not specified.", nameof(path));
 
         string fullPath = Path.GetFullPath(path);
-        var fileInfo = new FileInfo(fullPath);
-
-        if (!fileInfo.Exists)
-            throw new FileNotFoundException("Assembly file was not found.", fullPath);
-
-        if (fileInfo.Length == 0)
-            throw new InvalidDataException("The selected file is empty.");
-
-        if (fileInfo.Length > MaximumInputBytes)
-        {
-            throw new InvalidDataException(
-                $"File size exceeds the Umveil limit ({MaximumInputBytes / 1024 / 1024} MB).");
-        }
 
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // ILSpy's decompiler works on metadata and IL. It does not load the
-            // inspected program for execution.
+            using var inputStream = new FileStream(
+                fullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                bufferSize: 128 * 1024,
+                options: FileOptions.SequentialScan);
+            byte[] image = BoundedFileReader.ReadAllBytes(
+                inputStream, MaximumInputBytes, cancellationToken);
+
+            using var snapshotStream = new MemoryStream(image, writable: false);
+            using var module = new PEFile(
+                fullPath, snapshotStream, PEStreamOptions.PrefetchEntireImage);
+
+            string targetFramework = module.Metadata.DetectTargetFrameworkId();
+            var resolver = new UniversalAssemblyResolver(
+                fullPath,
+                throwOnError: false,
+                targetFramework,
+                streamOptions: PEStreamOptions.PrefetchMetadata);
             var settings = new DecompilerSettings();
-            var decompiler = new CSharpDecompiler(fullPath, settings);
+            var decompiler = new CSharpDecompiler(module, resolver, settings);
             string source = decompiler.DecompileWholeModuleAsString();
 
             cancellationToken.ThrowIfCancellationRequested();

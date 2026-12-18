@@ -85,6 +85,7 @@ The payload is never passed to a Python runtime, `marshal.loads`, `pickle` or an
 ### .NET Decompiler
 
 Для восстановления C# из управляемых .NET-сборок используется библиотека ICSharpCode.Decompiler из проекта ILSpy.
+For managed .NET decompilation, `DotNetDecompiler` opens the input read-only, loads a bounded snapshot of at most 128 MiB through `BoundedFileReader`, and gives ILSpy a stream-backed `PEFile`. The resolver still uses the source assembly's directory and detected target framework; ILSpy does not reopen the main assembly path, and no target code is executed.
 
 - Выводит декомпилированный C# для всей сборки.
 - Результат можно просмотреть в приложении и сохранить в файл .cs.
