@@ -1174,6 +1174,22 @@
                                         <DataGridTextColumn Header="{DynamicResource ColArchiveJavaSource}" Binding="{Binding SourceFile}" Width="1.2*" />
                                     </DataGrid.Columns>
                                 </DataGrid>
+                                <TextBlock Text="{DynamicResource ArchiveJavaCallGraphTitle}" Style="{StaticResource CardTitle}" Margin="0,22,0,8" />
+                                <TextBlock x:Name="ArchiveJavaCallGraphStatusText" Text="{DynamicResource ArchiveJavaCallGraphEmpty}"
+                                           Style="{StaticResource PageSubtitle}" Margin="0,0,0,8" />
+                                <DataGrid x:Name="ArchiveJavaCallGraphGrid" AutoGenerateColumns="False"
+                                          MinHeight="80" MaxHeight="420" ColumnHeaderHeight="32"
+                                          ColumnHeaderStyle="{StaticResource GridHeader}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaCallCallerEntry}" Binding="{Binding CallerEntryPath}" Width="1.5*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaCallCaller}" Binding="{Binding CallerMethodName}" Width="1.2*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaCallTargetEntry}" Binding="{Binding TargetEntryPath}" Width="1.5*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaCallTarget}" Binding="{Binding TargetMethodName}" Width="1.2*" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaCallOffset}" Binding="{Binding Offset}" Width="70" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaCallOpcode}" Binding="{Binding Opcode}" Width="105" />
+                                        <DataGridTextColumn Header="{DynamicResource ColArchiveJavaCallResolution}" Binding="{Binding Resolution}" Width="2*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
                                 <TextBlock Text="{DynamicResource ArchiveDisclaimer}" Style="{StaticResource PageSubtitle}" Margin="0,12,0,0" />
                             </StackPanel>
                         </ScrollViewer>

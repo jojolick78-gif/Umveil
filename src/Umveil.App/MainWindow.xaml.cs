@@ -220,9 +220,16 @@ public partial class MainWindow : Window
         SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
         SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");
         SetGridHeaders(ArchiveJavaClassesGrid, "ColArchiveJavaPath", "ColArchiveJavaClass", "ColArchiveJavaSuper", "ColArchiveJavaVersion", "ColArchiveJavaFields", "ColArchiveJavaMethods", "ColArchiveJavaSource");
+        SetGridHeaders(ArchiveJavaCallGraphGrid, "ColArchiveJavaCallCallerEntry", "ColArchiveJavaCallCaller", "ColArchiveJavaCallTargetEntry", "ColArchiveJavaCallTarget", "ColArchiveJavaCallOffset", "ColArchiveJavaCallOpcode", "ColArchiveJavaCallResolution");
         ArchiveJavaClassesStatusText.Text = _currentAnalysisResult?.ArchiveClasses is { Count: > 0 } archiveClasses
             ? string.Format(T("ArchiveJavaClassCount"), archiveClasses.Count)
             : T("ArchiveJavaClassesEmpty");
+        IReadOnlyList<ArchiveJavaCallEdge> archiveJavaCallGraph =
+            _currentAnalysisResult?.ArchiveJavaCallGraph ?? Array.Empty<ArchiveJavaCallEdge>();
+        ArchiveJavaCallGraphGrid.ItemsSource = archiveJavaCallGraph;
+        ArchiveJavaCallGraphStatusText.Text = archiveJavaCallGraph.Count > 0
+            ? string.Format(T("ArchiveJavaCallGraphCount"), archiveJavaCallGraph.Count)
+            : T("ArchiveJavaCallGraphEmpty");
     }
 
     private void SetGridHeaders(DataGrid grid, params string[] keys)
@@ -617,6 +624,8 @@ public partial class MainWindow : Window
         ArchiveEntriesGrid.ItemsSource = Array.Empty<ArchiveEntryInfo>();
         ArchiveJavaClassesGrid.ItemsSource = Array.Empty<ArchiveClassInfo>();
         ArchiveJavaClassesStatusText.Text = T("ArchiveJavaClassesEmpty");
+        ArchiveJavaCallGraphGrid.ItemsSource = Array.Empty<ArchiveJavaCallEdge>();
+        ArchiveJavaCallGraphStatusText.Text = T("ArchiveJavaCallGraphEmpty");
         ExportJsonReportButton.IsEnabled = false;
         ExportHtmlReportButton.IsEnabled = false;
         SourceAnalysisStatusText.Text = T("SourceReviewEmpty");
@@ -756,6 +765,12 @@ public partial class MainWindow : Window
             ArchiveJavaClassesStatusText.Text = archiveClasses.Count > 0
                 ? string.Format(T("ArchiveJavaClassCount"), archiveClasses.Count)
                 : T("ArchiveJavaClassesEmpty");
+            IReadOnlyList<ArchiveJavaCallEdge> archiveJavaCallGraph =
+                result.ArchiveJavaCallGraph ?? Array.Empty<ArchiveJavaCallEdge>();
+            ArchiveJavaCallGraphGrid.ItemsSource = archiveJavaCallGraph;
+            ArchiveJavaCallGraphStatusText.Text = archiveJavaCallGraph.Count > 0
+                ? string.Format(T("ArchiveJavaCallGraphCount"), archiveJavaCallGraph.Count)
+                : T("ArchiveJavaCallGraphEmpty");
             SourceAnalysisStatusText.Text = string.Format(T("SourceFindingCount"), result.SourceFindings.Count);
             ArchiveAnalysisStatusText.Text = string.Format(T("ArchiveEntryCount"), result.ArchiveEntries.Count);
             ReportStatusText.Text = string.Format(T("ReportReady"), result.FileName);
