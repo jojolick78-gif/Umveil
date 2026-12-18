@@ -48,11 +48,11 @@ internal static class CSharpInterproceduralFlowAnalyzer
         var declarations = new List<Callable>();
         declarations.AddRange(root.DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Select(method => new Callable(
-                GetContainingTypeKey(method), GetContainingTypeKey(method), method.Identifier.ValueText, method.ParameterList, method.Body,
+                GetContainingTypeKey(method), method.Identifier.ValueText, method.ParameterList, method.Body,
                 method.ExpressionBody?.Expression, method)));
         declarations.AddRange(root.DescendantNodes().OfType<LocalFunctionStatementSyntax>()
             .Select(method => new Callable(
-                method.Identifier.ValueText, method.ParameterList, method.Body,
+                GetContainingTypeKey(method), method.Identifier.ValueText, method.ParameterList, method.Body,
                 method.ExpressionBody?.Expression, method)));
 
         if (declarations.Count > MaximumMethods)
