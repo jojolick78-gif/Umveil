@@ -1897,9 +1897,9 @@ internal static class Program
                                 executor.Run(input);
                             }
 
-                            public void HandleVirtual(ProjectGraphBase executor, string input)
+                            public void HandleVirtual(ProjectGraphBase baseExecutor, string input)
                             {
-                                executor.Run(input);
+                                baseExecutor.Run(input);
                             }
 
                             public void HandleExternal(string input)
@@ -1942,14 +1942,14 @@ internal static class Program
                         edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal) &&
                         edge.Resolution == CSharpProjectCallResolution.Dynamic) &&
                     projectCallGraph.Edges.Any(edge =>
-                        edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal) &&
+                        edge.Call.Contains("baseExecutor.Run(input)", StringComparison.Ordinal) &&
                         edge.Resolution == CSharpProjectCallResolution.VirtualDispatch) == false,
                 "A dynamic invocation was not preserved as a dynamic, unresolved call reference.");
 
             Require(projectCallGraph.Edges.Any(edge =>
                         edge.CallerFile == "Caller.cs" &&
                         edge.Resolution == CSharpProjectCallResolution.VirtualDispatch &&
-                        edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal)) &&
+                        edge.Call.Contains("baseExecutor.Run(input)", StringComparison.Ordinal)) &&
                     projectCallGraph.Edges.Any(edge =>
                         edge.Resolution == CSharpProjectCallResolution.External &&
                         edge.Call.Contains("System.Console.WriteLine", StringComparison.Ordinal)) &&

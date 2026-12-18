@@ -130,7 +130,7 @@ public static class CSharpProjectCallGraphAnalyzer
         }
 
         int methodCount = 0;
-        foreach ((_, SyntaxTree tree) in selected)
+        foreach (var (_, tree) in selected)
         {
             cancellationToken.ThrowIfCancellationRequested();
             CompilationUnitSyntax root = tree.GetCompilationUnitRoot(cancellationToken);
