@@ -2021,6 +2021,16 @@ internal static class Program
                 "The explicit C# file loader did not preserve a selected source file.");
             Console.WriteLine("PASS: C# project source loading reads only explicitly selected UTF-8 files.");
 
+            string invalidUtf8SourcePath = Path.Combine(tempDirectory, "InvalidUtf8Source.cs");
+            await File.WriteAllBytesAsync(invalidUtf8SourcePath, [0xFF, 0xFE, 0xFD]);
+            CSharpProjectSourceAnalysisResult partialProject = await
+                CSharpProjectSourceAnalyzer.AnalyzeFilesAsync([projectSourcePath, invalidUtf8SourcePath]);
+            Require(partialProject.AnalyzedFiles.Count == 1 &&
+                    partialProject.LimitReached &&
+                    partialProject.Notes.Any(note => note.Contains("not valid UTF-8", StringComparison.Ordinal)),
+                "The explicit C# source loader did not reject invalid UTF-8 or report partial analysis.");
+            Console.WriteLine("PASS: C# project source loading rejects invalid UTF-8 and marks partial results.");
+
             const string allowedProjectSource = """
                 public static class BoundedProjectSample
                 {

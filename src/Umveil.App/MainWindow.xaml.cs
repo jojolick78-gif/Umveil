@@ -669,6 +669,7 @@ public partial class MainWindow : Window
     {
         _projectSourceSelectionVersion++;
         _projectSourceAnalysisCancellation?.Cancel();
+        _projectSourceAnalysisCancellation = null;
         AnalyzeCSharpProjectButton.IsEnabled = true;
         int selectionVersion = ++_fileSelectionVersion;
         _decompilationCancellation?.Cancel();
