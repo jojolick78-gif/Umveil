@@ -1683,6 +1683,57 @@ internal static class Program
                 "Python AST reported command or evaluation findings from comments or string literals.");
             Console.WriteLine("PASS: Python AST ignores command and eval examples inside comments and string literals.");
 
+            string pythonAstEvalPath = Path.Combine(tempDirectory, "python-ast-eval.py");
+            await File.WriteAllTextAsync(pythonAstEvalPath, """
+                def handle():
+                    expression = request.args.get("expression")
+                    eval(expression)
+                """);
+            var pythonAstEvalResult = new SourceCodeAnalyzer().Analyze(pythonAstEvalPath);
+            Require(pythonAstEvalResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-002" &&
+                    finding.Description.Contains("eval", StringComparison.Ordinal)) &&
+                    pythonAstEvalResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("request.args.get", StringComparison.Ordinal)),
+                "Python AST did not report dynamic evaluation or the tainted input reaching eval.");
+            Console.WriteLine("PASS: Python AST reports dynamic evaluation and tainted data reaching eval.");
+
+            string pythonAstOverwritePath = Path.Combine(tempDirectory, "python-ast-overwrite.py");
+            await File.WriteAllTextAsync(pythonAstOverwritePath, """
+                import subprocess
+
+                def handle():
+                    command = request.args.get("cmd")
+                    command = "fixed-tool"
+                    subprocess.run(command, shell=True)
+                """);
+            var pythonAstOverwriteResult = new SourceCodeAnalyzer().Analyze(pythonAstOverwritePath);
+            Require(!pythonAstOverwriteResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009"),
+                "Python AST retained taint after a local variable was overwritten with a constant.");
+            Console.WriteLine("PASS: Python AST kills stale taint when a variable is overwritten.");
+
+            string pythonAstNamedCallPath = Path.Combine(tempDirectory, "python-ast-named-call.py");
+            await File.WriteAllTextAsync(pythonAstNamedCallPath, """
+                import subprocess
+
+                def launch(command):
+                    subprocess.run(command, shell=True)
+
+                def handle():
+                    command = request.args.get("cmd")
+                    launch(command=command)
+                """);
+            var pythonAstNamedCallResult = new SourceCodeAnalyzer().Analyze(pythonAstNamedCallPath);
+            Require(pythonAstNamedCallResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("request.args.get", StringComparison.Ordinal) &&
+                    finding.Description.Contains("launch(command=command)", StringComparison.Ordinal)),
+                "Python AST did not bind a tainted named argument to a local function parameter.");
+            Console.WriteLine("PASS: Python AST binds named arguments across direct local-function calls.");
+
+
             var taintedCSharpResult = new SourceCodeAnalyzer().Analyze(taintedCSharpPath);
             Require(taintedCSharpResult.ControlFlowGraphs is { Count: > 0 } &&
                     taintedCSharpResult.ControlFlowGraphs.Any(graph =>
