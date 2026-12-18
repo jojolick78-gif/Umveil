@@ -18,7 +18,7 @@ internal static class LocalizationCatalog
         ["SourceProjectPartial"] = "Some files were skipped; results may be partial.",
         ["SourceProjectBusy"] = "Wait for the current file analysis to finish before starting a C# source-set scan.",
         ["CSharpFilesFilter"] = "C# source files (*.cs)|*.cs|All files (*.*)|*.*",
-        ["ColSourceFile"] = "Source file"
+        ["ColSourceFile"] = "Source file",
         ["SourceReviewEmpty"] = "Select a supported source file to run the local review.",
         ["SourceReviewDisclaimer"] = "These are review signals, not confirmed vulnerabilities. The scanner does not perform full parsing, data-flow analysis or exploitability validation.",
         ["SourceFindingCount"] = "{0} source review finding(s). Review the evidence and surrounding code manually.",
@@ -417,7 +417,7 @@ internal static class LocalizationCatalog
         ["SourceProjectPartial"] = "Часть файлов пропущена; результаты могут быть неполными.",
         ["SourceProjectBusy"] = "Перед анализом набора C# дождитесь завершения анализа текущего файла.",
         ["CSharpFilesFilter"] = "Файлы C# (*.cs)|*.cs|Все файлы (*.*)|*.*",
-        ["ColSourceFile"] = "Файл-источник"
+        ["ColSourceFile"] = "Файл-источник",
         ["SourceReviewEmpty"] = "Выберите поддерживаемый исходный файл для локального анализа.",
         ["SourceReviewDisclaimer"] = "Это сигналы для проверки, а не подтверждённые уязвимости. Полный разбор синтаксиса, потоков данных и возможности эксплуатации не выполняется.",
         ["SourceFindingCount"] = "Найдено совпадений для проверки: {0}. Проверьте фрагмент и окружающий код вручную.",
@@ -810,7 +810,7 @@ internal static class LocalizationCatalog
         ["SourceProjectPartial"] = "Alcuni file sono stati ignorati; i risultati potrebbero essere parziali.",
         ["SourceProjectBusy"] = "Attendi la fine dell'analisi del file corrente prima di avviare un'analisi di più file C#.",
         ["CSharpFilesFilter"] = "File sorgente C# (*.cs)|*.cs|Tutti i file (*.*)|*.*",
-        ["ColSourceFile"] = "File sorgente"
+        ["ColSourceFile"] = "File sorgente",
         ["SourceReviewEmpty"] = "Seleziona un file sorgente supportato per avviare l'analisi locale.",
         ["SourceReviewDisclaimer"] = "Sono indicatori da verificare, non vulnerabilità confermate. Non viene eseguita un'analisi completa di sintassi, flussi di dati o sfruttabilità.",
         ["SourceFindingCount"] = "Elementi da verificare: {0}. Esamina manualmente il codice circostante.",
@@ -1203,7 +1203,7 @@ internal static class LocalizationCatalog
         ["SourceProjectPartial"] = "Certains fichiers ont été ignorés ; les résultats peuvent être partiels.",
         ["SourceProjectBusy"] = "Attendez la fin de l'analyse du fichier actuel avant de lancer une analyse multi-fichiers C#.",
         ["CSharpFilesFilter"] = "Fichiers source C# (*.cs)|*.cs|Tous les fichiers (*.*)|*.*",
-        ["ColSourceFile"] = "Fichier source"
+        ["ColSourceFile"] = "Fichier source",
         ["SourceReviewEmpty"] = "Sélectionnez un fichier source pris en charge pour lancer l'analyse locale.",
         ["SourceReviewDisclaimer"] = "Il s'agit de signaux à examiner, pas de vulnérabilités confirmées. L'analyse complète de la syntaxe, des flux de données et de l'exploitabilité n'est pas effectuée.",
         ["SourceFindingCount"] = "Éléments à examiner : {0}. Vérifiez manuellement le code environnant.",
@@ -1614,7 +1614,7 @@ internal static class LocalizationCatalog
         ["SourceProjectPartial"] = "Se omitieron algunos archivos; los resultados pueden ser parciales.",
         ["SourceProjectBusy"] = "Espera a que termine el análisis del archivo actual antes de iniciar un análisis de varios archivos C#.",
         ["CSharpFilesFilter"] = "Archivos de código C# (*.cs)|*.cs|Todos los archivos (*.*)|*.*",
-        ["ColSourceFile"] = "Archivo de origen"
+        ["ColSourceFile"] = "Archivo de origen",
         ["SourceReviewEmpty"] = "Selecciona un archivo de código compatible para iniciar el análisis local.",
         ["SourceReviewDisclaimer"] = "Son señales para revisar, no vulnerabilidades confirmadas. No se realiza un análisis completo del flujo de datos ni de explotabilidad.",
         ["SourceFindingCount"] = "Hallazgos para revisar: {0}. Comprueba manualmente el código circundante.",
