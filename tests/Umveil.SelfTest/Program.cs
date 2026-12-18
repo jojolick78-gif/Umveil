@@ -1534,6 +1534,7 @@ internal static class Program
 
             string taintedCSharpPath = Path.Combine(tempDirectory, "tainted-command-flow.cs");
             await File.WriteAllTextAsync(taintedCSharpPath, """
+                using System.Diagnostics;
                 public sealed class Handler
                 {
                     public void Run()
@@ -1562,6 +1563,30 @@ internal static class Program
                     finding.Description.Contains("Request.Query", StringComparison.OrdinalIgnoreCase)),
                 "C# request-to-Process.Start data-flow was not detected.");
 
+            string fakeProcessPath = Path.Combine(tempDirectory, "fake-process-type.cs");
+            await File.WriteAllTextAsync(fakeProcessPath, """
+                namespace FakeProcessNamespace;
+
+                public static class Process
+                {
+                    public static void Start(string fileName) { }
+                }
+
+                public sealed class Handler
+                {
+                    public void Run()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        Process.Start(command);
+                    }
+                }
+                """);
+            var fakeProcessResult = new SourceCodeAnalyzer().Analyze(fakeProcessPath);
+            Require(!fakeProcessResult.Findings.Any(finding =>
+                    finding.RuleId is "UMV-SRC-001" or "UMV-SRC-009"),
+                "A user-defined Process.Start method was incorrectly classified as the .NET process-execution API.");
+            Console.WriteLine("PASS: C# sink recognition rejects a user-defined Process.Start method with the same name.");
+
             var csharpAnalysisResult = await analyzer.AnalyzeAsync(taintedCSharpPath);
             Require(csharpAnalysisResult.CSharpControlFlowGraphs is { Count: > 0 } &&
                     new ReportExporter().CreateHtml(csharpAnalysisResult)
@@ -1570,6 +1595,7 @@ internal static class Program
 
             string interproceduralCSharpPath = Path.Combine(tempDirectory, "interprocedural-command-flow.cs");
             await File.WriteAllTextAsync(interproceduralCSharpPath, """
+                using System.Diagnostics;
                 public sealed class InterproceduralHandler
                 {
                     public void Handle()
@@ -1603,6 +1629,7 @@ internal static class Program
 
             string returnValueFlowPath = Path.Combine(tempDirectory, "interprocedural-return-value-flow.cs");
             await File.WriteAllTextAsync(returnValueFlowPath, """
+                using System.Diagnostics;
                 public sealed class ReturningHandler
                 {
                     public void Handle()
@@ -1627,6 +1654,7 @@ internal static class Program
 
             string nestedReturnFlowPath = Path.Combine(tempDirectory, "interprocedural-nested-return-flow.cs");
             await File.WriteAllTextAsync(nestedReturnFlowPath, """
+                using System.Diagnostics;
                 public sealed class NestedReturnHandler
                 {
                     public void Handle()
@@ -1649,6 +1677,7 @@ internal static class Program
 
             string safeReturnFlowPath = Path.Combine(tempDirectory, "interprocedural-safe-return-flow.cs");
             await File.WriteAllTextAsync(safeReturnFlowPath, """
+                using System.Diagnostics;
                 public sealed class SafeReturnHandler
                 {
                     public void Handle()
@@ -1665,6 +1694,7 @@ internal static class Program
 
             string interproceduralSwitchPath = Path.Combine(tempDirectory, "interprocedural-switch-flow.cs");
             await File.WriteAllTextAsync(interproceduralSwitchPath, """
+                using System.Diagnostics;
                 public sealed class SwitchFlowHandler
                 {
                     public void Handle()
@@ -1700,6 +1730,7 @@ internal static class Program
 
             string wrappedControlFlowPath = Path.Combine(tempDirectory, "wrapped-control-flow.cs");
             await File.WriteAllTextAsync(wrappedControlFlowPath, """
+                using System.Diagnostics;
                 public sealed class WrappedControlFlowHandler
                 {
                     private readonly object gate = new object();
@@ -1730,6 +1761,7 @@ internal static class Program
 
             string ambiguousOverloadPath = Path.Combine(tempDirectory, "ambiguous-overload-flow.cs");
             await File.WriteAllTextAsync(ambiguousOverloadPath, """
+                using System.Diagnostics;
                 public sealed class AmbiguousHandler
                 {
                     public void Handle()
@@ -1757,6 +1789,7 @@ internal static class Program
 
             string namedArgumentFlowPath = Path.Combine(tempDirectory, "named-argument-flow.cs");
             await File.WriteAllTextAsync(namedArgumentFlowPath, """
+                using System.Diagnostics;
                 public sealed class NamedArgumentHandler
                 {
                     public void Handle()
@@ -1779,6 +1812,7 @@ internal static class Program
 
             string unrelatedReceiverFlowPath = Path.Combine(tempDirectory, "unrelated-receiver-flow.cs");
             await File.WriteAllTextAsync(unrelatedReceiverFlowPath, """
+                using System.Diagnostics;
                 public sealed class ReceiverFlowHandler
                 {
                     public void Handle(dynamic remote)
@@ -1802,6 +1836,7 @@ internal static class Program
 
             string staticImportFlowPath = Path.Combine(tempDirectory, "static-import-cross-type-flow.cs");
             await File.WriteAllTextAsync(staticImportFlowPath, """
+                using System.Diagnostics;
                 using static UnrelatedStaticFlowHelper;
 
                 public sealed class StaticImportFlowHandler
@@ -1829,6 +1864,7 @@ internal static class Program
 
             string typedReceiverFlowPath = Path.Combine(tempDirectory, "typed-receiver-cross-type-flow.cs");
             await File.WriteAllTextAsync(typedReceiverFlowPath, """
+                using System.Diagnostics;
                 public sealed class TypedReceiverFlowHandler
                 {
                     public void Handle()
@@ -1855,6 +1891,7 @@ internal static class Program
 
             string virtualDispatchFlowPath = Path.Combine(tempDirectory, "virtual-dispatch-flow.cs");
             await File.WriteAllTextAsync(virtualDispatchFlowPath, """
+                using System.Diagnostics;
                 public class VirtualCommandExecutor
                 {
                     public virtual void Execute(string supplied)
@@ -1975,6 +2012,7 @@ internal static class Program
                         }
                         """,
                     ["CrossFileHelper.cs"] = """
+                        using System.Diagnostics;
                         namespace CrossFileFlow;
 
                         public static class CrossFileHelper
@@ -2028,6 +2066,7 @@ internal static class Program
                         }
                         """,
                     ["FieldLaunch.cs"] = """
+                        using System.Diagnostics;
                         namespace CrossFileFieldFlow;
 
                         public partial class FieldHandler
@@ -2061,6 +2100,7 @@ internal static class Program
                     }
                     """,
                 ["02-Helper.cs"] = """
+                    using System.Diagnostics;
                     namespace CrossFileLimit;
                     public static class Helper
                     {
@@ -2132,6 +2172,7 @@ internal static class Program
 
             string explicitThisFlowPath = Path.Combine(tempDirectory, "explicit-this-command-flow.cs");
             await File.WriteAllTextAsync(explicitThisFlowPath, """
+                using System.Diagnostics;
                 public sealed class ExplicitThisHandler
                 {
                     public void Handle()
@@ -2156,6 +2197,7 @@ internal static class Program
 
             string delegateShadowFlowPath = Path.Combine(tempDirectory, "delegate-shadow-flow.cs");
             await File.WriteAllTextAsync(delegateShadowFlowPath, """
+                using System.Diagnostics;
                 public sealed class DelegateShadowHandler
                 {
                     public void Handle(System.Func<string, string> Execute)
@@ -2178,6 +2220,7 @@ internal static class Program
 
             string localDelegateShadowFlowPath = Path.Combine(tempDirectory, "local-delegate-shadow-flow.cs");
             await File.WriteAllTextAsync(localDelegateShadowFlowPath, """
+                using System.Diagnostics;
                 public sealed class LocalDelegateShadowHandler
                 {
                     public void Handle()
@@ -2201,6 +2244,7 @@ internal static class Program
 
             string outOfScopeLocalFunctionPath = Path.Combine(tempDirectory, "out-of-scope-local-function.cs");
             await File.WriteAllTextAsync(outOfScopeLocalFunctionPath, """
+                using System.Diagnostics;
                 public sealed class LocalFunctionScopeHandler
                 {
                     public void Handle()
@@ -2224,6 +2268,7 @@ internal static class Program
 
             string inScopeLocalFunctionPath = Path.Combine(tempDirectory, "in-scope-local-function.cs");
             await File.WriteAllTextAsync(inScopeLocalFunctionPath, """
+                using System.Diagnostics;
                 public sealed class LocalFunctionScopeHandler
                 {
                     public void Handle()
@@ -2247,6 +2292,7 @@ internal static class Program
 
             string inheritedOverloadFlowPath = Path.Combine(tempDirectory, "inherited-overload-flow.cs");
             await File.WriteAllTextAsync(inheritedOverloadFlowPath, """
+                using System.Diagnostics;
                 public class BaseOverloadHandler
                 {
                     protected void Execute(string value)
@@ -2276,6 +2322,7 @@ internal static class Program
 
             string localInputMethodFlowPath = Path.Combine(tempDirectory, "local-input-methods-flow.cs");
             await File.WriteAllTextAsync(localInputMethodFlowPath, """
+                using System.Diagnostics;
                 public sealed class LocalInputMethodHandler
                 {
                     public void Handle()
@@ -2295,6 +2342,7 @@ internal static class Program
 
             string shadowedInputApiPath = Path.Combine(tempDirectory, "shadowed-input-api.cs");
             await File.WriteAllTextAsync(shadowedInputApiPath, """
+                using System.Diagnostics;
                 public sealed class FakeConsole
                 {
                     public string ReadLine() => "fixed command";
@@ -2347,6 +2395,7 @@ internal static class Program
 
             string aliasedInputApiPath = Path.Combine(tempDirectory, "aliased-input-api.cs");
             await File.WriteAllTextAsync(aliasedInputApiPath, """
+                using System.Diagnostics;
                 using Console = FakeConsole;
                 using Environment = FakeEnvironment;
 
@@ -2364,6 +2413,7 @@ internal static class Program
                 "Using aliases named Console or Environment were incorrectly treated as system input APIs.");
             string namespaceAliasInputApiPath = Path.Combine(tempDirectory, "namespace-alias-input-api.cs");
             await File.WriteAllTextAsync(namespaceAliasInputApiPath, """
+                using System.Diagnostics;
                 public sealed class FakeConsole
                 {
                     public string ReadLine() => "fixed command";
@@ -2417,6 +2467,7 @@ internal static class Program
 
             string branchFlowPath = Path.Combine(tempDirectory, "branch-command-flow.cs");
             await File.WriteAllTextAsync(branchFlowPath, """
+                using System.Diagnostics;
                 public sealed class BranchHandler
                 {
                     public void Run(bool chooseUser)
@@ -2476,6 +2527,7 @@ internal static class Program
 
             string safeCSharpCommandPath = Path.Combine(tempDirectory, "safe-command-flow.cs");
             await File.WriteAllTextAsync(safeCSharpCommandPath, """
+                using System.Diagnostics;
                 public sealed class SafeHandler
                 {
                     public void Run()
