@@ -1941,9 +1941,9 @@ internal static class Program
             Require(projectCallGraph.Edges.Any(edge =>
                         edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal) &&
                         edge.Resolution == CSharpProjectCallResolution.Dynamic) &&
-                    projectCallGraph.Edges.Any(edge =>
-                        edge.Call.Contains("baseExecutor.Run(input)", StringComparison.Ordinal) &&
-                        edge.Resolution == CSharpProjectCallResolution.VirtualDispatch) == false,
+                    !projectCallGraph.Edges.Any(edge =>
+                        edge.Call.Contains("executor.Run(input)", StringComparison.Ordinal) &&
+                        edge.Resolution == CSharpProjectCallResolution.VirtualDispatch),
                 "A dynamic invocation was not preserved as a dynamic, unresolved call reference.");
 
             Require(projectCallGraph.Edges.Any(edge =>
