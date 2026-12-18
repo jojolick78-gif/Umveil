@@ -435,7 +435,8 @@ internal static class CSharpInterproceduralFlowAnalyzer
     {
         if (depth >= MaximumCallDepth ||
             invocation.ArgumentList.Arguments.Any(argument => argument.NameColon is not null) ||
-            !HasSupportedLocalReceiver(invocation.Expression))
+            !HasSupportedLocalReceiver(invocation.Expression) ||
+            HasExplicitBaseTypes(invocation))
             return null;
 
         string name = GetInvokedMemberName(invocation.Expression);
@@ -601,6 +602,14 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private static bool HasSupportedLocalReceiver(ExpressionSyntax expression) =>
         expression is IdentifierNameSyntax or GenericNameSyntax ||
         expression is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
+
+    private static bool HasExplicitBaseTypes(SyntaxNode node)
+    {
+        TypeDeclarationSyntax? containingType = node.Ancestors()
+            .OfType<TypeDeclarationSyntax>()
+            .FirstOrDefault();
+        return containingType?.BaseList is BaseListSyntax baseList && baseList.Types.Count > 0;
+    }
 
     private static string GetContainingTypeKey(SyntaxNode node)
     {

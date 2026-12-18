@@ -1645,6 +1645,35 @@ internal static class Program
                 "A supported explicit this.Method call did not preserve its same-type taint path.");
             Console.WriteLine("PASS: Interprocedural method resolution stays within the containing type and rejects unrelated receivers.");
 
+            string inheritedOverloadFlowPath = Path.Combine(tempDirectory, "inherited-overload-flow.cs");
+            await File.WriteAllTextAsync(inheritedOverloadFlowPath, """
+                public class BaseOverloadHandler
+                {
+                    protected void Execute(string value)
+                    {
+                        Console.WriteLine(value);
+                    }
+                }
+
+                public sealed class DerivedOverloadHandler : BaseOverloadHandler
+                {
+                    private void Execute(int supplied)
+                    {
+                        Process.Start(supplied.ToString());
+                    }
+
+                    public void Handle()
+                    {
+                        var command = HttpContext.Request.Query["cmd"];
+                        this.Execute(command);
+                    }
+                }
+                """);
+            var inheritedOverloadFlowResult = new SourceCodeAnalyzer().Analyze(inheritedOverloadFlowPath);
+            Require(!inheritedOverloadFlowResult.Findings.Any(finding => finding.RuleId == "UMV-SRC-009"),
+                "C# same-name/same-arity syntax matching guessed a derived overload instead of the inherited string overload.");
+            Console.WriteLine("PASS: Interprocedural C# flow skips types whose explicit inheritance can change overload resolution.");
+
             string localInputMethodFlowPath = Path.Combine(tempDirectory, "local-input-methods-flow.cs");
             await File.WriteAllTextAsync(localInputMethodFlowPath, """
                 public sealed class LocalInputMethodHandler
