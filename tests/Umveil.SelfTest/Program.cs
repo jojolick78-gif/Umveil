@@ -136,6 +136,7 @@ internal static class Program
             RequireNotManaged(truncatedMetadataHeaders, "A truncated metadata stream-header list was accepted.");
             byte[] unterminatedMetadataVersion = BuildManagedPeSample();
             unterminatedMetadataVersion[0x4C0 + 26] = (byte)'X';
+            unterminatedMetadataVersion[0x4C0 + 27] = (byte)'X';
             RequireNotManaged(unterminatedMetadataVersion, "An unterminated metadata version string was accepted.");
             byte[] invalidMetadataFlags = BuildManagedPeSample();
             WriteUInt16(invalidMetadataFlags, 0x4C0 + 28, 1);
@@ -3124,7 +3125,7 @@ internal static class Program
         WriteUInt16(bytes, metadata + 4, 1);
         WriteUInt16(bytes, metadata + 6, 1);
         WriteUInt32(bytes, metadata + 8, 0);
-        WriteUInt32(bytes, metadata + 12, 11);
+        WriteUInt32(bytes, metadata + 12, 12);
         WriteAscii(bytes, metadata + 16, "v4.0.30319");
         bytes[metadata + 26] = 0;
         WriteUInt16(bytes, metadata + 28, 0);

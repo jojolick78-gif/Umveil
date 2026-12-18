@@ -34,7 +34,7 @@ internal static class PeInspector
     private const uint CliMetadataRootSignature = 0x424A5342;
     private const uint MaximumCliMetadataRootBytes = 128 * 1024 * 1024;
     private const int MaximumMetadataStreams = 32;
-    private const int MaximumMetadataStreamNameBytes = 32;
+    private const int MaximumMetadataStreamNameBytes = 33;
 
     private sealed record SectionMap(uint VirtualAddress, uint VirtualSize, uint RawSize, uint RawPointer);
     private readonly record struct DataDirectory(uint Rva, uint Size)
@@ -222,7 +222,7 @@ internal static class PeInspector
             _ = reader.ReadUInt16();
             uint reserved = reader.ReadUInt32();
             uint versionLength = reader.ReadUInt32();
-            if (reserved != 0 || versionLength is 0 or > 256) return false;
+            if (reserved != 0 || versionLength is 0 or > 256 || (versionLength & 3) != 0) return false;
 
             ulong paddedVersionLength = ((ulong)versionLength + 3) & ~3UL;
             ulong cursor = 16 + paddedVersionLength;
@@ -231,8 +231,6 @@ internal static class PeInspector
             if (version.Length != versionLength) return false;
             int terminatorIndex = Array.IndexOf(version, (byte)0);
             if (terminatorIndex <= 0) return false;
-            for (int n = 0; n < terminatorIndex; n++)
-                if (version[n] is < 0x20 or > 0x7E) return false;
             for (int n = terminatorIndex; n < version.Length; n++)
                 if (version[n] != 0) return false;
 
@@ -277,7 +275,8 @@ internal static class PeInspector
                     namePadding.Any(value => value != 0)) return false;
 
                 cursor += 8 + paddedNameStorageLength;
-                if ((offset & 3) != 0 || (ulong)offset > metadataSize ||
+                if ((offset & 3) != 0 || (size & 3) != 0 ||
+                    (ulong)offset > metadataSize ||
                     (ulong)size > metadataSize - offset) return false;
                 streams.Add((name, offset, size));
             }
