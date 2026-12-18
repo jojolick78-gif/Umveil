@@ -597,6 +597,19 @@ internal static class Program
                         symbol.Section == "Section #1" && symbol.Value == "0x0000000100000200"),
                 "Mach-O LC_SYMTAB nlist64 entry or string-table symbol name was not decoded.");
 
+            string machOSymbolPath = Path.Combine(tempDirectory, "sample-macho64-symbol-target");
+            await File.WriteAllBytesAsync(machOSymbolPath, BuildMachO64WithHelperSymbolSample());
+            var machOSymbolResult = await analyzer.AnalyzeAsync(machOSymbolPath);
+            string machOSymbolListing = await new PortableNativeDisassembler().DisassembleAsync(
+                machOSymbolPath, machOSymbolResult);
+            Require(machOSymbolListing.Contains("Target: Mach-O section symbol _helper (inferred extent)", StringComparison.Ordinal) &&
+                    machOSymbolListing.Contains("Entry point: 0x100000208", StringComparison.OrdinalIgnoreCase) &&
+                    machOSymbolListing.Contains("mov       ecx,63h", StringComparison.OrdinalIgnoreCase) &&
+                    machOSymbolListing.Contains("RET", StringComparison.OrdinalIgnoreCase),
+                "Mach-O nlist section-symbol recovery did not produce a bounded symbol-target instruction preview. " +
+                $"Symbols: {string.Join(" | ", machOSymbolResult.MachO?.Symbols.Select(symbol =>
+                    $"{symbol.Name}:{symbol.Type}:{symbol.Section}:{symbol.Value}") ?? [])}. Listing: {machOSymbolListing}");
+
             string changedElfPath = Path.Combine(tempDirectory, "changed-after-analysis-elf");
             byte[] changedElf = BuildElf64Sample();
             changedElf[0x140] ^= 0x01;
@@ -2632,6 +2645,33 @@ internal static class Program
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x246, 2), 0);
         WriteUInt64(bytes, 0x248, 0x0000000100000200UL);
         WriteAscii(bytes, 0x251, "_main");
+        return bytes;
+    }
+
+    private static byte[] BuildMachO64WithHelperSymbolSample()
+    {
+        byte[] bytes = BuildMachO64Sample(0x01000007);
+        const int symbolCommand = 0x20 + 152 + 24 + 56;
+        WriteUInt32(bytes, symbolCommand + 12, 2); // Two nlist64 records.
+        WriteUInt32(bytes, symbolCommand + 16, 0x260); // Move strings after both records.
+        const string strings = "\\0_main\\0_helper\\0";
+        WriteUInt32(bytes, symbolCommand + 20, (uint)System.Text.Encoding.ASCII.GetByteCount(strings));
+        WriteAscii(bytes, 0x260, strings);
+
+        // Second N_SECT | N_EXT symbol begins eight bytes into __TEXT,__text.
+        WriteUInt32(bytes, 0x250, 7); // n_strx -> "_helper"
+        bytes[0x254] = 0x0F;
+        bytes[0x255] = 1; // __text section ordinal
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x256, 2), 0);
+        WriteUInt64(bytes, 0x258, 0x0000000100000208UL);
+
+        // mov ecx, 99; ret at the helper's inferred start.
+        bytes[0x208] = 0xB9;
+        bytes[0x209] = 0x63;
+        bytes[0x20A] = 0x00;
+        bytes[0x20B] = 0x00;
+        bytes[0x20C] = 0x00;
+        bytes[0x20D] = 0xC3;
         return bytes;
     }
 
