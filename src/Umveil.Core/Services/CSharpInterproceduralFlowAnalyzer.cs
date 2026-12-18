@@ -17,6 +17,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
     private const int MaximumMethods = 512;
     private const int MaximumCallDepth = 8;
     private const int MaximumUnseededCallDepth = 2;
+    private const int MaximumInterproceduralCallExpansions = 2048;
     private const int MaximumFindings = 200;
     private const string ReturnStateKey = "\0return";
     private const string InvocationReturnPrefix = "\0call-return:";
@@ -63,11 +64,12 @@ internal static class CSharpInterproceduralFlowAnalyzer
             .ToDictionary(group => group.Key, group => group.Single());
 
         var findings = new List<SourceFinding>();
+        int[] callBudget = [MaximumInterproceduralCallExpansions];
         foreach (Callable callable in declarations)
         {
             cancellationToken.ThrowIfCancellationRequested();
             AnalyzeCallable(callable, new Dictionary<string, Taint>(StringComparer.Ordinal),
-                callables, sourceText, findings, new HashSet<SyntaxNode>(), 0, cancellationToken);
+                callables, sourceText, findings, new HashSet<SyntaxNode>(), 0, callBudget, cancellationToken);
             if (findings.Count >= MaximumFindings)
                 break;
         }
@@ -86,6 +88,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
         int depth,
+        int[] callBudget,
         CancellationToken cancellationToken)
     {
         if (depth > MaximumCallDepth || !activeCallStack.Add(callable.Identity))
@@ -100,11 +103,11 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
             if (callable.Body is not null)
                 AnalyzeStatement(callable.Body, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
             else if (callable.ExpressionBody is not null)
             {
                 AnalyzeExpression(callable.ExpressionBody, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 Taint? expressionTaint = FindTaint(callable.ExpressionBody, state, sourceText);
                 if (expressionTaint is not null)
                     state[ReturnStateKey] = expressionTaint;
@@ -130,6 +133,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
         int depth,
+        int[] callBudget,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -139,7 +143,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 foreach (StatementSyntax child in block.Statements)
                 {
                     AnalyzeStatement(child, state, callables, sourceText, findings,
-                        activeCallStack, depth, cancellationToken);
+                        activeCallStack, depth, callBudget, cancellationToken);
                     if (findings.Count >= MaximumFindings)
                         return;
                 }
@@ -160,7 +164,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
                     }
 
                     AnalyzeExpression(variable.Initializer.Value, state, callables, sourceText,
-                        findings, activeCallStack, depth, cancellationToken);
+                        findings, activeCallStack, depth, callBudget, cancellationToken);
                     Taint? taint = FindTaint(variable.Initializer.Value, state, sourceText);
                     if (taint is null) state.Remove(name);
                     else state[name] = taint with
@@ -172,32 +176,32 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
             case ExpressionStatementSyntax expression:
                 AnalyzeExpression(expression.Expression, state, callables, sourceText,
-                    findings, activeCallStack, depth, cancellationToken);
+                    findings, activeCallStack, depth, callBudget, cancellationToken);
                 break;
 
             case IfStatementSyntax conditional:
                 AnalyzeExpression(conditional.Condition, state, callables, sourceText,
-                    findings, activeCallStack, depth, cancellationToken);
+                    findings, activeCallStack, depth, callBudget, cancellationToken);
                 var thenState = Clone(state);
                 AnalyzeStatement(conditional.Statement, thenState, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 var elseState = Clone(state);
                 if (conditional.Else is not null)
                     AnalyzeStatement(conditional.Else.Statement, elseState, callables, sourceText,
-                        findings, activeCallStack, depth, cancellationToken);
+                        findings, activeCallStack, depth, callBudget, cancellationToken);
                 MergeInto(state, thenState, elseState);
                 break;
 
             case SwitchStatementSyntax switchStatement:
                 AnalyzeExpression(switchStatement.Expression, state, callables, sourceText,
-                    findings, activeCallStack, depth, cancellationToken);
+                    findings, activeCallStack, depth, callBudget, cancellationToken);
                 var switchBranches = new List<Dictionary<string, Taint>> { Clone(state) };
                 foreach (SwitchSectionSyntax section in switchStatement.Sections)
                 {
                     var branchState = Clone(state);
                     foreach (StatementSyntax child in section.Statements)
                         AnalyzeStatement(child, branchState, callables, sourceText, findings,
-                            activeCallStack, depth, cancellationToken);
+                            activeCallStack, depth, callBudget, cancellationToken);
                     switchBranches.Add(branchState);
                 }
                 MergeInto(state, switchBranches.ToArray());
@@ -210,7 +214,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
                     {
                         if (variable.Initializer is null) continue;
                         AnalyzeExpression(variable.Initializer.Value, state, callables, sourceText,
-                            findings, activeCallStack, depth, cancellationToken);
+                            findings, activeCallStack, depth, callBudget, cancellationToken);
                         Taint? initializerTaint = FindTaint(variable.Initializer.Value, state, sourceText);
                         if (initializerTaint is null) state.Remove(variable.Identifier.ValueText);
                         else state[variable.Identifier.ValueText] = initializerTaint;
@@ -218,31 +222,31 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 }
                 foreach (ExpressionSyntax initializer in forStatement.Initializers)
                     AnalyzeExpression(initializer, state, callables, sourceText, findings,
-                        activeCallStack, depth, cancellationToken);
+                        activeCallStack, depth, callBudget, cancellationToken);
                 if (forStatement.Condition is not null)
                     AnalyzeExpression(forStatement.Condition, state, callables, sourceText, findings,
-                        activeCallStack, depth, cancellationToken);
+                        activeCallStack, depth, callBudget, cancellationToken);
                 var forState = Clone(state);
                 AnalyzeStatement(forStatement.Statement, forState, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 foreach (ExpressionSyntax incrementor in forStatement.Incrementors)
                     AnalyzeExpression(incrementor, forState, callables, sourceText, findings,
-                        activeCallStack, depth, cancellationToken);
+                        activeCallStack, depth, callBudget, cancellationToken);
                 MergeInto(state, state, forState);
                 break;
 
             case DoStatementSyntax doStatement:
                 var doState = Clone(state);
                 AnalyzeStatement(doStatement.Statement, doState, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 AnalyzeExpression(doStatement.Condition, doState, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 MergeInto(state, state, doState);
                 break;
 
             case ForEachStatementSyntax loop:
                 AnalyzeExpression(loop.Expression, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 Taint? itemTaint = FindTaint(loop.Expression, state, sourceText);
                 var loopState = Clone(state);
                 if (itemTaint is not null)
@@ -251,22 +255,22 @@ internal static class CSharpInterproceduralFlowAnalyzer
                         Path = AppendPath(itemTaint.Path, $"{loop.Identifier.ValueText} (foreach)")
                     };
                 AnalyzeStatement(loop.Statement, loopState, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 MergeInto(state, state, loopState);
                 break;
 
             case WhileStatementSyntax loop:
                 AnalyzeExpression(loop.Condition, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 var whileState = Clone(state);
                 AnalyzeStatement(loop.Statement, whileState, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 MergeInto(state, state, whileState);
                 break;
 
             case ReturnStatementSyntax { Expression: not null } returned:
                 AnalyzeExpression(returned.Expression, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 Taint? returnTaint = FindTaint(returned.Expression, state, sourceText);
                 if (returnTaint is not null)
                     state[ReturnStateKey] = returnTaint;
@@ -274,25 +278,25 @@ internal static class CSharpInterproceduralFlowAnalyzer
 
             case ThrowStatementSyntax { Expression: not null } thrown:
                 AnalyzeExpression(thrown.Expression, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 break;
 
             case TryStatementSyntax tryStatement:
                 var tryState = Clone(state);
                 AnalyzeStatement(tryStatement.Block, tryState, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 var branches = new List<Dictionary<string, Taint>> { Clone(state), tryState };
                 foreach (CatchClauseSyntax clause in tryStatement.Catches)
                 {
                     var catchState = Clone(state);
                     AnalyzeStatement(clause.Block, catchState, callables, sourceText, findings,
-                        activeCallStack, depth, cancellationToken);
+                        activeCallStack, depth, callBudget, cancellationToken);
                     branches.Add(catchState);
                 }
                 MergeInto(state, branches.ToArray());
                 if (tryStatement.Finally is not null)
                     AnalyzeStatement(tryStatement.Finally.Block, state, callables, sourceText,
-                        findings, activeCallStack, depth, cancellationToken);
+                        findings, activeCallStack, depth, callBudget, cancellationToken);
                 break;
 
             case UsingStatementSyntax usingStatement:
@@ -302,7 +306,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
                     {
                         if (variable.Initializer is null) continue;
                         AnalyzeExpression(variable.Initializer.Value, state, callables, sourceText,
-                            findings, activeCallStack, depth, cancellationToken);
+                            findings, activeCallStack, depth, callBudget, cancellationToken);
                         Taint? taint = FindTaint(variable.Initializer.Value, state, sourceText);
                         if (taint is null) state.Remove(variable.Identifier.ValueText);
                         else state[variable.Identifier.ValueText] = taint;
@@ -310,14 +314,14 @@ internal static class CSharpInterproceduralFlowAnalyzer
                 }
                 if (usingStatement.Expression is not null)
                     AnalyzeExpression(usingStatement.Expression, state, callables, sourceText,
-                        findings, activeCallStack, depth, cancellationToken);
+                        findings, activeCallStack, depth, callBudget, cancellationToken);
                 AnalyzeStatement(usingStatement.Statement, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 break;
 
             case LabeledStatementSyntax labeled:
                 AnalyzeStatement(labeled.Statement, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 break;
         }
     }
@@ -330,6 +334,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
         int depth,
+        int[] callBudget,
         CancellationToken cancellationToken)
     {
         IEnumerable<SyntaxNode> nodes = expression
@@ -356,7 +361,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
             {
                 AddSinkFinding(invocation, state, sourceText, findings);
                 Taint? returned = PropagateIntoLocalMethod(invocation, state, callables, sourceText, findings,
-                    activeCallStack, depth, cancellationToken);
+                    activeCallStack, depth, callBudget, cancellationToken);
                 if (returned is not null)
                     state[GetInvocationReturnKey(invocation)] = returned;
             }
@@ -374,6 +379,7 @@ internal static class CSharpInterproceduralFlowAnalyzer
         List<SourceFinding> findings,
         HashSet<SyntaxNode> activeCallStack,
         int depth,
+        int[] callBudget,
         CancellationToken cancellationToken)
     {
         if (depth >= MaximumCallDepth ||
@@ -407,9 +413,12 @@ internal static class CSharpInterproceduralFlowAnalyzer
         bool withinUnseededDepth = arity == 0 && depth < MaximumUnseededCallDepth;
         if (!hasTaintedArgument && !readsUntrustedSource && !withinUnseededDepth)
             return null;
+        if (callBudget[0] <= 0)
+            return null;
 
+        callBudget[0]--;
         Taint? returned = AnalyzeCallable(target, parameterState, callables, sourceText, findings,
-            activeCallStack, depth + 1, cancellationToken);
+            activeCallStack, depth + 1, callBudget, cancellationToken);
         if (returned is null)
             return null;
 
