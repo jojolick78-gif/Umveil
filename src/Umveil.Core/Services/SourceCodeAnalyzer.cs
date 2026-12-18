@@ -194,6 +194,13 @@ public sealed class SourceCodeAnalyzer
             }
         }
 
+        PythonSourceAnalysisResult? pythonAstResult = null;
+        if (findings.Count < MaximumFindings &&
+            extension.Equals(".py", StringComparison.OrdinalIgnoreCase))
+        {
+            pythonAstResult = PythonSourceAstAnalyzer.Analyze(source, cancellationToken);
+        }
+
         if (findings.Count < MaximumFindings)
         {
             IReadOnlyList<SourceFinding> flowFindings =
@@ -206,8 +213,8 @@ public sealed class SourceCodeAnalyzer
                                 "interprocedural AST flow trace", StringComparison.Ordinal))
                             .First())
                         .ToArray()
-                    : extension.Equals(".py", StringComparison.OrdinalIgnoreCase)
-                        ? PythonSourceAstAnalyzer.Analyze(source, cancellationToken).Findings
+                    : pythonAstResult is not null
+                        ? pythonAstResult.Findings
                         : SourceFlowAnalyzer.Analyze(source, extension, cancellationToken);
             foreach (SourceFinding finding in flowFindings)
             {
@@ -222,6 +229,9 @@ public sealed class SourceCodeAnalyzer
             : findings.Count == MaximumFindings
                 ? $"Finding limit reached ({MaximumFindings}); additional matches were omitted."
                 : "Heuristic and bounded local data-flow scan completed. Findings require manual review and are not confirmed vulnerabilities.";
+
+        if (pythonAstResult is not null)
+            note += " " + pythonAstResult.Note;
 
         bool isCSharp = extension.Equals(".cs", StringComparison.OrdinalIgnoreCase);
         if (isCSharp)
