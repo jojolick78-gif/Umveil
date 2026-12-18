@@ -1813,7 +1813,7 @@ internal static class Program
 
                 public static class UnrelatedStaticFlowHelper
                 {
-                    private static void Execute(string supplied)
+                    public static void Execute(string supplied)
                     {
                         Process.Start(supplied);
                     }
