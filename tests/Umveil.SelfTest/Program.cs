@@ -1700,6 +1700,29 @@ internal static class Program
                     ambiguousJarResult.Note?.Contains("duplicated/ambiguous", StringComparison.Ordinal) == true,
                 "Duplicate class names in one archive scope must not be guessed as a unique cross-class target.");
 
+            byte[] nestedDependencyJarBytes;
+            using (var dependencyMemory = new MemoryStream())
+            {
+                using (var dependencyJar = new ZipArchive(dependencyMemory, ZipArchiveMode.Create, leaveOpen: true))
+                using (Stream targetStream = dependencyJar.CreateEntry("example/Target.class").Open())
+                    targetStream.Write(crossClassTargetBytes, 0, crossClassTargetBytes.Length);
+                nestedDependencyJarBytes = dependencyMemory.ToArray();
+            }
+
+            string isolatedScopeJarPath = Path.Combine(tempDirectory, "isolated-java-archive-scopes.jar");
+            using (var isolatedScopeStream = File.Create(isolatedScopeJarPath))
+            using (var isolatedScopeJar = new ZipArchive(isolatedScopeStream, ZipArchiveMode.Create))
+            {
+                using (Stream callerStream = isolatedScopeJar.CreateEntry("app/Caller.class").Open())
+                    callerStream.Write(crossClassCallerBytes, 0, crossClassCallerBytes.Length);
+                using Stream nestedDependencyStream = isolatedScopeJar.CreateEntry("lib/dependency.jar").Open();
+                nestedDependencyStream.Write(nestedDependencyJarBytes, 0, nestedDependencyJarBytes.Length);
+            }
+            var isolatedScopeResult = new ArchiveInspector().Inspect(isolatedScopeJarPath);
+            Require(isolatedScopeResult.JavaCallGraph is { Count: 0 } &&
+                    isolatedScopeResult.Note?.Contains("unresolved", StringComparison.OrdinalIgnoreCase) == true,
+                "A class inside a nested JAR must not satisfy a root-archive cross-class reference.");
+
             using (var cancelledSource = new CancellationTokenSource())
             {
                 cancelledSource.Cancel();
