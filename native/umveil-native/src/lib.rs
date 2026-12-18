@@ -155,6 +155,10 @@ fn error_json(message: &str) -> String {
         if cancelled { "true" } else { "false" }, json_escape(message))
 }
 
+fn scan_is_truncated(scanned: u64, initial_file_size: u64, final_file_size: u64, result_limit_reached: bool) -> bool {
+    scanned < initial_file_size || scanned < final_file_size || result_limit_reached
+}
+
 fn scan_file<C, P>(path: PathBuf, max_results: usize, mut is_cancelled: C, mut progress: P)
     -> Result<String, String>
 where C: FnMut() -> bool, P: FnMut(u64, u64) {
@@ -195,7 +199,10 @@ where C: FnMut() -> bool, P: FnMut(u64, u64) {
         progress(scanned, scan_limit);
         if is_cancelled() { return Err("Operation cancelled".to_string()); }
     }
-    let truncated = scanned < file_size || result_limit_reached;
+    let final_file_size = file.metadata()
+        .map_err(|e| format!("Unable to recheck file metadata: {e}"))?
+        .len();
+    let truncated = scan_is_truncated(scanned, file_size, final_file_size, result_limit_reached);
     let mut json = String::with_capacity(strings.iter().map(|s| s.value.len() + 80).sum::<usize>() + 160);
     json.push_str("{\"engine\":\"Rust native engine\",\"scannedBytes\":");
     json.push_str(&scanned.to_string());
@@ -333,6 +340,14 @@ mod tests {
         assert!(json.contains(&format!("\"offset\":{offset}")));
         assert!(json.contains(&format!("\"scannedBytes\":{}",data.len())));
     }
+    #[test]
+    fn reports_truncation_when_file_grows_during_scan() {
+        assert!(!scan_is_truncated(100, 100, 100, false));
+        assert!(scan_is_truncated(100, 100, 120, false));
+        assert!(scan_is_truncated(90, 100, 80, false));
+        assert!(scan_is_truncated(100, 100, 100, true));
+    }
+
     #[test]
     fn cancellation_is_checked_between_windows() {
         use std::io::Write;
