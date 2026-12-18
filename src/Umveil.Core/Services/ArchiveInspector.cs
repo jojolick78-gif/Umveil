@@ -34,6 +34,7 @@ public sealed class ArchiveInspector
     {
         public List<ArchiveEntryInfo> Entries { get; } = new();
         public List<ArchiveClassInfo> JavaClasses { get; } = new();
+        public List<InspectedJavaClass> InspectedJavaClasses { get; } = new();
         public List<string> Notes { get; } = new();
         public ulong TotalUncompressedBytes { get; set; }
         public ulong NestedArchiveBytesRead { get; set; }
@@ -46,6 +47,8 @@ public sealed class ArchiveInspector
         public bool NestedArchiveLimitNoted { get; set; }
         public bool NestedByteLimitNoted { get; set; }
     }
+
+    private sealed record InspectedJavaClass(string EntryPath, JavaClassMetadata Metadata);
 
     public ArchiveInspection Inspect(string path, CancellationToken cancellationToken = default)
     {
@@ -81,12 +84,13 @@ public sealed class ArchiveInspector
 
             string kind = IdentifyContainer(archive.Entries.Select(entry => entry.FullName));
             InspectEntries(archive, string.Empty, 0, budget, cancellationToken);
+            IReadOnlyList<ArchiveJavaCallEdge> javaCallGraph = BuildArchiveJavaCallGraph(budget, cancellationToken);
 
             string note = budget.Notes.Count > 0
                 ? string.Join(" ", budget.Notes)
                 : "Archive metadata listed. Candidate nested archives were read into bounded in-memory buffers for directory inspection only; no entries were written to disk or executed.";
 
-            return new ArchiveInspection(kind, budget.Entries, budget.JavaClasses, note);
+            return new ArchiveInspection(kind, budget.Entries, budget.JavaClasses, note, javaCallGraph);
         }
         catch (InvalidDataException exception)
         {
@@ -98,6 +102,89 @@ public sealed class ArchiveInspector
             return new ArchiveInspection("ZIP archive", budget.Entries, budget.JavaClasses,
                 $"Archive could not be read: {exception.Message}");
         }
+    }
+
+    private static IReadOnlyList<ArchiveJavaCallEdge> BuildArchiveJavaCallGraph(
+        InspectionBudget budget, CancellationToken cancellationToken)
+    {
+        const int MaximumExaminedCallSites = 16_384;
+        const int MaximumResolvedEdges = 2_048;
+        var unique = new Dictionary<(string Scope, string ClassName), InspectedJavaClass>();
+        var ambiguous = new HashSet<(string Scope, string ClassName)>();
+        foreach (IGrouping<(string Scope, string ClassName), InspectedJavaClass> group in
+                 budget.InspectedJavaClasses.GroupBy(item => (GetArchiveScope(item.EntryPath), item.Metadata.ClassName)))
+        {
+            if (group.Count() == 1) unique[group.Key] = group.First();
+            else ambiguous.Add(group.Key);
+        }
+
+        var edges = new List<ArchiveJavaCallEdge>();
+        int examined = 0, unresolved = 0;
+        bool scanLimitReached = false;
+        foreach (InspectedJavaClass caller in budget.InspectedJavaClasses)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string scope = GetArchiveScope(caller.EntryPath);
+            foreach (JavaCallSiteInfo site in caller.Metadata.CallSites)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (++examined > MaximumExaminedCallSites) { scanLimitReached = true; break; }
+                if (!TryParseMethodTarget(site.Target, out string kind, out string owner,
+                        out string name, out string descriptor) ||
+                    owner.Equals(caller.Metadata.ClassName, StringComparison.Ordinal))
+                    continue;
+
+                var key = (scope, owner);
+                if (ambiguous.Contains(key)) { unresolved++; continue; }
+                if (!unique.TryGetValue(key, out InspectedJavaClass? target) ||
+                    !target.Metadata.Methods.Any(m => m.Name == name && m.Descriptor == descriptor))
+                {
+                    unresolved++;
+                    continue;
+                }
+                if (edges.Count >= MaximumResolvedEdges) continue;
+                string resolution = site.Opcode is "invokestatic" or "invokespecial"
+                    ? "Exact class entry, owner, method name and descriptor resolved; direct symbolic target."
+                    : $"Exact symbolic {kind} target resolved in this archive scope; virtual/interface dispatch may override it.";
+                edges.Add(new ArchiveJavaCallEdge(caller.EntryPath, caller.Metadata.ClassName,
+                    site.MethodName, site.MethodDescriptor, target.EntryPath, target.Metadata.ClassName,
+                    name, descriptor, site.Offset, site.Opcode, resolution));
+            }
+            if (scanLimitReached) break;
+        }
+        if (edges.Count > 0)
+            budget.Notes.Add($"Resolved {edges.Count:N0} cross-class Java call edge(s) by exact class, owner, method name and descriptor within the same archive scope.");
+        if (unresolved > 0)
+            budget.Notes.Add($"Left {unresolved:N0} cross-class Java call candidate(s) unresolved because the target class was absent, duplicated/ambiguous in this archive scope, or the exact method descriptor was not found. Inherited and runtime-dispatched targets are not guessed.");
+        if (scanLimitReached)
+            budget.Notes.Add($"Cross-class Java call-graph scan stopped at the {MaximumExaminedCallSites:N0}-call-site budget.");
+        if (edges.Count == MaximumResolvedEdges)
+            budget.Notes.Add($"Cross-class Java call-graph display capped at {MaximumResolvedEdges:N0} edges.");
+        return edges;
+    }
+
+    private static string GetArchiveScope(string path)
+    {
+        int separator = path.LastIndexOf("!/", StringComparison.Ordinal);
+        return separator < 0 ? string.Empty : path[..separator];
+    }
+
+    private static bool TryParseMethodTarget(
+        string target, out string kind, out string owner, out string name, out string descriptor)
+    {
+        kind = owner = name = descriptor = string.Empty;
+        int kindSeparator = target.IndexOf(' ');
+        if (kindSeparator <= 0) return false;
+        kind = target[..kindSeparator];
+        if (kind is not ("Methodref" or "InterfaceMethodref")) return false;
+        string signature = target[(kindSeparator + 1)..];
+        int descriptorStart = signature.IndexOf('(');
+        int separator = descriptorStart > 0 ? signature.LastIndexOf('.', descriptorStart) : -1;
+        if (separator <= 0 || separator + 1 >= descriptorStart) return false;
+        owner = signature[..separator];
+        name = signature[(separator + 1)..descriptorStart];
+        descriptor = signature[descriptorStart..];
+        return owner.Length > 0 && name.Length > 0;
     }
 
     private static void InspectEntries(
@@ -307,6 +394,7 @@ public sealed class ArchiveInspector
                 metadata.Fields.Count,
                 metadata.Methods.Count,
                 metadata.SourceFile));
+            budget.InspectedJavaClasses.Add(new InspectedJavaClass(displayPath, metadata));
         }
         catch (InvalidDataException exception)
         {
@@ -653,4 +741,5 @@ public sealed record ArchiveInspection(
     string ContainerKind,
     IReadOnlyList<ArchiveEntryInfo> Entries,
     IReadOnlyList<ArchiveClassInfo> JavaClasses,
-    string? Note);
+    string? Note,
+    IReadOnlyList<ArchiveJavaCallEdge>? JavaCallGraph = null);

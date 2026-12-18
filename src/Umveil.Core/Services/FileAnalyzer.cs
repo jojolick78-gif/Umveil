@@ -167,6 +167,7 @@ public sealed class FileAnalyzer
         SourceScanResult sourceScan = _sourceAnalyzer.Analyze(fullPath, cancellationToken);
         IReadOnlyList<ArchiveEntryInfo> archiveEntries = Array.Empty<ArchiveEntryInfo>();
         IReadOnlyList<ArchiveClassInfo> archiveClasses = Array.Empty<ArchiveClassInfo>();
+        IReadOnlyList<ArchiveJavaCallEdge> archiveJavaCallGraph = Array.Empty<ArchiveJavaCallEdge>();
         string? archiveNote = null;
 
         if (format.Contains("ZIP", StringComparison.Ordinal))
@@ -175,6 +176,7 @@ public sealed class FileAnalyzer
             format = archive.ContainerKind;
             archiveEntries = archive.Entries;
             archiveClasses = archive.JavaClasses;
+            archiveJavaCallGraph = archive.JavaCallGraph ?? Array.Empty<ArchiveJavaCallEdge>();
             archiveNote = archive.Note;
         }
 
@@ -294,7 +296,8 @@ public sealed class FileAnalyzer
             javaClass,
             pythonBytecode,
             pythonCode,
-            archiveClasses);
+            archiveClasses,
+            archiveJavaCallGraph);
     }
 
     private static async Task<string> ComputeSha256WithProgressAsync(

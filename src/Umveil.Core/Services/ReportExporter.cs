@@ -328,6 +328,14 @@ public sealed class ReportExporter
             html.AppendLine("</tbody></table>");
         }
 
+        if (result.ArchiveJavaCallGraph is { Count: > 0 } archiveJavaCallGraph)
+        {
+            html.AppendLine("<h2>Java cross-class call graph (archive scope)</h2><table><thead><tr><th>Caller entry</th><th>Caller method</th><th>Target entry</th><th>Target method</th><th>Bytecode offset</th><th>Opcode</th><th>Resolution / limitation</th></tr></thead><tbody>");
+            foreach (ArchiveJavaCallEdge item in archiveJavaCallGraph)
+                html.AppendLine($"<tr><td><code>{E(item.CallerEntryPath)}</code></td><td><code>{E(item.CallerClassName)}.{E(item.CallerMethodName)}{E(item.CallerMethodDescriptor)}</code></td><td><code>{E(item.TargetEntryPath)}</code></td><td><code>{E(item.TargetClassName)}.{E(item.TargetMethodName)}{E(item.TargetMethodDescriptor)}</code></td><td>{item.Offset}</td><td><code>{E(item.Opcode)}</code></td><td>{E(item.Resolution)}</td></tr>");
+            html.AppendLine("</tbody></table>");
+        }
+
         if (result.BinaryStrings is { } binaryStrings)
         {
             html.AppendLine("<h2>Embedded strings</h2>");

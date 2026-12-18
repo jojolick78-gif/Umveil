@@ -1625,6 +1625,8 @@ internal static class Program
             var reportExporter = new ReportExporter();
             byte[] nestedJarBytes;
             byte[] archivedClassBytes = BuildJavaClassSample();
+            byte[] crossClassCallerBytes = BuildJavaCrossClassCallerSample();
+            byte[] crossClassTargetBytes = BuildJavaCrossClassTargetSample();
             using (var nestedJarMemory = new MemoryStream())
             {
                 using (var nestedJar = new ZipArchive(nestedJarMemory, ZipArchiveMode.Create, leaveOpen: true))
@@ -1643,13 +1645,17 @@ internal static class Program
                     manifest.Write("Manifest-Version: 1.0\r\n");
                 using (Stream classStream = jar.CreateEntry("example/Sample.class").Open())
                     classStream.Write(archivedClassBytes, 0, archivedClassBytes.Length);
+                using (Stream callerStream = jar.CreateEntry("app/Caller.class").Open())
+                    callerStream.Write(crossClassCallerBytes, 0, crossClassCallerBytes.Length);
+                using (Stream targetStream = jar.CreateEntry("app/Target.class").Open())
+                    targetStream.Write(crossClassTargetBytes, 0, crossClassTargetBytes.Length);
                 using Stream nestedJarStream = jar.CreateEntry("lib/nested.jar").Open();
                 nestedJarStream.Write(nestedJarBytes, 0, nestedJarBytes.Length);
             }
 
             var jarResult = await analyzer.AnalyzeAsync(jarPath);
             Require(jarResult.DetectedFormat == "Java JAR archive" &&
-                    jarResult.ArchiveClasses is { Count: 2 } &&
+                    jarResult.ArchiveClasses is { Count: 4 } &&
                     jarResult.ArchiveClasses.Any(item =>
                         item.EntryPath == "example/Sample.class" &&
                         item.ClassName == "example.Sample" &&
@@ -1659,15 +1665,40 @@ internal static class Program
                         item.SourceFile == "Sample.java") &&
                     jarResult.ArchiveClasses.Any(item =>
                         item.EntryPath == "lib/nested.jar!/example/Nested.class" &&
-                        item.ClassName == "example.Sample"),
-                "Java class files in a JAR and a nested JAR were not parsed under the archive budgets.");
+                        item.ClassName == "example.Sample") &&
+                    jarResult.ArchiveJavaCallGraph is { Count: 1 } &&
+                    jarResult.ArchiveJavaCallGraph[0].CallerClassName == "example.Caller" &&
+                    jarResult.ArchiveJavaCallGraph[0].CallerMethodName == "invoke" &&
+                    jarResult.ArchiveJavaCallGraph[0].TargetClassName == "example.Target" &&
+                    jarResult.ArchiveJavaCallGraph[0].TargetMethodName == "run" &&
+                    jarResult.ArchiveJavaCallGraph[0].Opcode == "invokestatic",
+                "Java class metadata or exact cross-class JAR call resolution was incorrect.");
 
             string jarHtmlReport = reportExporter.CreateHtml(jarResult);
             string jarJsonReport = reportExporter.CreateJson(jarResult);
             Require(jarHtmlReport.Contains("<h2>Java classes in archives</h2>", StringComparison.Ordinal) &&
+                    jarHtmlReport.Contains("<h2>Java cross-class call graph (archive scope)</h2>", StringComparison.Ordinal) &&
+                    jarHtmlReport.Contains("app/Target.class", StringComparison.Ordinal) &&
                     jarHtmlReport.Contains("lib/nested.jar!/example/Nested.class", StringComparison.Ordinal) &&
-                    jarJsonReport.Contains("ArchiveClasses", StringComparison.Ordinal),
-                "Archive Java class metadata was not included in the HTML and JSON reports.");
+                    jarJsonReport.Contains("ArchiveClasses", StringComparison.Ordinal) &&
+                    jarJsonReport.Contains("ArchiveJavaCallGraph", StringComparison.Ordinal),
+                "Archive Java class metadata or cross-class call evidence was omitted from the HTML and JSON reports.");
+
+            string ambiguousJarPath = Path.Combine(tempDirectory, "ambiguous-java-targets.jar");
+            using (var ambiguousJarStream = File.Create(ambiguousJarPath))
+            using (var ambiguousJar = new ZipArchive(ambiguousJarStream, ZipArchiveMode.Create))
+            {
+                using (Stream callerStream = ambiguousJar.CreateEntry("app/Caller.class").Open())
+                    callerStream.Write(crossClassCallerBytes, 0, crossClassCallerBytes.Length);
+                using (Stream firstTarget = ambiguousJar.CreateEntry("lib-a/Target.class").Open())
+                    firstTarget.Write(crossClassTargetBytes, 0, crossClassTargetBytes.Length);
+                using (Stream secondTarget = ambiguousJar.CreateEntry("lib-b/Target.class").Open())
+                    secondTarget.Write(crossClassTargetBytes, 0, crossClassTargetBytes.Length);
+            }
+            var ambiguousJarResult = new ArchiveInspector().Inspect(ambiguousJarPath);
+            Require(ambiguousJarResult.JavaCallGraph is { Count: 0 } &&
+                    ambiguousJarResult.Note?.Contains("duplicated/ambiguous", StringComparison.Ordinal) == true,
+                "Duplicate class names in one archive scope must not be guessed as a unique cross-class target.");
 
             using (var cancelledSource = new CancellationTokenSource())
             {
@@ -2620,6 +2651,39 @@ internal static class Program
         // marshal TYPE_CODE ('c') with FLAG_REF (0x80).
         bytes[16] = 0xE3;
         return bytes;
+    }
+
+    private static byte[] BuildJavaCrossClassCallerSample()
+    {
+        var b = new List<byte>();
+        void U1(byte x) => b.Add(x);
+        void U2(ushort x) { b.Add((byte)(x >> 8)); b.Add((byte)x); }
+        void U4(uint x) { b.Add((byte)(x >> 24)); b.Add((byte)(x >> 16)); b.Add((byte)(x >> 8)); b.Add((byte)x); }
+        void Utf8(string s) { byte[] d = System.Text.Encoding.UTF8.GetBytes(s); U1(1); U2((ushort)d.Length); b.AddRange(d); }
+        U4(0xCAFEBABE); U2(0); U2(61); U2(14);
+        Utf8("example/Caller"); U1(7); U2(1); Utf8("java/lang/Object"); U1(7); U2(3);
+        Utf8("invoke"); Utf8("()V"); Utf8("Code"); Utf8("example/Target"); U1(7); U2(8);
+        Utf8("run"); Utf8("()V"); U1(12); U2(10); U2(11); U1(10); U2(9); U2(12);
+        U2(0x0021); U2(2); U2(4); U2(0); U2(0); U2(1);
+        U2(0x0009); U2(5); U2(6); U2(1); U2(7); U4(16);
+        U2(0); U2(0); U4(4); U1(0xB8); U1(0); U1(13); U1(0xB1); U2(0); U2(0); U2(0);
+        return b.ToArray();
+    }
+
+    private static byte[] BuildJavaCrossClassTargetSample()
+    {
+        var b = new List<byte>();
+        void U1(byte x) => b.Add(x);
+        void U2(ushort x) { b.Add((byte)(x >> 8)); b.Add((byte)x); }
+        void U4(uint x) { b.Add((byte)(x >> 24)); b.Add((byte)(x >> 16)); b.Add((byte)(x >> 8)); b.Add((byte)x); }
+        void Utf8(string s) { byte[] d = System.Text.Encoding.UTF8.GetBytes(s); U1(1); U2((ushort)d.Length); b.AddRange(d); }
+        U4(0xCAFEBABE); U2(0); U2(61); U2(8);
+        Utf8("example/Target"); U1(7); U2(1); Utf8("java/lang/Object"); U1(7); U2(3);
+        Utf8("run"); Utf8("()V"); Utf8("Code");
+        U2(0x0021); U2(2); U2(4); U2(0); U2(0); U2(1);
+        U2(0x0009); U2(5); U2(6); U2(1); U2(7); U4(13);
+        U2(0); U2(0); U4(1); U1(0xB1); U2(0); U2(0); U2(0);
+        return b.ToArray();
     }
 
     private static byte[] BuildJavaClassSample(bool malformedExceptionHandler = false)

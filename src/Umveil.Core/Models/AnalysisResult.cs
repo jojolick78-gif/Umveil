@@ -28,7 +28,8 @@ public sealed record AnalysisResult(
     JavaClassMetadata? JavaClass = null,
     PythonBytecodeMetadata? PythonBytecode = null,
     PythonCodeInspection? PythonCode = null,
-    IReadOnlyList<ArchiveClassInfo>? ArchiveClasses = null);
+    IReadOnlyList<ArchiveClassInfo>? ArchiveClasses = null,
+    IReadOnlyList<ArchiveJavaCallEdge>? ArchiveJavaCallGraph = null);
 
 public sealed record PeSectionInfo(
     string Name,
@@ -80,6 +81,11 @@ public sealed record ArchiveClassInfo(
     int FieldCount,
     int MethodCount,
     string? SourceFile);
+
+public sealed record ArchiveJavaCallEdge(
+    string CallerEntryPath, string CallerClassName, string CallerMethodName, string CallerMethodDescriptor,
+    string TargetEntryPath, string TargetClassName, string TargetMethodName, string TargetMethodDescriptor,
+    int Offset, string Opcode, string Resolution);
 
 public sealed record ElfMetadata(
     string Class,
