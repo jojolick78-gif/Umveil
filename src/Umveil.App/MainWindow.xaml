@@ -1113,6 +1113,15 @@
                                     <TextBlock Text="{DynamicResource SourceReviewTitle}" Style="{StaticResource PageTitle}" />
                                     <TextBlock Text="{DynamicResource SourceReviewDescription}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" />
                                 </StackPanel>
+                                <Button x:Name="AnalyzeCSharpProjectButton" Style="{StaticResource PrimaryButton}"
+                                        Click="AnalyzeCSharpProject_Click" HorizontalAlignment="Left" Margin="0,0,0,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource LucideIcon}" Data="{StaticResource LucideFileSearch}" />
+                                        <TextBlock Text="{DynamicResource SourceProjectAnalyze}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="{DynamicResource SourceProjectDescription}" Style="{StaticResource PageSubtitle}"
+                                           Margin="0,0,0,12" />
                                 <TextBlock x:Name="SourceAnalysisStatusText" Text="{DynamicResource SourceReviewEmpty}"
                                            Style="{StaticResource PageSubtitle}" Margin="0,0,0,12" />
                                 <DataGrid x:Name="SourceFindingsGrid" AutoGenerateColumns="False"
@@ -1120,6 +1129,7 @@
                                           ColumnHeaderStyle="{StaticResource GridHeader}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{DynamicResource ColRule}" Binding="{Binding RuleId}" Width="105" />
+                                        <DataGridTextColumn Header="{DynamicResource ColSourceFile}" Binding="{Binding SourceFile}" Width="190" />
                                         <DataGridTextColumn Header="{DynamicResource ColSeverity}" Binding="{Binding Severity}" Width="85" />
                                         <DataGridTextColumn Header="{DynamicResource ColLine}" Binding="{Binding LineNumber}" Width="65"
                                                             ElementStyle="{StaticResource MonoNumericCell}" />

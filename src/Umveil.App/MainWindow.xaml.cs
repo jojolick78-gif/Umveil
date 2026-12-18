@@ -32,6 +32,8 @@ public partial class MainWindow : Window
     private bool _isInitializing = true;
     private int _fileSelectionVersion;
     private CancellationTokenSource? _analysisCancellation;
+    private CancellationTokenSource? _projectSourceAnalysisCancellation;
+    private int _projectSourceSelectionVersion;
     private CancellationTokenSource? _decompilationCancellation;
     private CancellationTokenSource? _nativeDisassemblyCancellation;
     private bool _isClosing;
@@ -134,6 +136,7 @@ public partial class MainWindow : Window
         {
             _isClosing = true;
             _analysisCancellation?.Cancel();
+            _projectSourceAnalysisCancellation?.Cancel();
             _decompilationCancellation?.Cancel();
             _nativeDisassemblyCancellation?.Cancel();
         };
@@ -228,7 +231,7 @@ public partial class MainWindow : Window
         SetGridHeaders(PythonInstructionsGrid, "ColPyInstructionCode", "ColPyInstructionOffset", "ColPyInstructionOpcode", "ColPyInstructionArgument", "ColPyInstructionOperand");
         SetGridHeaders(PythonBasicBlocksGrid, "ColPyBlockCode", "ColPyBlockIndex", "ColPyBlockStart", "ColPyBlockEnd", "ColPyBlockTerminator", "ColPyBlockReachable", "ColPyBlockSuccessors");
         SetGridHeaders(PythonCallSitesGrid, "ColPyCallCode", "ColPyCallOffset", "ColPyCallOpcode", "ColPyCallTarget", "ColPyCallEvidence");
-        SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
+        SetGridHeaders(SourceFindingsGrid, "ColRule", "ColSourceFile", "ColSeverity", "ColLine", "ColFinding", "ColEvidence", "ColConfidence");
         SetGridHeaders(ArchiveEntriesGrid, "ColArchivePath", "ColUncompressed", "ColCompressed", "ColRatio", "ColUnsafePath", "ColHighRatio");
         SetGridHeaders(ArchiveJavaClassesGrid, "ColArchiveJavaPath", "ColArchiveJavaClass", "ColArchiveJavaSuper", "ColArchiveJavaVersion", "ColArchiveJavaFields", "ColArchiveJavaMethods", "ColArchiveJavaSource");
         SetGridHeaders(ArchiveJavaCallGraphGrid, "ColArchiveJavaCallCallerEntry", "ColArchiveJavaCallCaller", "ColArchiveJavaCallTargetEntry", "ColArchiveJavaCallTarget", "ColArchiveJavaCallOffset", "ColArchiveJavaCallOpcode", "ColArchiveJavaCallResolution");
@@ -543,6 +546,95 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void AnalyzeCSharpProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (_analysisCancellation is not null)
+        {
+            MessageBox.Show(this, T("SourceProjectBusy"), T("SourceProjectDialogTitle"),
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = T("SourceProjectDialogTitle"),
+            Filter = T("CSharpFilesFilter"),
+            CheckFileExists = true,
+            Multiselect = true
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        int selectionVersion = ++_projectSourceSelectionVersion;
+        _projectSourceAnalysisCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _projectSourceAnalysisCancellation = cancellation;
+
+        AnalyzeCSharpProjectButton.IsEnabled = false;
+        SourceAnalysisStatusText.Text = T("SourceProjectAnalyzing");
+        CancelAnalysisButton.Visibility = Visibility.Visible;
+        CancelAnalysisButton.IsEnabled = true;
+        SetBusy(true);
+        SetStatus("StatusAnalyzing");
+        AppendTerminal($"[{DateTime.Now:HH:mm:ss}] {T("SourceProjectAnalyzing")} ({dialog.FileNames.Length} files)");
+
+        try
+        {
+            CSharpProjectSourceAnalysisResult result = await Task.Run(
+                () => CSharpProjectSourceAnalyzer.AnalyzeFilesAsync(dialog.FileNames, cancellation.Token),
+                cancellation.Token);
+            if (selectionVersion != _projectSourceSelectionVersion)
+                return;
+
+            SourceFindingsGrid.ItemsSource = result.Findings;
+            string summary = string.Format(
+                CultureInfo.CurrentCulture,
+                T("SourceProjectResultSummary"),
+                result.AnalyzedFiles.Count,
+                result.CallEdges.Count,
+                result.Findings.Count);
+            SourceAnalysisStatusText.Text = result.LimitReached
+                ? $"{summary} {T("SourceProjectPartial")}"
+                : summary;
+            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] {summary}");
+            foreach (string note in result.Notes.Where(note => note.StartsWith("Skipped", StringComparison.Ordinal)).Take(12))
+                AppendTerminal($"[{DateTime.Now:HH:mm:ss}] {note}");
+            SetStatus("StatusAnalysisComplete");
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (selectionVersion == _projectSourceSelectionVersion)
+            {
+                SourceAnalysisStatusText.Text = T("StatusAnalysisCancelled");
+                SetStatus("StatusAnalysisCancelled");
+            }
+        }
+        catch (Exception exception)
+        {
+            if (selectionVersion != _projectSourceSelectionVersion)
+                return;
+
+            SourceAnalysisStatusText.Text = T("StatusAnalysisFailed");
+            AppendTerminal($"[{DateTime.Now:HH:mm:ss}] ERROR: {exception.Message}");
+            MessageBox.Show(this, exception.Message, T("AnalysisErrorTitle"),
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            SetStatus("StatusAnalysisFailed");
+        }
+        finally
+        {
+            if (selectionVersion == _projectSourceSelectionVersion)
+            {
+                if (ReferenceEquals(_projectSourceAnalysisCancellation, cancellation))
+                    _projectSourceAnalysisCancellation = null;
+                AnalyzeCSharpProjectButton.IsEnabled = true;
+                CancelAnalysisButton.Visibility = Visibility.Collapsed;
+                CancelAnalysisButton.IsEnabled = true;
+                SetBusy(false);
+            }
+            cancellation.Dispose();
+        }
+    }
+
     private async void OpenFile_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -575,6 +667,9 @@ public partial class MainWindow : Window
 
     private async Task AnalyzeFileAsync(string path)
     {
+        _projectSourceSelectionVersion++;
+        _projectSourceAnalysisCancellation?.Cancel();
+        AnalyzeCSharpProjectButton.IsEnabled = true;
         int selectionVersion = ++_fileSelectionVersion;
         _decompilationCancellation?.Cancel();
         _nativeDisassemblyCancellation?.Cancel();
@@ -1353,12 +1448,13 @@ public partial class MainWindow : Window
 
     private void CancelAnalysisButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_analysisCancellation is null)
+        if (_analysisCancellation is null && _projectSourceAnalysisCancellation is null)
             return;
 
         CancelAnalysisButton.IsEnabled = false;
         SetStatus("StatusCancelling");
-        _analysisCancellation.Cancel();
+        _analysisCancellation?.Cancel();
+        _projectSourceAnalysisCancellation?.Cancel();
     }
 
     private void SetBusy(bool isBusy)

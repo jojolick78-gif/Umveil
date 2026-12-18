@@ -2010,6 +2010,17 @@ internal static class Program
                 "Cross-file taint propagation did not retain source, named-argument, return-value and sink evidence.");
             Console.WriteLine("PASS: C# project analysis propagates taint across files, named parameters and returned values with correct sink-file coordinates.");
 
+            string projectSourcePath = Path.Combine(tempDirectory, "ProjectSourceLoader.cs");
+            await File.WriteAllTextAsync(projectSourcePath,
+                "namespace ProjectSourceLoader; public static class Entry { public static void Start() { } }");
+            CSharpProjectSourceAnalysisResult loadedProject = await
+                CSharpProjectSourceAnalyzer.AnalyzeFilesAsync([projectSourcePath]);
+            Require(loadedProject.AnalyzedFiles.Count == 1 &&
+                    string.Equals(loadedProject.AnalyzedFiles[0], Path.GetFullPath(projectSourcePath),
+                        StringComparison.OrdinalIgnoreCase),
+                "The explicit C# file loader did not preserve a selected source file.");
+            Console.WriteLine("PASS: C# project source loading reads only explicitly selected UTF-8 files.");
+
             const string allowedProjectSource = """
                 public static class BoundedProjectSample
                 {
