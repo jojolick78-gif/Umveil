@@ -1733,6 +1733,24 @@ internal static class Program
                 "Python AST did not bind a tainted named argument to a local function parameter.");
             Console.WriteLine("PASS: Python AST binds named arguments across direct local-function calls.");
 
+            string pythonAstImportAliasesPath = Path.Combine(tempDirectory, "python-ast-import-aliases.py");
+            await File.WriteAllTextAsync(pythonAstImportAliasesPath, """
+                from flask import request as incoming
+                from subprocess import run as run_process
+
+                def handle():
+                    command = incoming.args.get("cmd")
+                    run_process(command, shell=True)
+                """);
+            var pythonAstImportAliasesResult = new SourceCodeAnalyzer().Analyze(pythonAstImportAliasesPath);
+            Require(pythonAstImportAliasesResult.Findings.Any(finding =>
+                    finding.RuleId == "UMV-SRC-009" &&
+                    finding.Description.Contains("incoming.args.get", StringComparison.Ordinal) &&
+                    finding.Description.Contains("run_process(command", StringComparison.Ordinal)),
+                "Python AST did not resolve aliased Flask request and subprocess imports.");
+            Console.WriteLine("PASS: Python AST resolves top-level import aliases for source and process APIs.");
+
+
 
             var taintedCSharpResult = new SourceCodeAnalyzer().Analyze(taintedCSharpPath);
             Require(taintedCSharpResult.ControlFlowGraphs is { Count: > 0 } &&
