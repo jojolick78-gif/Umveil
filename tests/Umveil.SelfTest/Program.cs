@@ -2045,25 +2045,14 @@ internal static class Program
                 "Untrusted file names, notes or embedded strings were not safely HTML-encoded in the report.");
             Console.WriteLine("PASS: Untrusted report metadata, notes and embedded strings are HTML-encoded.");
 
-            string shrinkingStringScanPath = Path.Combine(tempDirectory, "shrinking-string-scan.bin");
-            await File.WriteAllBytesAsync(shrinkingStringScanPath, new byte[512 * 1024]);
-            using (var shrinkHandle = new FileStream(
-                shrinkingStringScanPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            using (var shrinkingStream = new ShrinkingMemoryStream(new byte[512 * 1024]))
             {
-                var shrinkProgress = new CallbackProgress(_ =>
-                {
-                    if (shrinkHandle.Length > 0)
-                    {
-                        shrinkHandle.SetLength(0);
-                        shrinkHandle.Flush();
-                    }
-                });
                 BinaryStringScanInfo shrinkingScan = BinaryStringExtractor.ExtractManaged(
-                    shrinkingStringScanPath, CancellationToken.None, shrinkProgress);
-                Require(shrinkingScan.Truncated && shrinkingScan.ScannedBytes == 0,
-                    "The C# fallback did not mark a file truncated when it shrank during scanning.");
+                    shrinkingStream, CancellationToken.None);
+                Require(shrinkingScan.Truncated && shrinkingScan.ScannedBytes < 512 * 1024,
+                    "The C# fallback did not mark a stream truncated when its length shrank during scanning.");
             }
-            Console.WriteLine("PASS: Managed string scanning reports files that shrink during an active scan.");
+            Console.WriteLine("PASS: Managed string scanning reports streams that shrink during an active scan.");
 
             string oversizedArchiveSizePath = Path.Combine(tempDirectory, "oversized-archive-size.zip");
             await using (var oversizedArchiveSizeStream = new FileStream(
@@ -3437,9 +3426,26 @@ internal static class Program
         return bytes;
     }
 
-    private sealed class CallbackProgress(Action<AnalysisProgress> callback) : IProgress<AnalysisProgress>
+    private sealed class ShrinkingMemoryStream : MemoryStream
     {
-        public void Report(AnalysisProgress value) => callback(value);
+        private bool _shrunk;
+
+        public ShrinkingMemoryStream(byte[] bytes)
+        {
+            Write(bytes);
+            Position = 0;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int read = base.Read(buffer, offset, count);
+            if (!_shrunk)
+            {
+                _shrunk = true;
+                SetLength(0);
+            }
+            return read;
+        }
     }
 
     private sealed class GrowingMemoryStream : MemoryStream

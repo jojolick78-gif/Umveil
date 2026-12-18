@@ -36,9 +36,20 @@ internal static class BinaryStringExtractor
     internal static BinaryStringScanInfo ExtractManaged(string path,CancellationToken cancellationToken,
         IProgress<AnalysisProgress>? progress)
     {
+        using var stream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            BufferSize, FileOptions.SequentialScan);
+        return ExtractManaged(stream, cancellationToken, progress);
+    }
+
+    internal static BinaryStringScanInfo ExtractManaged(Stream stream, CancellationToken cancellationToken,
+        IProgress<AnalysisProgress>? progress = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (!stream.CanRead || !stream.CanSeek)
+            throw new ArgumentException("The stream must be readable and seekable.", nameof(stream));
+
         var strings=new List<BinaryStringInfo>();
-        using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,
-            BufferSize,FileOptions.SequentialScan);
         long initialLength = stream.Length;
         long limit = Math.Min(initialLength, MaximumScanBytes), scanned = 0, nextProgress = 1024 * 1024;
         byte[] buffer=new byte[BufferSize];
